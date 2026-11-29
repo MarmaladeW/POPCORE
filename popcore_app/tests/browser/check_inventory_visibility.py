@@ -62,12 +62,13 @@ async def unpicked(browser, fixture, width, session):
     try:
         await page.goto(BASE + '/')
         actions = page.get_by_role('navigation', name='Store actions')
-        await expect(actions.locator('a[href="/stock/count"]')).to_be_visible()
+        # 晚盘 opens from 收工 (owner, 2026-11-28).
+        await expect(actions.locator('a[href="/closeout"]')).to_be_visible()
         await expect(actions.locator('a[href="/move"]')).to_be_visible()
         await expect(actions.locator('a[href="/stock"], a[href="/incoming"]')).to_have_count(0)
         if not phone:
             rail = page.locator('.pc-sidebar-menu')
-            await expect(rail.locator('a[href="/stock/count"]')).to_be_visible()
+            await expect(rail.locator('a[href="/closeout"]')).to_be_visible()
             await expect(rail.locator('a[href="/stock"], a[href="/incoming"]')).to_have_count(0)
         await fits(page, f'unpicked-home-{width}.png')
 

@@ -27,14 +27,14 @@ async def checks(browser):
         await expect(page.get_by_role('link', name='核对旧销售名称 Review past sales names')).to_have_count(0)
         await expect(page.locator('a[href="/activity"]')).to_have_count(0)
         actions = page.get_by_role('navigation', name='Store actions')
-        for path in ('/sales/quick', '/move', '/stock', '/summary'):
+        for path in ('/sales/quick', '/move', '/stock', '/closeout', '/summary'):
             await expect(actions.locator(f'a[href="{path}"]')).to_be_visible()
         await expect(page.get_by_text('我的班次', exact=True)).to_be_visible()
         await page.screenshot(path=OUT / f'manager-home-{width}.png', full_page=True)
         await page.evaluate("window.__FOUNDATION_AUTH={role:'staff'};window.dispatchEvent(new Event('foundation-auth'))")
         await expect(page.get_by_role('heading', name='开始工作')).to_be_visible()
         await expect(page.get_by_role('link', name='Review sale #41', exact=True)).to_have_count(0)
-        await expect(page.get_by_role('navigation', name='Store actions').get_by_role('link')).to_have_count(4)
+        await expect(page.get_by_role('navigation', name='Store actions').get_by_role('link')).to_have_count(5)
         # 待处理 Store tasks: a row on phone, the panel heading on desktop; both open the Today list.
         await page.get_by_role('link', name='待处理', exact=False).first.click()
         await expect(page).to_have_url(BASE + '/today')
