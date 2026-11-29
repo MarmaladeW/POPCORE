@@ -128,8 +128,9 @@ async def flow(browser, width):
     try:
         await page.goto(BASE + '/')
         actions = page.get_by_role('navigation', name='Store actions')
-        await expect(actions.get_by_role('link')).to_have_count(4)
-        for name in ['记一笔', '移货', '库存', '汇总']:
+        # 收工 (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核, the night's jobs.
+        await expect(actions.get_by_role('link')).to_have_count(5)
+        for name in ['记一笔', '移货', '库存', '收工', '汇总']:
             await expect(actions.get_by_role('link', name=name, exact=False)).to_be_visible()
         # The big tile is 记一笔 now (owner, 2026-11-21: it replaces 随手记); 买单 stays in the menu.
         await expect(actions.get_by_role('link', name='记一笔', exact=False)).to_have_attribute('href', '/sales/quick')
@@ -272,7 +273,7 @@ async def waiting_for_clover(browser, width):
         await page.goto(BASE + '/')
         actions = page.get_by_role('navigation', name='Store actions')
         await expect(actions.get_by_role('link')).to_have_count(3)
-        for name in ['移货', '晚盘', '汇总']:
+        for name in ['移货', '收工', '汇总']:
             await expect(actions.get_by_role('link', name=name, exact=False)).to_be_visible()
         await expect(page.get_by_role('link', name=re.compile('^买单'))).to_have_count(0)
         await page.screenshot(path=OUT / f'waiting-for-clover-home-{width}.png', full_page=True)

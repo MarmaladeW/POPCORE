@@ -35,7 +35,7 @@ their own off.
 
 ## Managers keep
 
-审核 of the day's 记一笔 (the whole day's list and totals), 收工 review, 损耗, a look at the next two weeks of 排班
+审核 of the day's 记一笔 (the whole day's list and totals, and its row in 收工), 损耗, a look at the next two weeks of 排班
 (their own 月工时 only), 员工折扣 management with amounts, 异常提醒, products, 图鉴 editing, section counts.
 
 ### 排班: look only, the next two weeks only
@@ -66,8 +66,8 @@ which they could still change shifts inside the window.
 - 记一笔: `GET /api/quick-sales` returns the caller's own sales and totals from those.
 - 员工折扣: the caller's own row and uses; `GET /api/staff-discounts/buyers` gives names only for the buyer picker.
 - 排班: own shifts and availability; own month from `GET /api/schedule/reports/monthly/me`.
-- 收工: no day totals, expected drawer or variance, and today only. (收工 left the menus on 2026-11-27, see below;
-  the rule still holds for its address.)
+- The old 收工 at `/closing`: no day totals, expected drawer or variance, and today only. (It left the menus on
+  2026-11-27, see below; the rule still holds for its address.)
 - 特殊订单: orders of stores the account has 门店操作权限 for, or its own.
 - 移货 day list: today only, and 不在了 moves only for whoever recorded them.
 
@@ -93,12 +93,26 @@ account ("Ready in popcore.store by DT 柜台"), and who was at the computer is 
 and no name list: their routes are gone and migration `employee_pins_cleared` wiped every kept PIN. Nobody below
 admin changes their own name or email.
 
-## 收工 is out of the menus
+## 收工 Close out: the night's jobs on one page
 
-Owner, 2026-11-27: "Drop 收工 instead". A 收工 could not be submitted on a normal day: it wanted a manager-approved 盘点
-of every bestseller for that day (the 晚盘 does not count) and every 记一笔 cash payment verified one by one, and none
-was ever submitted on live. The day is closed by the 店长's 审核 in 记一笔, with 数到的现金. `/closing`, its API and
-every record stay; no menu, tab or page links to it any more.
+Owner, 2026-11-27: "Drop 收工 instead". The old 收工 could not be submitted on a normal day: it wanted a manager-approved
+盘点 of every bestseller for that day (the 晚盘 does not count) and every 记一笔 cash payment verified one by one, and
+none was ever submitted on live. `/closing`, its API and every record stay; no menu, tab or page links to it any more.
+
+Owner, 2026-11-28: "we need to get the closeout back, because 补货, 晚盘, and some other feature all belong to the
+closeout", then "yes that list, build it". 收工 (`/closeout`) is back in the menus and on Home as one page listing the
+night's jobs at the selected store, in order, each with where it stands today and who did it last, and opening the
+page that does it:
+
+1. 晚盘 (`/stock/count`): how many bestsellers are counted, how many differ.
+2. 夜间补货 (`/restock`): today's sheets; one left half-way opens straight to it. 移货 does not make this list, so the
+   sheet page is reached from here (it had no menu entry from 2026-11-25).
+3. 审核 in 记一笔, managers and admins only: reviewed or not, by whom, the 数到的现金.
+
+It blocks nothing and stores nothing of its own: it reads the pages' own answers (`/api/inventory-check/today`,
+`/api/restock/sessions/today`, `/api/quick-sales`), so each row shows only what that page already shows the person,
+and a row the person may not open says so. The 店长's 审核 still closes the day. Without 库存查看 there is no 库存 entry:
+晚盘 opens from 收工.
 
 ## A page someone cannot open
 

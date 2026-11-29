@@ -83,6 +83,7 @@ jobs:
       - run: python popcore_app/tests/browser/check_activity.py
       - run: python popcore_app/tests/browser/check_restock_one_go.py
       - run: python popcore_app/tests/browser/check_evening_count.py
+      - run: python popcore_app/tests/browser/check_closeout.py
       - run: python popcore_app/tests/browser/check_quick_sale.py
       - run: python popcore_app/tests/browser/check_move_stock.py
       - run: python popcore_app/tests/browser/check_store_navigation.py

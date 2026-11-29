@@ -21,7 +21,9 @@ const before: Record<string, string[]> = {
     // them and left again: it is the store computer's and the admin's (owner, 2026-11-26).
     '/watch-list', '/staff-discounts',
     // 移货 Move stock (owner, 2026-11-24) is the one way to move goods; 入店 and 补货 left the menus for it.
-    '/move'],
+    '/move',
+    // 收工 Close out (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核 on one page; 补货 opens from there.
+    '/closeout'],
 }
 // Only admins have 动态, 销售, 报表, 网站 and 网站订单 (owner, 2026-11-26): a manager's menus are the staff ones.
 // A 店长 also has 异常提醒 (owner, 2026-11-27: before, they needed its address).
@@ -35,7 +37,7 @@ const viaCheckout = (keys: string[], admin = false) => [...new Set([...keys, ...
 const rail = (access: NavAccess) => viaCheckout(railGroups(access).flatMap(group => group.items.map(entry => entry.key)), access.admin)
 const phone = (access: NavAccess) => viaCheckout([...bottomItems(access, '/'), ...moreItems(access), ...homeShortcuts(access)].map(entry => entry.key), access.admin)
 
-test('Trades, Today and 收工 leave every menu, and 入店 and 补货 give way to 移货', () => {
+test('Trades, Today and the old 收工 leave every menu; 入店 gives way to 移货 and 补货 opens from 收工', () => {
   assert.deepEqual(removedFromMenus, ['/trades', '/today', '/incoming', '/restock', '/closing'])
   for (const access of Object.values(roles)) {
     for (const key of removedFromMenus) {
@@ -68,10 +70,10 @@ test('menus never offer a page above the role', () => {
   assert.ok(!moreItems(roles.manager).some(entry => entry.key === '/settings'))
 })
 
-test('更多 lists 移货, 库存, 网站订单, 可疑人员, 产品, 图鉴, 销售, 员工折扣, 报表, 网站, 员工, 设置 in order, by role', () => {
-  assert.deepEqual(moreItems(roles.admin).map(entry => entry.zh), ['移货', '库存', '网站订单', '动态', '可疑人员', '产品', '图鉴', '异常提醒', '销售', '员工折扣', '报表', '网站', '员工', '设置'])
+test('更多 lists 移货, 库存, 收工, 网站订单, 可疑人员, 产品, 图鉴, 销售, 员工折扣, 报表, 网站, 员工, 设置 in order, by role', () => {
+  assert.deepEqual(moreItems(roles.admin).map(entry => entry.zh), ['移货', '库存', '收工', '网站订单', '动态', '可疑人员', '产品', '图鉴', '异常提醒', '销售', '员工折扣', '报表', '网站', '员工', '设置'])
   // Staff and managers have no 网站订单 (owner, 2026-11-26) and find 员工折扣 after 库存; an admin finds it beside 销售.
-  assert.deepEqual(moreItems(roles.staff).map(entry => entry.zh), ['移货', '库存', '员工折扣', '可疑人员', '产品', '图鉴'])
+  assert.deepEqual(moreItems(roles.staff).map(entry => entry.zh), ['移货', '库存', '收工', '员工折扣', '可疑人员', '产品', '图鉴'])
   assert.deepEqual(moreItems(roles.manager).map(entry => entry.zh), [...moreItems(roles.staff).map(entry => entry.zh), '异常提醒'])
   assert.equal(moreItems(roles.admin).find(entry => entry.zh === '销售')?.key, '/summary')
   assert.deepEqual(moreItems(roles.viewer).map(entry => entry.key), ['/watch-list', '/products', '/dex'])
@@ -81,8 +83,8 @@ test('rails follow the Figma groups', () => {
   assert.deepEqual(railGroups(roles.admin).map(group => group.label), ['日常', '查看', '计划与管理'])
   assert.deepEqual(railGroups(roles.staff).map(group => group.label), ['日常', '计划'])
   assert.deepEqual(railGroups(roles.admin)[1].items.map(entry => entry.zh), ['销售', '员工折扣', '报表', '网站'])
-  assert.deepEqual(railGroups(roles.admin)[0].items.map(entry => entry.zh), ['首页', '买单', '移货', '库存', '网站订单', '动态', '可疑人员'])
-  assert.deepEqual(railGroups(roles.staff)[0].items.map(entry => entry.zh), ['首页', '买单', '移货', '汇总', '库存', '员工折扣', '可疑人员'])
+  assert.deepEqual(railGroups(roles.admin)[0].items.map(entry => entry.zh), ['首页', '买单', '移货', '库存', '收工', '网站订单', '动态', '可疑人员'])
+  assert.deepEqual(railGroups(roles.staff)[0].items.map(entry => entry.zh), ['首页', '买单', '移货', '汇总', '库存', '收工', '员工折扣', '可疑人员'])
   // A manager keeps store work: the staff's daily group, with 排班, 产品 and 图鉴 under 计划与管理.
   assert.deepEqual(railGroups(roles.manager).map(group => group.label), ['日常', '计划与管理'])
   assert.deepEqual(railGroups(roles.manager)[0].items.map(entry => entry.zh), railGroups(roles.staff)[0].items.map(entry => entry.zh))
@@ -121,7 +123,7 @@ test('晚盘 and the claw machine open from Inventory, not the menus', () => {
 test('nested pages light up their section', () => {
   assert.equal(activeSection('/goods/counts', false), '/stock')
   assert.equal(activeSection('/goods/receiving', false), '/move')
-  assert.equal(activeSection('/restock', false), '/move')
+  assert.equal(activeSection('/restock', false), '/closeout')
   assert.equal(activeSection('/sales/day/2026-10-22', true), '/summary')
   assert.equal(activeSection('/sales', true), '/summary')
   assert.equal(activeSection('/sales/name-picks', true), '/summary')
@@ -134,15 +136,16 @@ test('nested pages light up their section', () => {
   assert.equal(activeSection('/closing', true), '/summary')
 })
 
-test('without 库存查看, 库存 becomes 晚盘 and 入店 leaves the menus', () => {
-  assert.deepEqual(railGroups(unpicked)[0].items.map(entry => entry.zh), ['首页', '买单', '移货', '汇总', '晚盘', '员工折扣', '可疑人员'])
-  assert.deepEqual(moreItems(unpicked).map(entry => entry.key), ['/move', '/stock/count', '/staff-discounts', '/watch-list', '/products', '/dex'])
-  assert.deepEqual(homeShortcuts(unpicked).map(entry => entry.key), ['/checkout', '/move', '/stock/count', '/summary'])
+test('without 库存查看 there is no 库存: 晚盘 opens from 收工, and 入店 leaves the menus', () => {
+  assert.deepEqual(railGroups(unpicked)[0].items.map(entry => entry.zh), ['首页', '买单', '移货', '汇总', '收工', '员工折扣', '可疑人员'])
+  assert.deepEqual(moreItems(unpicked).map(entry => entry.key), ['/move', '/closeout', '/staff-discounts', '/watch-list', '/products', '/dex'])
+  assert.deepEqual(homeShortcuts(unpicked).map(entry => entry.key), ['/checkout', '/move', '/closeout', '/summary'])
+  assert.deepEqual(homeShortcuts(roles.staff).map(entry => entry.key), ['/checkout', '/move', '/stock', '/closeout', '/summary'])
   const everywhere = [...rail(unpicked), ...phone(unpicked)]
   for (const key of ['/stock', '/incoming', '/claw']) assert.ok(!everywhere.includes(key), key)
-  assert.equal(activeSection('/stock/count', false, false), '/stock/count')
-  assert.equal(activeSection('/goods/counts', false, false), '/stock/count')
-  assert.deepEqual(bottomItems(unpicked, '/stock/count').map(entry => entry.zh), ['首页', '买单', '晚盘', '排班'])
+  assert.equal(activeSection('/stock/count', false, false), '/closeout')
+  assert.equal(activeSection('/goods/counts', false, false), '/closeout')
+  assert.deepEqual(bottomItems(unpicked, '/closeout').map(entry => entry.zh), ['首页', '买单', '收工', '排班'])
 })
 
 test('the viewer is the store computer: 网站订单, 库存, 可疑人员, 产品, 图鉴 and no 排班', () => {
@@ -154,7 +157,7 @@ test('the viewer is the store computer: 网站订单, 库存, 可疑人员, 产�
   assert.deepEqual(moreItems(counter).map(entry => entry.key), ['/web-orders', '/stock', '/watch-list', '/products', '/dex'])
   assert.deepEqual(bottomItems(counter, '/web-orders').map(entry => entry.zh), ['网站订单', '库存', '产品'])
   assert.deepEqual(bottomItems(counter, '/dex').map(entry => entry.zh), ['网站订单', '库存', '图鉴', '产品'])
-  for (const key of ['/', '/schedule', '/checkout', '/move', '/activity', '/incoming', '/restock', '/summary', '/stock/count', '/staff-discounts']) {
+  for (const key of ['/', '/schedule', '/checkout', '/move', '/activity', '/incoming', '/restock', '/summary', '/stock/count', '/closeout', '/staff-discounts']) {
     assert.ok(!rail(counter).includes(key), key)
     assert.ok(!phone(counter).includes(key), key)
   }
@@ -180,8 +183,8 @@ test('staff see no 买单 where checkout waits for Clover (owner, 2026-11-20)', 
   const keys = [...railGroups(waiting).flatMap(group => group.items), ...bottomItems(waiting, '/'), ...homeShortcuts(waiting)].map(entry => entry.key)
   assert.ok(!keys.includes('/checkout'))
   assert.deepEqual(bottomItems(waiting, '/').map(entry => entry.zh), ['首页', '排班'])
-  assert.deepEqual(homeShortcuts({ ...unpicked, checkout: false }).map(entry => entry.zh), ['移货', '晚盘', '汇总'])
-  assert.deepEqual(railGroups({ ...unpicked, checkout: false })[0].items.map(entry => entry.zh), ['首页', '移货', '汇总', '晚盘', '员工折扣', '可疑人员'])
+  assert.deepEqual(homeShortcuts({ ...unpicked, checkout: false }).map(entry => entry.zh), ['移货', '收工', '汇总'])
+  assert.deepEqual(railGroups({ ...unpicked, checkout: false })[0].items.map(entry => entry.zh), ['首页', '移货', '汇总', '收工', '员工折扣', '可疑人员'])
   // Managers and admins keep it, and an open store shows it as before.
   assert.ok(railGroups({ ...roles.manager, checkout: false })[0].items.some(entry => entry.key === '/checkout'))
   assert.deepEqual(bottomItems({ ...roles.staff, checkout: true }, '/').map(entry => entry.zh), ['首页', '买单', '排班'])
