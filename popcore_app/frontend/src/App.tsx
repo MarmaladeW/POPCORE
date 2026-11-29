@@ -63,6 +63,7 @@ const SaleEntryPage=lazyPage(()=>import('./pages/Sales/Entry'))
 const SaleDocumentPage=lazyPage(()=>import('./pages/Sales/SaleDocument'))
 const PaymentEvidencePage=lazyPage(()=>import('./pages/Sales/PaymentEvidence'))
 const ClosingPage=lazyPage(()=>import('./pages/Closing'))
+const CloseoutPage=lazyPage(()=>import('./pages/Closeout'))
 const UsersPage=lazyPage(()=>import('./pages/Users'))
 const SettingsPage=lazyPage(()=>import('./pages/Settings'))
 const NotFound=lazyPage(()=>import('./pages/NotFound'))
@@ -217,6 +218,8 @@ function AppInner() {
           <Route path="/sales/documents/:id" element={<RoleRoute minRole="staff" element={<SaleDocumentPage />} />} />
           <Route path="/sales/payments/:id/evidence" element={<RoleRoute minRole="staff" element={<PaymentEvidencePage />} />} />
           <Route path="/closing"        element={<RoleRoute minRole="staff" element={<ClosingPage />} />} />
+          {/* 收工 Close out (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核 on one page; the old 收工 stays at /closing. */}
+          <Route path="/closeout"       element={<RoleRoute minRole="staff" element={<CloseoutPage />} />} />
           <Route path="/trades"         element={<RoleRoute minRole="staff" element={<TradesPage />} />} />
           <Route path="/trades/cases/:id" element={<RoleRoute minRole="staff" element={<TradeCasePage />} />} />
           {/* Sales, reports, stock value, 动态 and the 网站 page are the admin's (owner, 2026-11-26). */}

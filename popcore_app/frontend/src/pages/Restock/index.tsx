@@ -287,12 +287,12 @@ export default function RestockPage() {
 
   return (
     <div className="pc-restock">
-      <PageHeader title="夜间补货" sub={isMobile ? `Restock · ${dayjs().format('M月D日')}` : `Restock${selectedStore?.name && selectedStore.code !== 'ALL' ? ` · ${selectedStore.name}` : ''}`} />
+      <PageHeader title="夜间补货" back={isMobile ? { label: '收工', to: '/closeout' } : undefined} sub={isMobile ? `Restock · ${dayjs().format('M月D日')}` : `Restock${selectedStore?.name && selectedStore.code !== 'ALL' ? ` · ${selectedStore.name}` : ''}`} />
       <div className="pc-restock-grid">
         <RestockSuggestions />
         <div>
           <Tabs className="pc-restock-page-tabs" defaultActiveKey="today" items={tabItems} size={isMobile ? 'small' : 'middle'} />
-          <p className="pc-restock-note">晚盘 Evening count is now in <Link to="/stock/count">库存 → 晚盘</Link>.</p>
+          <p className="pc-restock-note">补货和晚盘都在 <Link to="/closeout">收工</Link> 里 · Restock and the evening count are part of Close out.</p>
         </div>
       </div>
     </div>
