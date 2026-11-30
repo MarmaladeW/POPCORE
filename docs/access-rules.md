@@ -36,7 +36,7 @@ their own off.
 ## Managers keep
 
 审核 of the day's 记一笔 (the whole day's list and totals, and its row in 收工), 损耗, a look at the next two weeks of 排班
-(their own 月工时 only), 员工折扣 management with amounts, 异常提醒, products, 图鉴 editing, section counts.
+(their own 月工时 only), 员工折扣 management with amounts, 异常提醒, products (with Products → POP MART prices), 图鉴 editing, section counts.
 
 ### 排班: look only, the next two weeks only
 
