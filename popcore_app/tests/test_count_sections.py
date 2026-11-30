@@ -117,35 +117,57 @@ class SectionCountTests(IsolatedApiCase):
             (self.loose, 'floor'): ('blind_box', 'brand:POPMART', 'Other POP MART'),
         })
 
-    def test_the_proposal_holds_every_line_once_in_about_even_sections(self):
+    def test_the_proposal_holds_every_ip_whole_in_one_of_about_even_sections(self):
         proposal = self.get('/api/counting/sections/proposal').get_json()
         sections = proposal['sections']
         self.assertEqual(proposal['lines'], 9)
-        self.assertEqual(len(sections), 6)
-        stars = [part['kind'] for section in sections for part in section['parts'] if part['group_key'] == '*']
-        self.assertEqual(sorted(stars), sorted(count_sections.KINDS))
-        self.assertEqual(sum(section['lines'] for section in sections), 9)
-        self.assertEqual([section['name'] for section in sections],
-                         ['展示 Display', '盲盒 Blind boxes A', '盲盒 Blind boxes B', '盲盒 Blind boxes C',
-                          '确认款 Confirmed designs', '其他 Other products'])
+        # Four IPs here, so four sections; the biggest IP first, the smallest section takes new IPs.
+        self.assertEqual([(section['name'], section['lines'], section['units']) for section in sections],
+                         [('A · THE MONSTERS', 5, 17), ('B · MOLLY', 2, 6), ('C · Other POKEMON', 1, 4),
+                          ('D · Other POP MART', 1, 2)])
+        stars = [section['name'] for section in sections for part in section['parts'] if part['group_key'] == '*']
+        self.assertEqual(stars, ['D · Other POP MART'])
         saved = self.save_proposal()
         self.assertEqual((saved['lines'], saved['outside'], saved['version']), (9, 0, 1))
-        self.assertEqual(sum(section['lines'] for section in saved['sections']), 9)
+        monsters = next(section for section in saved['sections'] if section['name'] == 'A · THE MONSTERS')
+        # Everything of THE MONSTERS together: the box on the floor and on display, its set, its designs.
+        self.assertEqual([(group['name'], group['lines'], group['kinds']) for group in monsters['groups']],
+                         [('THE MONSTERS', 5, {'display': 1, 'blind_box': 2, 'design': 2})])
+        with closing(self.connect()) as con:
+            rows = con.execute('SELECT kind, section_id FROM count_section_parts WHERE group_key=?',
+                               (f'dex:{self.monsters}',)).fetchall()
+        self.assertEqual(sorted(kind for kind, _ in rows), sorted(count_sections.KINDS))
+        self.assertEqual({section for _, section in rows}, {monsters['id']})
 
-    def test_a_small_kind_joins_the_smallest_section(self):
-        lines = ([{'kind': 'blind_box', 'group': f'dex:{n % 12}', 'group_name': f'IP {n % 12}'} for n in range(60)]
-                 + [{'kind': 'display', 'group': f'dex:{n % 6}', 'group_name': f'IP {n % 6}'} for n in range(30)]
-                 + [{'kind': 'design', 'group': 'dex:1', 'group_name': 'IP 1'}])
+    def test_six_even_sections_of_whole_ips(self):
+        lines = ([{'kind': 'blind_box', 'group': f'dex:{n % 12}', 'group_name': f'IP {n % 12}', 'quantity': 1}
+                  for n in range(60)]
+                 + [{'kind': 'display', 'group': f'dex:{n % 6}', 'group_name': f'IP {n % 6}', 'quantity': 1}
+                    for n in range(30)]
+                 + [{'kind': 'design', 'group': 'dex:1', 'group_name': 'IP 1', 'quantity': 1}])
         proposal = count_sections.propose(lines)
         self.assertEqual(len(proposal), 6)
-        merged = [section for section in proposal if any(part['kind'] == 'design' for part in section['parts'])]
-        self.assertEqual(len(merged), 1)
-        self.assertIn('+ 确认款 Confirmed designs', merged[0]['name'])
+        named = [part['group_key'] for section in proposal for part in section['parts'] if part['group_key'] != '*']
+        self.assertEqual(sorted(named), sorted({line['group'] for line in lines}))
         self.assertEqual(sum(section['lines'] for section in proposal), 91)
         sizes = [section['lines'] for section in proposal]
-        self.assertLessEqual(max(sizes) - min(sizes), 1, sizes)
+        self.assertLessEqual(max(sizes) - min(sizes), 3, sizes)
+        self.assertTrue(all(len(section['name']) <= 60 for section in proposal))
 
-    def test_a_new_ip_falls_into_its_kinds_section_for_new_products(self):
+    def test_sections_even_out_lines_and_units_together(self):
+        # Twelve IPs of 5 single designs each, and one IP of 2 lines holding 200 boxes.
+        lines = ([{'kind': 'design', 'group': f'dex:{n % 12}', 'group_name': f'IP {n % 12}', 'quantity': 3}
+                  for n in range(60)]
+                 + [{'kind': 'blind_box', 'group': 'dex:99', 'group_name': 'Boxes', 'quantity': 100} for _ in range(2)])
+        proposal = count_sections.propose(lines)
+        boxes = next(section for section in proposal if 'Boxes' in section['groups'])
+        # Few lines but most of the units to count by hand: it is a section's work on its own.
+        self.assertEqual((boxes['groups'], boxes['lines'], boxes['units']), (['Boxes'], 2, 200))
+        others = [section['lines'] for section in proposal if section is not boxes]
+        self.assertEqual((len(others), sum(others)), (5, 60))
+        self.assertLessEqual(max(others) - min(others), 5, others)
+
+    def test_a_new_ip_falls_into_the_section_for_new_ips(self):
         self.save_proposal()
         with closing(self.connect()) as con:
             skull = self._dex(con, 'ip', 'SKULLPANDA')
@@ -157,19 +179,20 @@ class SectionCountTests(IsolatedApiCase):
         self.assertEqual((overview['lines'], overview['outside']), (10, 0))
         new = [(section['name'], group['name']) for section in overview['sections'] for group in section['groups']
                if group['new']]
-        taker = next(section['name'] for section in overview['sections'] if 'blind_box' in section['takes_new'])
+        taker = next(section['name'] for section in overview['sections'] if section['takes_new'])
         self.assertEqual(new, [(taker, 'SKULLPANDA')])
 
-    def test_sections_need_one_home_for_new_products_of_each_kind_and_a_fresh_version(self):
-        missing = self.put({'version': 0, 'sections': [{'name': 'All', 'parts': [{'kind': 'display', 'group_key': '*'}]}]})
+    def test_sections_need_one_home_for_new_ips_and_a_fresh_version(self):
+        missing = self.put({'version': 0, 'sections': [{'name': 'All', 'parts': [{'group_key': f'dex:{self.molly}'}]}]})
         self.assertEqual((missing.status_code, missing.get_json()['code']), (400, 'sections_incomplete'))
-        twice = self.put({'version': 0, 'sections': [
-            {'name': 'A', 'parts': [{'kind': kind, 'group_key': '*'} for kind in count_sections.KINDS]},
-            {'name': 'B', 'parts': [{'kind': 'display', 'group_key': '*'}]}]})
+        twice = self.put({'version': 0, 'sections': [{'name': 'A', 'parts': [{'group_key': '*'}]},
+                                                      {'name': 'B', 'parts': [{'group_key': '*'}]}]})
         self.assertEqual(twice.status_code, 400)
+        split = self.put({'version': 0, 'sections': [{'name': 'A', 'parts': [{'group_key': '*'}, {'group_key': 'dex:1'}]},
+                                                      {'name': 'B', 'parts': [{'group_key': 'dex:1'}]}]})
+        self.assertEqual(split.status_code, 400)
         self.save_proposal()
-        stale = self.put({'version': 0, 'sections': [
-            {'name': 'All', 'parts': [{'kind': kind, 'group_key': '*'} for kind in count_sections.KINDS]}]})
+        stale = self.put({'version': 0, 'sections': [{'name': 'All', 'parts': [{'group_key': '*'}]}]})
         self.assertEqual((stale.status_code, stale.get_json()['code']), (409, 'sections_changed'))
 
     def test_only_managers_with_store_access_at_a_live_store(self):
@@ -197,21 +220,25 @@ class SectionCountTests(IsolatedApiCase):
                          [('Zoe', True), ('Amy', False), ('Mia Manager', False)])
         self.assertEqual(self.get('/api/counting/counters', role='staff').status_code, 403)
 
-    def _section_holding(self, overview, kind, group_name):
+    def _section_holding(self, overview, group_name):
         return next(section for section in overview['sections']
-                    if any(group['kind'] == kind and group['name'] == group_name for group in section['groups']))
+                    if any(group['name'] == group_name for group in section['groups']))
 
     def test_a_section_count_lists_its_cards_and_sums_up_what_the_count_changed(self):
         overview = self.save_proposal()
-        section = self._section_holding(overview, 'blind_box', 'THE MONSTERS')
+        section = self._section_holding(overview, 'THE MONSTERS')
         started = self.post('/api/counting/section-counts',
                             {'store_code': 'DT', 'section_id': section['id'], 'counter_employee_id': self.counter})
         self.assertEqual(started.status_code, 200, started.get_json())
         view = started.get_json()
         self.assertEqual((view['counter'], view['section']['name'], view['counted']), ('Amy', section['name'], 0))
         cards = {(place['code'], card['product_id']): card for place in view['places'] for card in place['cards']}
+        self.assertEqual(set(cards), {('floor', self.labubu), ('upstairs', self.labubu), ('display', self.labubu)})
         self.assertEqual(cards[('floor', self.labubu)]['roles'], ['box', 'set'])
-        self.assertEqual(cards[('upstairs', self.labubu)]['lines'], 1)  # the whole set; the designs are 确认款
+        self.assertIsNone(cards[('display', self.labubu)]['roles'])
+        # Upstairs, the whole set and both designs are on one card and counted together.
+        self.assertEqual((cards[('upstairs', self.labubu)]['lines'], cards[('upstairs', self.labubu)]['roles']),
+                         (3, ['box', 'design', 'set']))
         again = self.post('/api/counting/section-counts',
                           {'store_code': 'DT', 'section_id': section['id'], 'counter_employee_id': self.counter})
         self.assertEqual((again.status_code, again.get_json()['code'], again.get_json()['section_count_id']),
@@ -225,7 +252,7 @@ class SectionCountTests(IsolatedApiCase):
         found = self.count('upstairs', self.labubu, [(self.labubu, 2)], view['id'], 'k-found')
         self.assertEqual(found.status_code, 200, found.get_json())
         view = self.get(f"/api/counting/section-counts/{view['id']}").get_json()
-        self.assertEqual((view['lines'], view['counted']), (len(cards) + 1, 3))
+        self.assertEqual((view['lines'], view['counted']), (6, 3))  # 5 listed + the one found, 3 entered
 
         done = self.post(f"/api/counting/section-counts/{view['id']}/finish")
         self.assertEqual(done.status_code, 200, done.get_json())
@@ -238,7 +265,7 @@ class SectionCountTests(IsolatedApiCase):
         rows = {(row['product_id'], row['place']): row for row in summary['rows']}
         self.assertTrue(rows[(self.labubu, 'upstairs')]['added'])
         self.assertEqual(rows[(self.labubu_set, 'upstairs')]['difference'], 0)
-        self.assertEqual((summary['lines'], summary['counted']), (3, 3))
+        self.assertEqual((summary['lines'], summary['counted']), (6, 3))
         late = self.count('floor', self.labubu, [(self.labubu, 7)], view['id'], 'k-late')
         self.assertEqual((late.status_code, late.get_json()['code']), (409, 'section_count_closed'))
         with closing(self.connect()) as con:
@@ -275,24 +302,22 @@ class SectionCountTests(IsolatedApiCase):
         self.assertEqual([row['section_id'] for row in history], [second['id'], first['id']])
 
     def test_one_section_far_over_the_average_is_marked_uneven(self):
-        everything = [{'kind': kind, 'group_key': '*'} for kind in count_sections.KINDS]
-        response = self.put({'version': 0, 'sections': [{'name': 'Most', 'parts': everything},
-                                                        {'name': 'Molly display', 'parts': [
-                                                            {'kind': 'display', 'group_key': f'dex:{self.molly}'}]}]})
+        response = self.put({'version': 0, 'sections': [{'name': 'Most', 'parts': [{'group_key': '*'}]},
+                                                        {'name': 'Molly', 'parts': [{'group_key': f'dex:{self.molly}'}]}]})
         self.assertEqual(response.status_code, 200, response.get_json())
         sections = {section['name']: section for section in response.get_json()['sections']}
-        self.assertEqual((sections['Most']['lines'], sections['Molly display']['lines']), (8, 1))
+        # MOLLY whole: its box on the floor and on display.
+        self.assertEqual((sections['Most']['lines'], sections['Molly']['lines']), (7, 2))
         self.assertTrue(sections['Most']['uneven'])
-        self.assertFalse(sections['Molly display']['uneven'])
+        self.assertFalse(sections['Molly']['uneven'])
 
     def test_a_section_left_out_is_retired_with_its_counts_but_not_while_it_is_counted(self):
         overview = self.save_proposal()
         last = overview['sections'][-1]
         started = self.post('/api/counting/section-counts',
                             {'store_code': 'DT', 'section_id': last['id'], 'counter_employee_id': self.counter}).get_json()
-        everything = [{'kind': kind, 'group_key': '*'} for kind in count_sections.KINDS]
         keep_first = {'version': overview['version'],
-                      'sections': [{'id': overview['sections'][0]['id'], 'name': 'Everything', 'parts': everything}]}
+                      'sections': [{'id': overview['sections'][0]['id'], 'name': 'Everything', 'parts': [{'group_key': '*'}]}]}
         refused = self.put(keep_first)
         self.assertEqual((refused.status_code, refused.get_json()['code']), (409, 'section_count_open'))
         self.post(f"/api/counting/section-counts/{started['id']}/finish")
