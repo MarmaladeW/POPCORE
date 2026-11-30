@@ -297,23 +297,30 @@ def _suggest(name, names, limit=3):
     return [title for share, title in sorted(scored, key=lambda item: (-item[0], item[1]))[:limit]]
 
 
-def listing(con, now=None):
-    now = now or _utcnow()
-    index = _index(con)
+def _ours(con):
+    """Each verified POP MART box, item and whole set: (product, kind, base, link, name), where name is the name it is
+    matched by, a manager's link or else its own, and a whole set goes by its box (base)."""
     links = {row['product_id']: row for row in con.execute('SELECT * FROM popmart_links')}
     products = [dict(row) for row in con.execute(
         """SELECT id, sku, name_cn_en, price, stock_form, boxes_per_dan FROM products
            WHERE sku LIKE 'PM%' AND stock_form IN ('random_box', 'ordinary', 'sealed_set') AND identity_status='verified'
            ORDER BY sku""")]
     by_sku = {product['sku']: product for product in products}
-    ca_names = sorted({(name, match[1][0]['title']) for name, match in index['ca'].items()}, key=lambda item: item[1])
-    rows = []
     for product in products:
         kind = KINDS[product['stock_form']]
         base = by_sku.get(product['sku'][:-4]) if kind == 'set' and product['sku'].endswith('-SET') else product
         base = base or product
         link = links.get(base['id'])
         name = link['title_norm'] if link else norm(re.sub(r'\s*·\s*Whole Set$', '', base['name_cn_en'] or ''))
+        yield product, kind, base, link, name
+
+
+def listing(con, now=None):
+    now = now or _utcnow()
+    index = _index(con)
+    ca_names = sorted({(name, match[1][0]['title']) for name, match in index['ca'].items()}, key=lambda item: item[1])
+    rows = []
+    for product, kind, base, link, name in _ours(con):
         ca, us = (_side(region, index[region].get(name), kind) for region in ('ca', 'us'))
         ours = round(product['price'] * 100) if product['price'] else None
         status = _status(ours, ca)
@@ -334,7 +341,46 @@ def listing(con, now=None):
     asked = con.execute('SELECT 1 FROM app_settings WHERE key=?', (REQUEST_KEY,)).fetchone()
     running = con.execute("SELECT 1 FROM popmart_reads WHERE status='running'").fetchone()
     return {'rows': rows, 'counts': counts, 'reads': reads, 'titles': [title for _, title in ca_names],
-            'next_read': _sql(next_slot(now)), 'requested': bool(asked), 'running': bool(running)}
+            'next_read': _sql(next_slot(now)), 'requested': bool(asked), 'running': bool(running),
+            'sales': {'on': sales_on(con), 'fresh': _fresh(con, now), 'max_age_days': SALE_MAX_AGE.days}}
+
+
+# ── Website sales (owner, 2026-11-30) ─────────────────────────────────────────
+
+SALES_KEY = 'popmart_sales'       # app_settings: '1' = the website sync puts "we are lower" items on sale
+SALE_MAX_AGE = timedelta(days=8)  # reads are weekly: a list over a week and a day old is never shown to customers
+
+
+def sales_on(con):
+    row = con.execute('SELECT value FROM app_settings WHERE key=?', (SALES_KEY,)).fetchone()
+    return bool(row) and row[0] == '1'
+
+
+def set_sales(con, on):
+    con.execute('INSERT INTO app_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                (SALES_KEY, '1' if on else '0'))
+    con.commit()
+
+
+def _fresh(con, now=None):
+    """Whether the newest good POP MART Canada list is young enough to show customers."""
+    good = _last_good(con, 'ca')
+    return bool(good) and _parse(good['finished_at']) >= (now or _utcnow()) - SALE_MAX_AGE
+
+
+def sale_prices(con, now=None):
+    """{POPCORE product id: POP MART Canada's price for the same box, whole set or item, in cents} for the website's
+    POP MART sales (website_sync._popmart_plan). {} while the sales are off, or when the newest good Canada list is older
+    than SALE_MAX_AGE: then every POP MART sale on the website ends. POP MART's own sale price counts when it has one."""
+    if not sales_on(con) or not _fresh(con, now):
+        return {}
+    index = _index(con)['ca']
+    found = {}
+    for product, kind, _, _, name in _ours(con):
+        side = _side('ca', index.get(name), kind)
+        if side and side['price_cents']:
+            found[product['id']] = side['price_cents']
+    return found
 
 
 def link(con, product_id, title, actor_sub):

@@ -2151,6 +2151,7 @@ def _get_migrations():
         ('website_order_checks',                       _migration_website_order_checks),
         ('activity_changes',                           _migration_activity_changes),
         ('popmart_prices',                             _migration_popmart_prices),
+        ('website_popmart_sale',                       _migration_website_popmart_sale),
     ]
 
 
@@ -2771,6 +2772,21 @@ def _migration_website_items_store_stock(con, cur):
     if 'store_stock' not in columns:
         cur.execute('ALTER TABLE website_items ADD COLUMN store_stock TEXT')
     cur.execute("INSERT INTO _migrations(name) VALUES ('website_items_store_stock')")
+
+
+def _migration_website_popmart_sale(con, cur):
+    # POP MART sales (owner, 2026-11-30, MarmaladeW/popcore-work#91): an item cheaper here than at POP MART Canada goes on
+    # sale on the website, POP MART's price as its regular price and POPCORE's price as its sale price. POPCORE marks such
+    # an item `_popcore_popmart_cents` (POP MART's price, in cents); `popmart_sale` is that mark as the website was last
+    # told or last read, NULL when the item carries no POP MART sale of POPCORE's. A price write keeps the POP MART price
+    # it set in `popmart_cents` (NULL for any other write, and when it ended a POP MART sale).
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(website_items)')}
+    if 'popmart_sale' not in columns:
+        cur.execute('ALTER TABLE website_items ADD COLUMN popmart_sale INTEGER')
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(website_price_writes)')}
+    if 'popmart_cents' not in columns:
+        cur.execute('ALTER TABLE website_price_writes ADD COLUMN popmart_cents INTEGER')
+    cur.execute("INSERT INTO _migrations(name) VALUES ('website_popmart_sale')")
 
 
 def _migration_website_items_store_sets(con, cur):

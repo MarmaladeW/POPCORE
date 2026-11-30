@@ -4,7 +4,7 @@ Owner, 2026-11-25 (MarmaladeW/popcore-work#91): read POP MART Canada's names, pr
 thing" in popcore.store. The owner chose:
 
 - a **compare screen**: same / we are higher / we are lower / not found. It changes no price and sends nothing to the
-  website.
+  website, apart from the website sales below (owner, 2026-11-30).
 - a weekly read on **Monday at 6:00 AM** Toronto time.
 - the **March scraper removed** (`scraper.py`, with Mr. Pen and Whoopea and the old title matcher).
 
@@ -89,10 +89,29 @@ side. For those:
 - A manager can link a product to any POP MART CA name (`popmart_links`, one per product). A whole set follows its box's
   link. The old fuzzy `match_title` paired unrelated products at its 85 score and is gone.
 
+## Website sales (owner, 2026-11-30)
+
+Owner (#91): "find the things that we sell cheaper than POPMART, and put them in sales, and mark the original price as
+POPMART's price, and we mark a sale that discounts to our price". Asked, the owner chose a real website sale (not a
+labelled POP MART price beside ours), the normal Sale tag, and kept the Monday-only read.
+
+The screen's **网站促销 Website sales** panel says On or Off. An admin switches it (`POST /api/popmart-prices/sales`,
+app setting `popmart_sales`); managers see it. While it is on, the website sync puts every linked box, Whole Set and
+item that POPCORE sells for less than POP MART Canada on sale at popcore.ca: POP MART's price as the regular price,
+POPCORE's price as the sale price. How, and when a sale ends, is in
+[website-sync.md](website-sync.md#pop-mart-sales-owner-2026-11-30).
+
+`sale_prices()` gives the website sync POP MART Canada's price for each POPCORE product, by the same match as the
+screen (a box with the Single box option, a Whole Set with Whole Set, a link first). It gives nothing while the switch is
+off, or when the newest good Canada read finished more than 8 days ago (`SALE_MAX_AGE`): a Monday read that fails ends
+every POP MART sale on Tuesday, until a read works. The panel says so.
+
+The screen's "we are lower" count compares the Whole Set record's own price; the website compares the Whole Set's
+website price (boxes per set × the box), so the number of website sales can differ a little.
+
 ## Not done (owner's decisions in #91)
 
-What to do with "we are lower" products (the website's Sales) and with "we are higher" ones (match, or a list to
-approve). Nothing here does either.
+What to do with "we are higher" products (match, or a list to approve). Nothing here does that.
 
 ## Checks
 
@@ -108,3 +127,8 @@ approve). Nothing here does either.
 - the Monday 6:00 timing in winter and summer time, and the hourly retry;
 - Read now;
 - a read cut off by a restart.
+
+`test_website_popmart_sales.py` covers the website sales: off until an admin turns them on; the box and its Whole Set
+on sale with POP MART's price as the regular price; nothing again once there; a new POPCORE price; the end when POP MART
+is no dearer, when switched off, and when the list is over 8 days old; never over a sale set on the website; a sale
+cleared on the website set again.
