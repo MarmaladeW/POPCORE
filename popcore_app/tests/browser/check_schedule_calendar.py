@@ -130,15 +130,21 @@ async def run_checks(browser, case):
     await page.screenshot(path=OUT/'my-shifts-390.png', full_page=True, animations='disabled')
     await context.close()
 
-    context, page = await page_for('manager')
+    context, page = await page_for('admin')  # only an admin assigns (owner, 2026-11-28)
     await expect(page.get_by_role('button', name='Expand navigation', exact=True)).to_be_visible()
     await page.get_by_role('button', name='Expand navigation', exact=True).click()
     await expect(page.get_by_role('button', name='Collapse navigation', exact=True)).to_be_visible()
     # Store tasks left the menus (approved redesign); leave Schedule through Home instead.
     await page.get_by_role('link', name='首页 Home', exact=True).click()
+    # Wait until Home has really taken over: tapping 排班 before it renders never leaves /schedule, so the rail
+    # keeps the state it had (the race behind popcore-work#136).
+    await expect(page.get_by_role('link', name='首页 Home', exact=True)).to_have_attribute('aria-current', 'page')
     await expect(page.get_by_role('button', name='Collapse navigation', exact=True)).to_be_visible()
     await page.get_by_role('link', name='排班 Schedule', exact=True).click()
-    await expect(page.get_by_role('button', name='Expand navigation', exact=True)).to_be_visible()
+    # Coming back from Home on a slow runner took longer than the default 5 s in one of two runs of the same
+    # commit (popcore-work#136); the wait says where the page was if it still fails.
+    await expect(page).to_have_url(re.compile(r'/schedule$'), timeout=20_000)
+    await expect(page.get_by_role('button', name='Expand navigation', exact=True)).to_be_visible(timeout=20_000)
     await page.get_by_role('tab', name='我的班 My shifts', exact=True).click()
     await page.get_by_role('button', name='Edit reminder', exact=True).click()
     await page.get_by_label('Reminder for all employees (both stores)', exact=True).fill('提前十分钟到！\nPlease check your shift time.')
@@ -315,7 +321,7 @@ async def run_checks(browser, case):
     await dialog.get_by_text('Full day (12:00–22:00)', exact=True).click()
     await dialog.get_by_role('button', name='Save', exact=True).click()
     await expect(dialog).not_to_be_visible()
-    # Actual finish: recorded by the manager once the shift's Toronto day has arrived.
+    # Actual finish: recorded by the admin once the shift's Toronto day has arrived.
     mason = panel.locator('.pc-schedule-person').filter(has_text='Mason')
     await mason.get_by_role('button', name='Edit', exact=True).click()
     # 实际下班 is digits only with the numeric keypad: 2125 reads as 21:25; the saved value stays HH:mm.
@@ -550,15 +556,15 @@ async def run_checks(browser, case):
     await page.locator('.pc-coverage-notes summary').click()
     await show_checklist(False)
     await page.get_by_role('button', name='Month', exact=True).click()
-    # Check the previous month too (August 2026 has six actual calendar weeks).
+    # Next month fits too (a manager's months are check_manager_months).
     await page.set_viewport_size({'width':1280,'height':800})
-    await page.get_by_role('button', name='Previous calendar period', exact=True).click()
-    previous_date = START.replace(day=1) - timedelta(days=1)
-    await select_date(previous_date, 'MK')
-    await expect(page.get_by_role('region', name=f'Schedule details {previous_date} MK')).to_be_visible()
+    await page.get_by_role('button', name='Next calendar period', exact=True).click()
+    next_date = (START.replace(day=28) + timedelta(days=4)).replace(day=1)
+    await select_date(next_date, 'MK')
+    await expect(page.get_by_role('region', name=f'Schedule details {next_date} MK')).to_be_visible()
     await page.wait_for_function("[...document.querySelectorAll('.pc-store-calendar-body')].every(el => el.scrollHeight <= el.clientHeight + 2)")
     assert await page.locator('.pc-store-calendars .fc-scroller').evaluate_all('(els) => els.every(e => e.scrollHeight <= e.clientHeight + 2)')
-    await page.screenshot(path=OUT/'previous-month-fit-1280.png', animations='disabled')
+    await page.screenshot(path=OUT/'next-month-fit-1280.png', animations='disabled')
     await page.set_viewport_size({'width':1024,'height':800})
     await expect(page.locator('.pc-store-calendars .fc-daygrid-more-link')).to_have_count(0)
     await page.wait_for_function("[...document.querySelectorAll('.pc-store-calendar-body')].every(el => el.scrollHeight <= el.clientHeight + 2)")
@@ -571,7 +577,7 @@ async def run_checks(browser, case):
     await context.close()
 
     # Period notes: a note that failed to load cannot be saved over, and changing the period keeps unsaved notes.
-    context, page = await page_for('manager')
+    context, page = await page_for('admin')  # only an admin assigns (owner, 2026-11-28)
     await page.get_by_role('tab', name='团队排班 Team schedule', exact=True).click()
     await page.locator('.pc-coverage-toggle').click()
     await page.locator('.pc-coverage-notes summary').click()

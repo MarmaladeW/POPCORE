@@ -50,6 +50,7 @@ const DayDetailPage=lazyPage(()=>import('./pages/Sales/DayDetail'))
 const ReportStockPage=lazyPage(()=>import('./pages/Sales/ReportStock'))
 const NamePicksPage=lazyPage(()=>import('./pages/Sales/NamePicks'))
 const WebsitePage=lazyPage(()=>import('./pages/Website'))
+const WebOrderRecordsPage=lazyPage(()=>import('./pages/Sales/WebOrderRecords'))
 const WebOrdersPage=lazyPage(()=>import('./pages/WebOrders'))
 const WatchListPage=lazyPage(()=>import('./pages/WatchList'))
 const ActivityPage=lazyPage(()=>import('./pages/Activity'))
@@ -63,6 +64,7 @@ const SaleEntryPage=lazyPage(()=>import('./pages/Sales/Entry'))
 const SaleDocumentPage=lazyPage(()=>import('./pages/Sales/SaleDocument'))
 const PaymentEvidencePage=lazyPage(()=>import('./pages/Sales/PaymentEvidence'))
 const ClosingPage=lazyPage(()=>import('./pages/Closing'))
+const CloseoutPage=lazyPage(()=>import('./pages/Closeout'))
 const UsersPage=lazyPage(()=>import('./pages/Users'))
 const SettingsPage=lazyPage(()=>import('./pages/Settings'))
 const NotFound=lazyPage(()=>import('./pages/NotFound'))
@@ -73,7 +75,13 @@ const TradeCasePage=lazyPage(()=>import('./pages/Trades/TradeCase'))
 const ReportsPage=lazyPage(()=>import('./pages/Reports'))
 
 function RoleRoute({ minRole, element }: { minRole: Role; element: React.ReactNode }) {
-  return useHasRole(minRole) ? <>{element}</> : <Unauthorized />
+  return useHasRole(minRole) ? <>{element}</> : <Unauthorized closedFor={minRole} />
+}
+
+// 网站订单 is the store computer's (the 查看者 account) and the admin's (owner, 2026-11-26): closed to staff and managers.
+function BoardRoute({ element }: { element: React.ReactNode }) {
+  const staff = useHasRole('staff'), admin = useHasRole('admin')
+  return !staff || admin ? <>{element}</> : <Unauthorized closedFor="board" />
 }
 
 // 库存 and the tools reached from it (盘点, 入店/入库, 调拨, 娃娃机) need 库存查看 at the selected store. `readOnly` pages
@@ -82,7 +90,7 @@ function RoleRoute({ minRole, element }: { minRole: Role; element: React.ReactNo
 function InventoryRoute({ element, readOnly = false }: { element: React.ReactNode; readOnly?: boolean }) {
   const staff = useHasRole('staff'), visible = useInventoryVisible()
   const storesLoaded = useAppStore(state => state.stores.length > 0)
-  if (!staff && !readOnly) return <Unauthorized />
+  if (!staff && !readOnly) return <Unauthorized closedFor="staff" />
   if (visible) return <>{element}</>
   return storesLoaded ? <InventoryHidden /> : <div role="status" aria-live="polite">Loading page…</div>
 }
@@ -212,6 +220,8 @@ function AppInner() {
           <Route path="/sales/documents/:id" element={<RoleRoute minRole="staff" element={<SaleDocumentPage />} />} />
           <Route path="/sales/payments/:id/evidence" element={<RoleRoute minRole="staff" element={<PaymentEvidencePage />} />} />
           <Route path="/closing"        element={<RoleRoute minRole="staff" element={<ClosingPage />} />} />
+          {/* 收工 Close out (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核 on one page; the old 收工 stays at /closing. */}
+          <Route path="/closeout"       element={<RoleRoute minRole="staff" element={<CloseoutPage />} />} />
           <Route path="/trades"         element={<RoleRoute minRole="staff" element={<TradesPage />} />} />
           <Route path="/trades/cases/:id" element={<RoleRoute minRole="staff" element={<TradeCasePage />} />} />
           {/* Sales, reports, stock value, 动态 and the 网站 page are the admin's (owner, 2026-11-26). */}
@@ -219,10 +229,11 @@ function AppInner() {
           <Route path="/sales"          element={<RoleRoute minRole="admin" element={<SalesPage />} />} />
           <Route path="/sales/matching" element={<RoleRoute minRole="admin" element={<HistoricalMatchReview />} />} />
           <Route path="/sales/day/:date" element={<RoleRoute minRole="admin" element={<DayDetailPage />} />} />
+          <Route path="/sales/web-orders" element={<RoleRoute minRole="admin" element={<WebOrderRecordsPage />} />} />
           <Route path="/sales/report-stock" element={<RoleRoute minRole="admin" element={<ReportStockPage />} />} />
           <Route path="/sales/name-picks" element={<RoleRoute minRole="admin" element={<NamePicksPage />} />} />
           <Route path="/website" element={<RoleRoute minRole="admin" element={<WebsitePage />} />} />
-          <Route path="/web-orders" element={<RoleRoute minRole="viewer" element={<WebOrdersPage />} />} />
+          <Route path="/web-orders" element={<BoardRoute element={<WebOrdersPage />} />} />
           <Route path="/watch-list" element={<RoleRoute minRole="viewer" element={<WatchListPage />} />} />
           <Route path="/activity" element={<RoleRoute minRole="admin" element={<ActivityPage />} />} />
           <Route path="/watch" element={<RoleRoute minRole="manager" element={<WatchPage />} />} />

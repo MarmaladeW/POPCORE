@@ -1,12 +1,15 @@
 """网站订单 Web orders in a real browser against the real Flask app, a disposable database and a fake WooCommerce
-(owner, 2026-11-19): staff see DT's web orders in their five columns, the ones that need a manager and those done
+(owner, 2026-11-19): an admin sees DT's web orders in their five columns, the ones that need a manager and those done
 today; Ready moves a pickup on the website; the code box finds an order by its code and shows the customer's first
 name, and Handed over completes it and clears the name; delivery cards show the name the parcel goes to and the name
 box finds them by part of a name (owner, 2026-11-25); the board's data holds no pickup code and nothing personal but
 those names; a delivery shows at the store it leaves from, Markham's included (owner, 2026-11-26);
-viewers cannot open the page; a new order pops up at the board's next refresh and the notifications control is
-there (owner, 2026-11-19)."""
+a new order pops up at the board's next refresh and the notifications control is
+there (owner, 2026-11-19); Packed moves a delivery to 等快递 with who and when, and Undo moves it back (owner,
+2026-11-27); staff and managers cannot open the page, and their menus have no 网站订单 (owner,
+2026-11-26: the board is the store computer's and the admin's)."""
 import asyncio
+import re
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -60,7 +63,7 @@ async def run(browser, width):
         return page
 
     try:
-        page = await open_as('staff')
+        page = await open_as('admin', 'admin:staff')   # auth0|staff, Amy, as an admin
         await page.clock.install()  # the board's 30-second refresh is moved on by hand below
         await page.goto(BASE + '/web-orders')
         # Notifications: this browser can take them, and nothing is turned on until someone taps.
@@ -74,24 +77,40 @@ async def run(browser, width):
         await expect(pick.get_by_text('PM0200 · DT 楼下 Floor 1')).to_be_visible()
         ready = page.get_by_role('region', name='Pickup · ready, waiting for the customer')
         await expect(ready.get_by_text('已等 4 天 · Waiting 4 days')).to_be_visible()
+        # The items and their pieces lead; the order number sits in the quiet top line with the pieces in all; a line
+        # of more than one has its quantity in an ink box (owner, 2026-11-27, popcore-work#147: "the order number is
+        # not what is important here, what important here are: item name, item piece, pickup code, delivery name").
+        await expect(pick.get_by_role('article', name='Order #701').locator('.pc-web-meta')).to_contain_text('#701')
+        await expect(pick.get_by_role('article', name='Order #701').get_by_text('1 件 item', exact=True)).to_be_visible()
+        await expect(pick.locator('.pc-web-qty-many')).to_have_count(0)
+        waiting = ready.get_by_role('article', name='Order #702')
+        await expect(waiting.get_by_text('2 件 items', exact=True)).to_be_visible()
+        await expect(waiting.locator('.pc-web-qty-many')).to_have_text('× 2')
         pack = page.get_by_role('region', name='Delivery · to pack')
         await expect(pack.get_by_text('送达 Fri Nov 21, 2–6 pm')).to_be_visible()
         await expect(pack.get_by_text('区域 Zone Downtown')).to_be_visible()
-        booked = page.get_by_role('region', name='Delivery · booked, waiting for the courier')
-        await expect(booked.get_by_text('FleetNow DO202611190000000001 · CONFIRMED')).to_be_visible()
+        # Deliveries go by packing (owner, 2026-11-27): 704's courier is booked but it is not packed, so it waits here.
+        unpacked = pack.get_by_role('article', name='Order #704')
+        await expect(unpacked.get_by_text('FleetNow DO202611190000000001 · CONFIRMED')).to_be_visible()
+        await expect(unpacked.get_by_text('快递已预约,先打包 · A courier is booked: pack it first.')).to_be_visible()
+        booked = page.get_by_role('region', name='Delivery · packed, waiting for the courier')
+        await expect(booked.get_by_text('没有 · None')).to_be_visible()
         await expect(page.get_by_role('region', name='Delivery · out for delivery').get_by_text('#705')).to_be_visible()
-        manager = page.get_by_role('region', name='Needs a manager')
+        manager = page.get_by_role('region', name='Needs an admin')
         await expect(manager.get_by_text('库存不够', exact=False)).to_be_visible()
         await expect(manager.get_by_text('A special order waiting for stock', exact=False)).to_be_visible()
-        # Only the pickup to pick has a button; nothing else on the board does.
+        # The pickup to pick has Ready, each delivery to pack has Packed; nothing else on the board has a button.
         await expect(page.get_by_role('button', name='拣好了 Ready')).to_have_count(1)
+        await expect(pack.get_by_role('button', name='打包好了 Packed')).to_have_count(2)
+        await expect(page.get_by_role('button', name='撤销 Undo')).to_have_count(0)
         # Each delivery shows who it goes to (owner, 2026-11-25): the shipping name, else the billing name.
         await expect(pack.get_by_text('收件人 Ship to Zoë Ng')).to_be_visible()
-        await expect(booked.get_by_text('收件人 Ship to Ana Lima')).to_be_visible()
+        await expect(pack.get_by_text('收件人 Ship to Ana Lima')).to_be_visible()
+        await expect(pack.get_by_role('article', name='Order #703').locator('.pc-web-person strong')).to_have_text('Zoë Ng')
         await expect(page.get_by_role('region', name='Delivery · out for delivery').get_by_text('Private Person')).to_be_visible()
         await expect(pick.get_by_text('收件人', exact=False)).to_have_count(0)
         # A delivery says the store it leaves from, as a pickup says its store.
-        await expect(pack.get_by_text('配送 DT', exact=True)).to_be_visible()
+        await expect(pack.get_by_role('article', name='Order #703').get_by_text('配送 DT', exact=True)).to_be_visible()
         await expect(pick.get_by_text('自取 DT', exact=True)).to_be_visible()
         await fits(page, f'board-{width}.png')
 
@@ -111,6 +130,21 @@ async def run(browser, width):
         await expect(names.get_by_label('收件人 Delivery name')).to_have_value('')
         await expect(names.get_by_role('status')).to_have_count(0)
 
+        # Packed (owner, 2026-11-27): one click moves the card to 等快递, with when and who; no courier yet says so.
+        await pack.get_by_role('article', name='Order #703').get_by_role('button', name='打包好了 Packed').click()
+        await expect(page.get_by_text('#703 已打包 Packed', exact=False)).to_be_visible()
+        packed = booked.get_by_role('article', name='Order #703')
+        await expect(packed.get_by_text(re.compile(r'^已打包 Packed · \d\d:\d\d · Amy$'))).to_be_visible()
+        await expect(packed.get_by_text('快递未预约 · Courier not booked yet', exact=False)).to_be_visible()
+        assert fixture.woo.notes[-1] == (703, {'note': 'Packed in popcore.store by Amy', 'customer_note': False})
+        assert fixture.woo.status_writes == []  # the website status stays FleetNow's
+        await fits(page, f'packed-{width}.png')
+        # Undo: back to 待打包.
+        await packed.get_by_role('button', name='撤销 Undo').click()
+        await expect(pack.get_by_role('article', name='Order #703')).to_be_visible()
+        await expect(booked.get_by_text('没有 · None')).to_be_visible()
+        assert fixture.woo.notes[-1][1]['note'] == 'Packed undone in popcore.store by Amy'
+
         # Ready: the website moves it and emails the customer; the card moves over.
         await pick.get_by_role('button', name='拣好了 Ready').click()
         await page.get_by_role('button', name='Ready', exact=True).click()
@@ -126,7 +160,7 @@ async def run(browser, width):
         await expect(code.get_by_text('No pickup order has this code', exact=False)).to_be_visible()
         await code.get_by_label('取货码 Pickup code').fill('acd-346')
         await code.get_by_role('button', name='查找 Find').click()
-        await expect(code.get_by_text('Private', exact=True)).to_be_visible()
+        await expect(code.locator('.pc-web-person strong')).to_have_text('Private')  # the customer's name leads the card
         await expect(code.get_by_text('Sammy', exact=True)).to_be_visible()
         await fits(page, f'code-{width}.png')
         await code.get_by_role('button', name='已取货 Handed over').click()
@@ -160,8 +194,17 @@ async def run(browser, width):
         # It opens on the orders to prepare (owner, 2026-11-24).
         await page.goto(BASE + '/')
         await expect(page).to_have_url(BASE + '/web-orders')
-        await expect(page.get_by_role('region', name='Pickup · to pick').get_by_text('#720')).to_be_visible()
+        pick = page.get_by_role('region', name='Pickup · to pick')
+        await expect(pick.get_by_text('#720')).to_be_visible()
         await expect(page.get_by_role('button', name='拣好了 Ready')).to_have_count(1)
+        # Ready goes straight through: nothing asks who is at the computer (owner, 2026-11-26: "we have cameras").
+        await pick.get_by_role('button', name='拣好了 Ready').click()
+        await page.get_by_role('button', name='Ready', exact=True).click()
+        await expect(page.get_by_text('#720 is ready', exact=False)).to_be_visible()
+        await expect(page.get_by_role('dialog')).to_have_count(0)
+        await expect(page.get_by_text('谁在操作', exact=False)).to_have_count(0)
+        assert fixture.woo.orders[720]['status'] == 'ready-pickup'
+        await fits(page, f'counter-ready-{width}.png')
         if width > 600:  # the rail: 网站订单 and 库存, nothing that changes anything
             rail = page.get_by_role('navigation', name='Primary navigation')
             await expect(rail.get_by_role('link', name='网站订单 Web orders')).to_be_visible()
@@ -179,11 +222,11 @@ async def run(browser, width):
             await page.goto(BASE + '/stock')
         await expect(page.get_by_role('heading', name='库存', exact=False).first).to_be_visible()
         await expect(page.get_by_role('navigation', name='Inventory sections')).to_have_count(0)
-        await expect(page.get_by_text("You don't have permission", exact=False)).to_have_count(0)
+        await expect(page.get_by_text('This page is not open to you', exact=False)).to_have_count(0)
         await fits(page, f'counter-stock-{width}.png')
         # No shifts for the store computer.
         await page.goto(BASE + '/schedule')
-        await expect(page.get_by_text('Access Denied', exact=True)).to_be_visible()
+        await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_be_visible()
 
         # A viewer with no 店铺电脑 store ticked: home says so, and the board names the tick it needs.
         page = await open_as('viewer')
@@ -195,7 +238,9 @@ async def run(browser, width):
         await expect(page.get_by_text('DT 没有勾选 店铺电脑', exact=False)).to_be_visible()
 
         # Owner, 2026-11-26 (popcore-work#121): the courier collects from the store the order was filled from, so
-        # Markham's board shows the deliveries Markham packs. DT has 7 Echo boxes left, MK opens with 6.
+        # Markham's board shows the deliveries Markham packs. DT has 7 Echo boxes left and its sealed sets are sold
+        # first (a web order would open them, popcore-work#128); MK opens with 6.
+        fixture.no_dt_sets()
         mk, _ = fixture.open_mk(6)
         with fixture.connect() as con:
             con.execute("INSERT INTO inventory_access(auth0_sub, store_id) VALUES ('auth0|staff', ?)", (mk,))
@@ -206,7 +251,7 @@ async def run(browser, width):
                           meta=[('fleetnow_order_no', 'DO202611260000000001'), ('fleetnow_status', 'CONFIRMED')])
         fixture.run_sync()
         assert fixture.woo.fill_writes[-3:] == [(730, 'dt,mk'), (731, 'mk'), (732, 'mk')], fixture.woo.fill_writes
-        page = await open_as('staff', store=(mk, 'MK', 'Markham'))
+        page = await open_as('admin', 'admin:staff', store=(mk, 'MK', 'Markham'))
         await page.goto(BASE + '/web-orders')
         pack = page.get_by_role('region', name='Delivery · to pack')
         mine = pack.get_by_role('article', name='Order #731')
@@ -217,12 +262,30 @@ async def run(browser, width):
         await expect(split.get_by_text('配送 DT + MK', exact=True)).to_be_visible()
         await expect(split.get_by_text('Taken from DT and MK: bring it to one store', exact=False)).to_be_visible()
         await expect(pack.get_by_text('#703')).to_have_count(0)  # DT's delivery stays on DT's board
-        booked = page.get_by_role('region', name='Delivery · booked, waiting for the courier')
-        await expect(booked.get_by_role('article', name='Order #732').get_by_text(
+        # Booked, not packed yet: it waits in 待打包, and says what to bring over.
+        await expect(pack.get_by_role('article', name='Order #732').get_by_text(
             '从 MK 拿 · Taken from MK: bring it to DT')).to_be_visible()
         # MK's board has deliveries now, so it has the name box.
         await expect(page.get_by_role('region', name='Delivery name')).to_be_visible()
         await fits(page, f'markham-{width}.png')
+
+        # Staff and managers (owner, 2026-11-26): the page says where web orders are handled, and no menu offers it.
+        with fixture.connect() as con:
+            con.executemany('INSERT INTO inventory_access(auth0_sub, store_id) VALUES (?, ?)',
+                            [('auth0|amy', fixture.dt), ('auth0|manager', fixture.dt)])
+        for role, token in (('staff', 'staff:amy'), ('manager', 'manager')):
+            page = await open_as(role, token)
+            await page.goto(BASE + '/web-orders')
+            await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_be_visible()
+            await expect(page.get_by_text('网站订单在店铺电脑上处理。', exact=True)).to_be_visible()
+            await expect(page.get_by_role('region', name='Pickup · to pick')).to_have_count(0)
+            await expect(page.get_by_role('link', name='网站订单 Web orders')).to_have_count(0)
+            await fits(page, f'closed-{role}-{width}.png')
+            await page.get_by_role('link', name='回首页 Home').click()
+            await expect(page).to_have_url(BASE + '/')
+            if width <= 600:
+                await page.goto(BASE + '/more')
+                await expect(page.get_by_role('link', name='网站订单', exact=False)).to_have_count(0)
     finally:
         for context in contexts:
             await context.close()
@@ -262,5 +325,5 @@ if __name__ == '__main__':
     asyncio.run(main())
     print('PASS: web orders board columns, Ready, the code box with the first name, Handed over clearing it, '
           'delivery names and the name box, nothing personal but delivery names in the board data, a new order popping up, the notifications control and its service '
-          'worker, a viewer counter account working the board and reading 库存 without tools, Markham\'s board with the '
+          'worker, Packed and Undo on a delivery, a viewer counter account working the board and reading 库存 without tools, Markham\'s board with the '
           'deliveries it packs, at 390 and 1440 px')

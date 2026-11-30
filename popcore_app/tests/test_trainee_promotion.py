@@ -8,8 +8,9 @@ from blueprints import users
 class TraineePromotionTests(IsolatedApiCase):
     def setUp(self):
         super().setUp()
+        self.open_every_month()
         self.app.register_blueprint(users.bp)
-        response = self.client.post('/api/schedule/trainees', headers=self.headers('manager'), json={'name': 'Jessi'})
+        response = self.client.post('/api/schedule/trainees', headers=self.headers('admin'), json={'name': 'Jessi'})
         self.trainee_id = response.get_json()['id']
         with closing(self.connect()) as con:
             con.execute('''INSERT INTO shifts (employee_id, store_id, date, start_time, end_time, assigned_by)
@@ -33,7 +34,7 @@ class TraineePromotionTests(IsolatedApiCase):
             employees = con.execute('SELECT id, auth0_id, name, is_trainee FROM employees').fetchall()
             self.assertEqual(len(employees), 1)
             self.assertEqual(tuple(employees[0]), (self.trainee_id, 'auth0|jessi', 'Jessi', 0))
-        report = self.client.get('/api/schedule/reports/monthly?year=2026&month=9&store_code=ALL', headers=self.headers('manager'))
+        report = self.client.get('/api/schedule/reports/monthly?year=2026&month=9&store_code=ALL', headers=self.headers('admin'))
         self.assertEqual(report.get_json()['employees'][0]['total_hours'], 8.0)
         self.assertEqual(report.get_json()['employees'][0]['id'], self.trainee_id)
         signed_in = self.client.get('/api/schedule/me', headers=self.headers('staff:jessi'))

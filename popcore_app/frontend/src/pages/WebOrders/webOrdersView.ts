@@ -1,12 +1,13 @@
-import type { WebOrderCard, WebOrderCodeResult, WebOrderColumn, WebOrderLine, WebOrdersBoard } from '../../api/webOrders.ts'
+import type { WebOrderCard, WebOrderCheck, WebOrderCodeResult, WebOrderColumn, WebOrderLine, WebOrdersBoard } from '../../api/webOrders.ts'
 import { whereText } from '../../lib/stockPlaces.ts'
 
-// The five columns, left to right (website session's brief, 2026-11-19).
+// The five columns, left to right (website session's brief, 2026-11-19). Deliveries go by packing (owner, 2026-11-27):
+// 待打包 until 打包好了 Packed, 等快递 after it, whether a courier is booked yet or not.
 export const COLUMNS: Array<{ key: WebOrderColumn; zh: string; en: string }> = [
   { key: 'pick', zh: '自取 · 待拣货', en: 'Pickup · to pick' },
   { key: 'ready', zh: '自取 · 等顾客', en: 'Pickup · ready, waiting for the customer' },
   { key: 'pack', zh: '配送 · 待打包', en: 'Delivery · to pack' },
-  { key: 'booked', zh: '配送 · 等快递', en: 'Delivery · booked, waiting for the courier' },
+  { key: 'booked', zh: '配送 · 等快递', en: 'Delivery · packed, waiting for the courier' },
   { key: 'out', zh: '配送 · 派送中', en: 'Delivery · out for delivery' },
 ]
 
@@ -20,6 +21,10 @@ export function websiteTime(value: string | null | undefined): number | null {
   const time = Date.parse(`${value.replace(' ', 'T')}Z`)
   return Number.isNaN(time) ? null : time
 }
+
+/** A time on the store's clock: "14:05", or "—". */
+export const clockText = (time: number | null) => time === null ? '—'
+  : new Date(time).toLocaleTimeString('en-CA', { timeZone: 'America/Toronto', hour: '2-digit', minute: '2-digit', hour12: false })
 
 /** How long ago an order was paid: "5 min", "2 h", "3 days". */
 export function ageText(paidAt: string | null, now: number): string {
@@ -40,13 +45,18 @@ export function longWait(card: WebOrderCard, now: number): number {
   return days >= LONG_WAIT_DAYS ? days : 0
 }
 
+/** How many pieces an order holds, all lines together: the card's 共 N 件 (owner, 2026-11-27: "the number/amount
+ * for each order is not that obvious"). */
+export const pieceCount = (card: WebOrderCard) => card.lines.reduce((sum, line) => sum + line.quantity, 0)
+
 /** Where a line's stock was taken from: "DT 楼下 Floor 2 · DT 楼上 Upstairs 1". */
 export const picksText = (line: WebOrderLine) =>
   line.picks.map(pick => `${whereText(pick.place, pick.store)} ${pick.quantity}`).join(' · ')
 
 const SERVICE: Record<string, string> = { normal: '普通 Normal', door: '送到门口 Door to door' }
 
-/** A delivery card's facts: what the customer chose, then FleetNow's once it is booked. */
+/** A delivery card's facts: what the customer chose, then FleetNow's once it is booked, its times before its long
+ * booking number (the times are what the store works to). */
 export function deliveryFacts(card: WebOrderCard): string[] {
   const delivery = card.delivery ?? {}
   const facts = [
@@ -55,15 +65,30 @@ export function deliveryFacts(card: WebOrderCard): string[] {
     delivery.zone && `区域 Zone ${delivery.zone}`,
   ]
   if (delivery.fleetnow_no) facts.push(
-    `FleetNow ${delivery.fleetnow_no}${delivery.fleetnow_status ? ` · ${delivery.fleetnow_status}` : ''}`,
     delivery.fleetnow_pickup && `取件 Pickup ${delivery.fleetnow_pickup}`,
-    delivery.fleetnow_delivery && `派送 Delivery ${delivery.fleetnow_delivery}`)
+    delivery.fleetnow_delivery && `派送 Delivery ${delivery.fleetnow_delivery}`,
+    `FleetNow ${delivery.fleetnow_no}${delivery.fleetnow_status ? ` · ${delivery.fleetnow_status}` : ''}`)
   return facts.filter((fact): fact is string => !!fact)
 }
 
-// Why an order needs a manager, in staff words.
+/** Who packed a delivery and when: "已打包 Packed · 14:05 · DT 柜台", or '' while it is not packed. */
+export function packedText(card: WebOrderCard): string {
+  if (!card.packed_at) return ''
+  return ['已打包 Packed', clockText(websiteTime(card.packed_at)), card.packed_by].filter(Boolean).join(' · ')
+}
+
+/** What a delivery's courier means for the store, only when it needs saying: packed with no courier booked, or a
+ * courier booked for a parcel not packed yet. Gone once FleetNow picks it up. */
+export function courierText(card: WebOrderCard): string {
+  if (card.kind !== 'delivery' || card.status === 'out-for-delivery') return ''
+  if (card.packed_at && !card.booked) return '快递未预约 · Courier not booked yet: an admin books it on popcore.ca.'
+  if (!card.packed_at && card.booked) return '快递已预约,先打包 · A courier is booked: pack it first.'
+  return ''
+}
+
+// Why an order needs the admin, in staff words (the 网站 page that settles them is the admin's since 2026-11-26).
 const PROBLEM: Record<string, string> = {
-  not_enough_stock: '库存不够 · POPCORE’s count does not have enough of it. A manager counts or receives it.',
+  not_enough_stock: '库存不够 · POPCORE’s count does not have enough of it. Tell the admin: it needs a count or a receipt.',
   unknown_item: '产品未连接 · An item is not linked to POPCORE. An admin fixes the website item.',
   no_live_store: '没有上线的门店 · No live store can fill it.',
   no_items: '没有产品 · The order has no items.',
@@ -92,12 +117,12 @@ export function codeMissText(result: Exclude<WebOrderCodeResult, { found: true }
     case 'cancelled': return '已取消 · This order was cancelled on the website. Hand nothing over.'
     case 'refunded': return '已退款 · This order was refunded on the website. Hand nothing over.'
     case 'other_store': return `${result.store} 的订单 · This order is for pickup at ${result.store}.`
-    case 'status': return `${STATUS[result.status ?? ''] ?? `The website has this order as “${result.status}”.`} It cannot be handed over here: ask a manager.`
+    case 'status': return `${STATUS[result.status ?? ''] ?? `The website has this order as “${result.status}”.`} It cannot be handed over here: ask the admin.`
   }
   return ''
 }
 
-/** Every order on the board that is still open: the five columns and Needs a manager. */
+/** Every order on the board that is still open: the five columns and Needs an admin. */
 export const openCards = (board: WebOrdersBoard): WebOrderCard[] =>
   [...Object.values(board.columns).flat(), ...board.needs_manager]
 
@@ -121,7 +146,7 @@ export function nameMatches(board: WebOrdersBoard, typed: string): NameMatch[] {
   if (!words.length) return []
   const places: Array<[WebOrderCard[], string]> = [
     ...COLUMNS.map(column => [board.columns[column.key], `${column.zh} · ${column.en}`] as [WebOrderCard[], string]),
-    [board.needs_manager, '需要经理 · Needs a manager'],
+    [board.needs_manager, '需要管理员 · Needs an admin'],
     [board.done_today, '今天完成 · Done today'],
   ]
   return places.flatMap(([cards, where]) => cards
@@ -143,6 +168,12 @@ export function moveText(card: WebOrderCard): string {
   // The website books no courier for a delivery taken from two stores (owner, 2026-11-26).
   if (card.kind === 'delivery' && stores.length > 1) return `货在 ${stores.join(' + ')},先集中到一家店 · Taken from ${stores.join(' and ')}: bring it to one store. No courier is booked yet.`
   return ''
+}
+
+/** 请核对 Check (popcore-work#149): what staff should check on the floor before they pack it. */
+export function checkText(check: WebOrderCheck): string {
+  if (check.why === 'set_opened') return `请核对 ${check.store} 楼下：${check.name} 没有散盒，系统拿下 ${check.units} 端开到楼下 · Check ${check.store} floor: no loose ${check.name}, POPCORE brought ${check.units} set${check.units === 1 ? '' : 's'} down and opened ${check.units === 1 ? 'it' : 'them'}`
+  return `请核对 ${check.store} 楼下：${check.name} ${check.units} 盒，日报没到，可能已卖完 · Check ${check.store} floor: ${check.name} ×${check.units} may have sold in store (report not in)`
 }
 
 /** A new order as the board's pop-up says it. */

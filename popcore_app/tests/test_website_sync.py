@@ -2,7 +2,8 @@
 linked by their POPCORE ID field `_popcore_id`, never by SKU (owner, 2026-11-07), the live stores'
 shelves set the website number, paid web orders take their items
 out of the pickup store (owner, 2026-11-22) or, for a delivery, DT first (owner, 2026-11-19) and from one store
-when one has all of it, the floor first, then upstairs, and stay out of its closing, a cancel puts them back,
+when one has all of it, the floor first, then upstairs, a store's own sealed sets opened when its loose boxes run out
+(popcore-work#128), and stay out of its closing, a cancel puts them back,
 the website is told which store filled each delivery (owner, 2026-11-26),
 and nothing is written to the website before an admin turns the sync on. Since 2026-11-10 POPCORE
 also writes the regular prices of linked boxes, Whole Sets and items, never sale prices; big or doubtful
@@ -11,6 +12,7 @@ manager set for it (owner, 2026-11-12), never the box price it was created with:
 import io
 import json
 import sys
+from collections import Counter
 from contextlib import closing, redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -64,6 +66,57 @@ def _fields(row, fields):
         elif isinstance(row.get(top), dict) and inner in row[top]:
             kept.setdefault(top, {})[inner] = row[top][inner]
     return kept
+
+
+def _website_plan(lines, first='dt'):
+    """popcore.ca's pcc_store_plan() (popcore-checkout's includes/pcc-store-plan.php, popcore-work#140), step for step,
+    from what POPCORE writes: ('one', store code), ('split', {website item id: {store code: units}}) or ('unknown', None).
+    lines: [(website item id, quantity, its `_popcore_store_stock` string, its `_popcore_store_sets` string or None)].
+
+    One store when one live store fits the whole bag, Downtown first; else Downtown first, then the others. A Whole Set
+    line whose Single Box is in the bag (the box's `set`) takes its sealed sets first; the box then takes its loose
+    boxes (its count less sets × per) and opens only the sets left, as _take fills them."""
+    need, stock, sets = {}, {}, {}
+    for wc_id, quantity, counts, sealed in lines:
+        need[wc_id] = need.get(wc_id, 0) + quantity
+        stock[wc_id] = json.loads(counts)
+        if sealed:
+            sets[wc_id] = json.loads(sealed)
+    pair = {box: sealed['set'] for box, sealed in sets.items() if sealed.get('set') in need and sealed['set'] != box}
+    paired = set(pair.values())
+    codes = sorted({code for counts in stock.values() for code in counts})
+    codes = [first] + [code for code in codes if code != first] if first in codes else codes
+
+    def take(stores):
+        used, taken = {}, {}
+        for wc_id in [wc_id for wc_id in need if wc_id in paired] + [wc_id for wc_id in need if wc_id not in paired]:
+            left = need[wc_id]
+            for code in stores:
+                have = stock[wc_id].get(code, 0)
+                if wc_id in pair:
+                    per, whole = sets[wc_id]['per'], sets[wc_id].get(code, 0)
+                    units = min(left, max(0, have - whole * per))
+                    opened = min(-(-(left - units) // per), max(0, whole - used.get((pair[wc_id], code), 0)))
+                    used[(pair[wc_id], code)] = used.get((pair[wc_id], code), 0) + opened
+                    units = min(left, units + opened * per, have)
+                else:
+                    units = min(left, have)
+                    if wc_id in paired:
+                        used[(wc_id, code)] = used.get((wc_id, code), 0) + units
+                if units:
+                    taken.setdefault(wc_id, {})[code] = units
+                    left -= units
+                if not left:
+                    break
+            if left:
+                return None
+        return taken
+
+    for code in codes:
+        if take([code]) is not None:
+            return 'one', code
+    taken = take(codes)
+    return ('unknown', None) if taken is None else ('split', taken)
 
 
 class FakeWoo:
@@ -334,6 +387,26 @@ class WebsiteCase(IsolatedApiCase):
                           '--apply', '--backup', str(Path(self.tempdir.name) / 'before-mk.db')])
         return mk, locations
 
+    def no_dt_sets(self):
+        """DT's two sealed Echo sets leave stock, so DT holds loose boxes only. A web order opens a store's own sealed
+        sets when its loose boxes run out (popcore-work#128); the tests of which store fills an order use this."""
+        WebsiteCase.post(self, 'consume', self.set, self.locations['upstairs'], 2, 'set')
+
+    def at(self, product, location_id):
+        """The saleable balance of a product at any store's place."""
+        with closing(self.connect()) as con:
+            row = con.execute("""SELECT quantity FROM inventory_balances WHERE product_id=? AND location_id=?
+                                 AND disposition='saleable'""", (product, location_id)).fetchone()
+            return row[0] if row else 0
+
+    @staticmethod
+    def moves(con, document_id):
+        """A document's movements as (product, store code, place code, quantity), in line order."""
+        return [tuple(row) for row in con.execute(
+            """SELECT m.product_id, s.code, l.code, m.quantity FROM inventory_movements m
+               JOIN inventory_locations l ON l.id=m.location_id JOIN stores s ON s.id=l.store_id
+               WHERE m.document_id=? ORDER BY m.line_no, m.id""", (document_id,))]
+
     def preview(self):
         return self.client.get('/api/website/preview', headers=self.headers('admin')).get_json()
 
@@ -390,6 +463,64 @@ class WebsiteCase(IsolatedApiCase):
     def held_reasons(self):
         return {option['wc_id']: option['price_reasons'] for group in self.preview()['held_prices']
                 for option in group['options']}
+
+    @staticmethod
+    def count_meta(value):
+        """The `_popcore_store_stock` entry of a batch write (popcore-work#140)."""
+        return {'key': '_popcore_store_stock', 'value': value}
+
+    def store_stock(self, wc_id):
+        """The count per store the website holds on an item, or None."""
+        return website_sync._store_stock(self.woo.item(wc_id)['meta_data'])
+
+    @staticmethod
+    def sets_meta(value):
+        """The `_popcore_store_sets` entry of a batch write (popcore-work#140)."""
+        return {'key': '_popcore_store_sets', 'value': value}
+
+    def store_sets(self, wc_id):
+        """The sealed sets per store the website holds on an item, or None."""
+        return website_sync._store_sets(self.woo.item(wc_id)['meta_data'])
+
+    def planned(self):
+        """{website item id: (its website number, the count per store POPCORE would write)} as plan() has them now."""
+        with closing(self.connect()) as con:
+            items, _ = website_sync.plan(con, website_sync.config())
+        return {item['wc_id']: (item['quantity'], item['store_stock_wanted']) for item in items}
+
+    def planned_sets(self):
+        """{website item id: the sealed sets per store POPCORE would write} as plan() has them now."""
+        with closing(self.connect()) as con:
+            items, _ = website_sync.plan(con, website_sync.config())
+        return {item['wc_id']: item['store_sets_wanted'] for item in items}
+
+    def assert_take_agrees(self):
+        """Each linked item's count at each live store is the most `_take` fills one order line with from that store
+        alone, its shop hold left out as an order leaves it out (popcore-work#144): that many is taken, and one more is
+        not. Also that every live store is named, and only those."""
+        with closing(self.connect()) as con:
+            cfg = website_sync.config()
+            items, _ = website_sync.plan(con, cfg)
+            hold = website_sync._shop_hold(con, cfg)
+            stores = {row[1].lower(): row[0] for row in con.execute('SELECT id, code FROM stores')}
+            live = {code for code, store_id in stores.items() if store_id in website_sync.live_store_ids(con)}
+            checked = 0
+            for item in items:
+                if item['product_id'] is None:
+                    self.assertIsNone(item['store_stock_wanted'], item['wc_id'])
+                    continue
+                counts = json.loads(item['store_stock_wanted'])
+                self.assertEqual(set(counts), live, item['wc_id'])
+                for code, units in counts.items():
+                    line = [{'product_id': item['product_id'], 'quantity': units + 1}]
+                    self.assertEqual(website_sync._take(con, [stores[code]], line, hold)[3], 'not_enough_stock',
+                                     (item['wc_id'], code, units))
+                    if units:
+                        line[0]['quantity'] = units
+                        self.assertIsNone(website_sync._take(con, [stores[code]], line, hold)[3],
+                                          (item['wc_id'], code, units))
+                    checked += 1
+        self.assertGreater(checked, 0)
 
 
 class WebsiteSyncTests(WebsiteCase):
@@ -456,7 +587,7 @@ class WebsiteSyncTests(WebsiteCase):
         self.assertEqual(self.woo.item(11)['sku'], '6941848263001')
         self.assertEqual(website_sync._pickup(self.woo.item(20)['meta_data']), ['dt'])
         self.assertEqual(website_sync._pickup(self.woo.item(10)['meta_data']), ['dt'])
-        # A sale in the shop changes one number, and only that one is written.
+        # A sale in the shop changes one number, and only that one is written, with DT's own count (popcore-work#140).
         with closing(self.connect()) as con:
             version = con.execute("""SELECT version FROM inventory_balances WHERE product_id=? AND location_id=?
                                      AND disposition='saleable'""", (self.item, self.locations['floor'])).fetchone()[0]
@@ -465,7 +596,8 @@ class WebsiteSyncTests(WebsiteCase):
                 'from_disposition': 'saleable', 'expected_versions': {'from': version}}]},
                 actor={'sub': 'auth0|admin', 'https://popcore/role': 'admin'}, request_key='shop-sale')
         self.run_sync()
-        self.assertEqual(self.woo.writes, [('/products/batch', {'id': 20, 'manage_stock': True, 'stock_quantity': 3})])
+        self.assertEqual(self.woo.writes, [('/products/batch', {'id': 20, 'manage_stock': True, 'stock_quantity': 3,
+                                                                'meta_data': [self.count_meta('{"dt":3}')]})])
 
     def test_a_paid_order_takes_the_floor_first_and_stays_out_of_closing(self):
         self.turn_on()
@@ -564,7 +696,8 @@ class WebsiteSyncTests(WebsiteCase):
         (floor, then upstairs or the warehouse), then DT. A delivery comes off DT when DT has all of it (owner,
         2026-11-19: "we ship our product from downtown"), else off another live store that has all of it (owner,
         2026-11-26: the courier collects from the store the order was filled from), and only when no store has all
-        of it off DT first, then the others."""
+        of it off DT first, then the others. (Loose boxes only here: DT's sealed sets are sold first.)"""
+        self.no_dt_sets()
         mk, mk_locations = self.open_mk(5)
         self.post('receipt', self.box, mk_locations['warehouse'], 2, 'box')
         self.turn_on()
@@ -621,10 +754,77 @@ class WebsiteSyncTests(WebsiteCase):
         self.assertEqual(self.order_row(512)['state'], 'cancelled')
         self.assertEqual(dt_and_mk(), ((2, 0), (1, 1)))
 
+    def test_an_order_skips_what_a_store_may_have_sold_since_its_report(self):
+        """popcore-work#144: order #42224 went to DT for a box DT had sold out of that afternoon. DT's report was not
+        in, so POPCORE still had boxes on DT's floor, though the website number already left them out (the shop hold).
+        An order now picks its stores with each store's hold left out, as the website number does; only an order that
+        cannot be filled that way takes the held units, rather than wait for a manager."""
+        self.no_dt_sets()
+        mk, mk_locations = self.open_mk(5)
+        self.turn_on()
+        # DT's best report day sold 14 Echo boxes, all it holds loose, and its days since LIVE_DATE are not reported.
+        with closing(self.connect()) as con:
+            con.execute("INSERT INTO daily_sales(product_id, date, store, qty_pos, qty_sold) VALUES (?, '2026-05-20', 'DT', 14, 14)",
+                        (self.box,))
+            con.commit()
+        self.run_sync()
+        # The website counts MK's 5 alone, and so does the count per store the delivery checkout reads.
+        self.assertEqual(self.woo.item(11)['stock_quantity'], 5)
+        self.assertEqual(website_sync._store_stock(self.woo.item(11)['meta_data']), '{"dt":0,"mk":5}')
+        self.assert_take_agrees()
+        # A delivery of 3 comes off MK, which has them, not off DT's 14 boxes on record.
+        self.woo.order(509, [(11, 3)])
+        self.run_sync()
+        self.assertEqual((self.order_row(509)['state'], self.order_row(509)['store_id']), ('recorded', mk))
+        self.assertEqual((self.balance(self.box, 'floor'), self.balance(self.box, 'upstairs'),
+                          self.at(self.box, mk_locations['floor'])), (10, 4, 2))
+        self.assertEqual(self.woo.fill_writes, [(509, 'mk')])
+        # 4 more: MK's 2 and DT's held boxes cannot make it without the hold, so it is taken as before (off DT's floor)
+        # rather than wait for a manager.
+        self.woo.order(510, [(11, 4)])
+        self.run_sync()
+        self.assertEqual((self.order_row(510)['state'], self.order_row(510)['store_id']), ('recorded', self.dt))
+        self.assertEqual((self.balance(self.box, 'floor'), self.at(self.box, mk_locations['floor'])), (6, 2))
+        # It took boxes the hold guessed sold: 请核对 Check (popcore-work#149). The order that had MK's boxes has none.
+        self.assertEqual(json.loads(self.order_row(510)['checks']),
+                         [{'product_id': self.box, 'store_id': self.dt, 'why': 'maybe_sold', 'units': 4}])
+        self.assertIsNone(self.order_row(509)['checks'])
+
+    def test_a_store_with_sealed_sets_takes_its_floor_boxes_before_opening_one(self):
+        """popcore-work#149 (Black Friday, 2026-11-27): DT's report was not in and the hold left out every Sa圣诞 box on
+        DT's floor, so order #42232 opened a sealed set upstairs. Owner: "we do not open sets upstairs, we take single
+        box from downstairs" and "take the order, but make sure it is flagged". A store with sealed sets of the box
+        keeps the order and takes the boxes the hold guessed sold, floor first, and the order is checked; no set opens,
+        and MK, which has the boxes, gives none."""
+        mk, mk_locations = self.open_mk(20)
+        self.turn_on()
+        # DT: 10 floor + 4 upstairs loose and 2 sealed sets upstairs; its best report day sold 14, all its loose boxes.
+        with closing(self.connect()) as con:
+            con.execute("INSERT INTO daily_sales(product_id, date, store, qty_pos, qty_sold) VALUES (?, '2026-05-20', 'DT', 14, 14)",
+                        (self.box,))
+            con.commit()
+        self.run_sync()
+        # DT can still fill 14 + 24 boxes alone; the website number leaves DT's loose boxes out as before (MK's 20).
+        self.assertEqual(json.loads(website_sync._store_stock(self.woo.item(11)['meta_data'])), {'dt': 38, 'mk': 20})
+        self.assertEqual(self.woo.item(11)['stock_quantity'], 20)
+        self.assert_take_agrees()
+        self.woo.order(545, [(11, 2)])
+        self.run_sync()
+        order = self.order_row(545)
+        self.assertEqual((order['state'], order['store_id'], order['fill_stores']), ('recorded', self.dt, 'dt'))
+        self.assertEqual((self.balance(self.box, 'floor'), self.balance(self.box, 'upstairs'),
+                          self.balance(self.set, 'upstairs'), self.at(self.box, mk_locations['floor'])), (8, 4, 2, 20))
+        self.assertEqual(json.loads(order['checks']),
+                         [{'product_id': self.box, 'store_id': self.dt, 'why': 'maybe_sold', 'units': 2}])
+        with closing(self.connect()) as con:
+            self.assertIsNone(con.execute(
+                "SELECT 1 FROM inventory_documents WHERE source_type='website_order_open'").fetchone())
+
     def test_the_website_is_told_which_store_filled_a_delivery(self):
         """Owner, 2026-11-26 (popcore-work#121): the FleetNow courier collects from the store the order was filled
         from. POPCORE writes `_popcore_fill_stores` on the website's order: the stores, "none" while the order waits
         for a manager, the stores again once Try again fills it, and never the same answer twice."""
+        self.no_dt_sets()
         self.open_mk(5)
         self.turn_on()
 
@@ -684,13 +884,125 @@ class WebsiteSyncTests(WebsiteCase):
         self.assertEqual((self.order_row(532)['fill_stores'], self.state('last_error')), ('dt', None))
 
     def test_a_pickup_at_a_store_with_none_of_it_waits_at_that_store(self):
-        """An MK pickup that no live store can fill waits for a manager as MK's order."""
+        """An MK pickup that no live store can fill waits for a manager as MK's order. MK has 1 box, DT 14 loose and
+        2 sealed sets of 12: 39 in all."""
         mk, _ = self.open_mk(1)
         self.turn_on()
-        self.woo.order(513, [(11, 20)], pickup='mk')
+        self.woo.order(513, [(11, 40)], pickup='mk')
         self.run_sync()
         order = self.order_row(513)
         self.assertEqual((order['state'], order['problem'], order['store_id']), ('needs_review', 'not_enough_stock', mk))
+
+    def test_a_delivery_opens_dts_own_sealed_set_before_going_to_mk(self):
+        """popcore-work#128: web order #42170 took a Smiski box off MK's floor though DT had it in a sealed set
+        upstairs. A store's own sealed sets count as its boxes: DT, with no loose box left, brings as few of its sets
+        down to the floor as the order needs and opens them there, since staff never open a set upstairs
+        (popcore-work#149), takes the boxes from the floor, and the boxes not taken stay loose on the floor. The order
+        is still one consume, marked 请核对 Check; a cancel puts back the boxes it took, loose, and the set stays open."""
+        self.post('consume', self.box, self.locations['floor'], 10, 'box')
+        self.post('consume', self.box, self.locations['upstairs'], 4, 'box')
+        mk, mk_locations = self.open_mk(39)
+        self.turn_on()
+        self.woo.order(540, [(11, 9)])
+        self.run_sync()
+        order = self.order_row(540)
+        self.assertEqual((order['state'], order['store_id'], order['fill_stores']), ('recorded', self.dt, 'dt'))
+        self.assertEqual(self.woo.fill_writes, [(540, 'dt')])
+        # One of DT's two sets came down and opened on the floor: 12 boxes, 9 taken, 3 loose on the floor. MK's floor
+        # is untouched.
+        self.assertEqual((self.balance(self.set, 'upstairs'), self.balance(self.box, 'upstairs'),
+                          self.balance(self.box, 'floor'), self.at(self.box, mk_locations['floor'])), (1, 0, 3, 39))
+        self.assertEqual(json.loads(order['checks']),
+                         [{'product_id': self.box, 'store_id': self.dt, 'why': 'set_opened', 'units': 1}])
+        with closing(self.connect()) as con:
+            opened = con.execute("SELECT * FROM inventory_documents WHERE source_type='website_order_open'").fetchall()
+            self.assertEqual([(row['kind'], row['source_id'], row['actor_sub']) for row in opened],
+                             [('correction', '540', website_sync.WEBSITE_SUB)])
+            self.assertEqual(self.moves(con, opened[0]['id']),
+                             [(self.set, 'DT', 'upstairs', -1), (self.box, 'DT', 'floor', 12)])
+            self.assertEqual(self.moves(con, order['inventory_document_id']), [(self.box, 'DT', 'floor', -9)])
+            # Both stay out of DT's closing, as web orders do.
+            session = {'id': 0, 'version': 1, 'status': 'open', 'intake_complete': 0, 'store_id': self.dt,
+                       'business_date': opened[0]['business_date']}
+            documents = {row[0] for row in closing_operations._source_facts(con, session)['inventory_documents']}
+            self.assertFalse({opened[0]['id'], order['inventory_document_id']} & documents)
+        # The website: DT's 3 loose boxes and MK's 39; DT's last sealed set and the 2 sets MK's 39 boxes are sure of.
+        self.assertEqual((self.woo.item(11)['stock_quantity'], self.woo.item(12)['stock_quantity']), (42, 3))
+        # Cancelled: the 9 boxes go back on the floor, loose beside the other 3; the opened set stays open.
+        self.woo.orders[540].update(status='cancelled', date_modified_gmt=_ago(0))
+        self.run_sync()
+        self.assertEqual(self.order_row(540)['state'], 'cancelled')
+        self.assertEqual((self.balance(self.set, 'upstairs'), self.balance(self.box, 'floor'),
+                          self.at(self.box, mk_locations['floor'])), (1, 12, 39))
+
+    def test_a_delivery_no_store_can_fill_opens_dts_sets_then_mks(self):
+        """With its sets neither store has the whole order: DT gives its loose boxes and opens its sets first, then MK
+        its loose boxes and as few of its sets as cover the rest. A cancel puts every box back where it was taken."""
+        mk, mk_locations = self.open_mk(5)
+        self.post('receipt', self.set, mk_locations['warehouse'], 1, 'set')
+        self.turn_on()
+        # DT: 14 loose boxes and 2 sets of 12 (38). MK: 5 loose and 1 set (17). Neither has 45.
+        self.woo.order(541, [(11, 45)])
+        self.run_sync()
+        order = self.order_row(541)
+        self.assertEqual((order['state'], order['store_id'], order['fill_stores']), ('recorded', self.dt, 'dt,mk'))
+
+        def stock():
+            return ((self.balance(self.box, 'floor'), self.balance(self.box, 'upstairs'), self.balance(self.set, 'upstairs')),
+                    (self.at(self.box, mk_locations['floor']), self.at(self.box, mk_locations['warehouse']),
+                     self.at(self.set, mk_locations['warehouse'])))
+
+        # Every set opened on its store's floor; MK's for the last 2 boxes: 10 stay loose on MK's floor.
+        self.assertEqual(stock(), ((0, 0, 0), (10, 0, 0)))
+        with closing(self.connect()) as con:
+            opened = con.execute("SELECT id FROM inventory_documents WHERE source_type='website_order_open'").fetchone()[0]
+            self.assertEqual(self.moves(con, opened), [
+                (self.set, 'DT', 'upstairs', -2), (self.set, 'MK', 'warehouse', -1),
+                (self.box, 'DT', 'floor', 24), (self.box, 'MK', 'floor', 12)])
+            # One consume line per place: DT's floor gives its 10 loose boxes and the 24 from its sets together.
+            self.assertEqual(self.moves(con, order['inventory_document_id']), [
+                (self.box, 'DT', 'floor', -34), (self.box, 'DT', 'upstairs', -4), (self.box, 'MK', 'floor', -7)])
+        self.assertEqual([(check['store_id'], check['why'], check['units']) for check in json.loads(order['checks'])],
+                         [(self.dt, 'set_opened', 2), (mk, 'set_opened', 1)])
+        self.woo.orders[541].update(status='cancelled', date_modified_gmt=_ago(0))
+        self.run_sync()
+        self.assertEqual(self.order_row(541)['state'], 'cancelled')
+        self.assertEqual(stock(), ((34, 4, 0), (17, 0, 0)))
+
+    def test_a_pickup_opens_its_own_stores_sealed_set_first(self):
+        """An MK pickup MK has 1 loose box of and the rest in a sealed set: MK's floor box first, then MK's set comes
+        down from its warehouse and opens on MK's floor for the other 3. DT, which has loose boxes, gives none."""
+        mk, mk_locations = self.open_mk(1)
+        self.post('receipt', self.set, mk_locations['warehouse'], 1, 'set')
+        self.turn_on()
+        self.woo.order(542, [(11, 4)], pickup='mk')
+        self.run_sync()
+        order = self.order_row(542)
+        self.assertEqual((order['state'], order['store_id'], order['fill_stores']), ('recorded', mk, None))
+        self.assertEqual((self.at(self.box, mk_locations['floor']), self.at(self.set, mk_locations['warehouse']),
+                          self.at(self.box, mk_locations['warehouse'])), (9, 0, 0))
+        self.assertEqual((self.balance(self.box, 'floor'), self.balance(self.box, 'upstairs'),
+                          self.balance(self.set, 'upstairs')), (10, 4, 2))
+        orders = {row['wc_order_id']: row for row in
+                  self.client.get('/api/website/orders', headers=self.headers('admin')).get_json()['orders']}
+        self.assertEqual(orders[542]['store_codes'], ['MK'])
+
+    def test_a_whole_set_line_takes_its_sealed_sets_before_a_box_opens_one(self):
+        """A Whole Set sold with its boxes in one order: the Whole Set takes its sealed sets first, and the boxes
+        open only the sets left."""
+        self.turn_on()
+        # DT: 14 loose boxes and 2 sealed sets. 2 Whole Sets and 16 boxes would need a third set.
+        self.woo.order(543, [(12, 2), (11, 16)])
+        self.run_sync()
+        self.assertEqual((self.order_row(543)['state'], self.order_row(543)['problem']), ('needs_review', 'not_enough_stock'))
+        self.assertEqual((self.balance(self.set, 'upstairs'), self.balance(self.box, 'upstairs'),
+                          self.balance(self.box, 'floor')), (2, 4, 10))
+        # 1 Whole Set and 16 boxes: the Whole Set takes one set, the boxes open the other on the floor for their last 2.
+        self.woo.order(544, [(12, 1), (11, 16)], modified=_ago(0))
+        self.run_sync()
+        self.assertEqual(self.order_row(544)['state'], 'recorded')
+        self.assertEqual((self.balance(self.set, 'upstairs'), self.balance(self.box, 'upstairs'),
+                          self.balance(self.box, 'floor')), (0, 0, 10))
 
     def test_order_lines_show_the_name_staff_know(self):
         """Owner, 2026-11-19: show the 记账名, or the official name when there is none, not just the POPCORE ID."""
@@ -950,6 +1262,326 @@ class WebsiteSyncTests(WebsiteCase):
         status = self.client.get('/api/website/status', headers=self.headers('admin')).get_json()
         self.assertIsNone(status['last_error'])
         self.assertIsNotNone(status['refreshed_at'])
+
+    # ── Count per store (popcore-work#140) ──────────────────────────────────
+
+    def test_each_item_counts_what_one_store_could_fill_an_order_with(self):
+        """popcore-work#140: the website's delivery checkout tells a customer before paying that an order comes from two
+        stores. So each linked item carries how many of it each live store could fill alone, as an order is filled
+        (_take): loose units at the floor, upstairs and warehouse, boxes kept in an opened set left out, a blind box's
+        own sealed sets when they may open, and a Whole Set's sealed sets only."""
+        with closing(self.connect()) as con:  # 3 of DT's 10 floor boxes are kept in an opened set
+            document = con.execute("SELECT id FROM inventory_documents WHERE kind='opening'").fetchone()[0]
+            con.execute("""INSERT INTO inventory_open_sets(opening_document_id, random_product_id, location_id, purpose,
+                               remaining_qty) VALUES (?, ?, ?, 'customer_tray', 3)""",
+                        (document, self.box, self.locations['floor']))
+            con.commit()
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        planned = self.planned()
+        # (website number, count per store). The Single Box: 7 loose on the floor, 4 upstairs and 2 sets of 12, though
+        # the website shows the 11 loose. The Whole Set: its 2 sealed sets. Bear 吊卡: floor and upstairs, never
+        # display. MK is not live, so no item names it. An ID POPCORE does not have gets no count.
+        self.assertEqual({wc_id: planned[wc_id] for wc_id in (11, 12, 20, 30, 60, 70)},
+                         {11: (11, '{"dt":35}'), 12: (2, '{"dt":2}'), 20: (4, '{"dt":4}'), 30: (0, '{"dt":0}'),
+                          60: (0, '{"dt":0}'), 70: (0, None)})
+        self.assert_take_agrees()
+        # MK goes live with 5 loose boxes and a sealed set in its warehouse: every linked item names it, with 0 too.
+        _, mk_locations = self.open_mk(5)
+        self.post('receipt', self.set, mk_locations['warehouse'], 1, 'set')
+        planned = self.planned()
+        self.assertEqual({wc_id: planned[wc_id][1] for wc_id in (11, 12, 20, 60)},
+                         {11: '{"dt":35,"mk":17}', 12: '{"dt":2,"mk":1}', 20: '{"dt":4,"mk":0}', 60: '{"dt":0,"mk":0}'})
+        self.assert_take_agrees()
+        # A set an order may not open (its sealed set is not verified): the box counts its loose boxes only, and the
+        # Whole Set still its sealed sets.
+        with closing(self.connect()) as con:
+            con.execute("UPDATE products SET identity_status='unverified' WHERE id=?", (self.set,))
+            con.commit()
+        planned = self.planned()
+        self.assertEqual((planned[11][1], planned[12][1]), ('{"dt":11,"mk":5}', '{"dt":2,"mk":1}'))
+        self.assert_take_agrees()
+
+    def test_the_count_per_store_is_never_the_website_number(self):
+        """The count tells where an order would be filled from, so nothing that only moves the website number counts:
+        not the whole sets floor boxes are sure to have (no order makes a Whole Set from loose boxes), units of orders
+        waiting for a manager, or WEBSITE_KEEP_BACK. The shop hold does count since popcore-work#144: an order leaves it
+        out too."""
+        self.post('receipt', self.box, self.locations['floor'], 27, 'box')  # 37 floor boxes: at least 2 whole sets
+        with closing(self.connect()) as con:
+            con.execute("""INSERT INTO daily_sales(product_id, date, store, qty_pos, qty_sold)
+                           VALUES (?, '2026-05-20', 'DT', 1, 1)""", (self.item,))  # Bear 吊卡's best day
+            con.execute("""INSERT INTO website_orders(wc_order_id, number, wc_status, lines, state)
+                           VALUES (900, '900', 'processing', ?, 'needs_review')""",
+                        (json.dumps([{'product_id': self.item, 'quantity': 1}]),))
+            con.commit()
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        moment = datetime(2026, 11, 1, 13, 0, tzinfo=website_sync.TORONTO).astimezone(timezone.utc)  # not reported
+        with patch.object(website_sync, '_now', return_value=moment), patch.dict('os.environ', {'WEBSITE_KEEP_BACK': '1'}):
+            planned = self.planned()
+            self.assert_take_agrees()
+        # The Single Box shows its 41 loose less the keep-back; an order can take those and its 2 sets' 24.
+        # The Whole Set shows 2 sealed + 2 sure from the floor, less the keep-back; an order can take only the 2.
+        # Bear 吊卡 shows 4 less its best day, the waiting order and the keep-back; an order picking a store counts the
+        # 4 less its best day, 3.
+        self.assertEqual({wc_id: planned[wc_id] for wc_id in (11, 12, 20)},
+                         {11: (40, '{"dt":65}'), 12: (3, '{"dt":2}'), 20: (1, '{"dt":3}')})
+
+    def test_the_count_per_store_goes_with_the_items_other_changes_and_only_when_it_changes(self):
+        self.turn_on()
+        wc_ids = (10, 11, 12, 20, 30, 40, 50, 60, 70, 80)
+        # The first pass wrote every linked item's count. Never on the variable parent, an item with an ID POPCORE does
+        # not have, or an item without a POPCORE ID.
+        self.assertEqual({wc_id: self.store_stock(wc_id) for wc_id in wc_ids},
+                         {10: None, 11: '{"dt":38}', 12: '{"dt":2}', 20: '{"dt":4}', 30: '{"dt":0}', 40: None,
+                          50: None, 60: '{"dt":0}', 70: None, 80: None})
+        with closing(self.connect()) as con:  # and POPCORE remembers what it wrote
+            self.assertEqual({row[0]: row[1] for row in con.execute('SELECT wc_id, store_stock FROM website_items')},
+                             {wc_id: self.store_stock(wc_id) for wc_id in wc_ids})
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])
+        # A sealed set arrives upstairs. The Single Box's website number counts loose boxes only and stays, so its
+        # write carries only DT's new count and its sealed sets; the Whole Set's number and count go in one write.
+        self.post('receipt', self.set, self.locations['upstairs'], 1, 'set')
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [
+            ('/products/10/variations/batch', {'id': 11, 'meta_data': [self.count_meta('{"dt":50}'),
+                                                                       self.sets_meta('{"dt":3,"per":12,"set":12}')]}),
+            ('/products/10/variations/batch', {'id': 12, 'manage_stock': True, 'stock_quantity': 3,
+                                               'meta_data': [self.count_meta('{"dt":3}')]})])
+        self.assertEqual((self.woo.item(11)['stock_quantity'], self.store_stock(11)), (14, '{"dt":50}'))
+        # A write the website refuses is not remembered, and goes again in the next pass.
+        self.woo.writes.clear()
+        self.woo.refuse_ids = {20}
+        self.post('consume', self.item, self.locations['floor'], 1, 'piece')
+        self.run_sync()
+        with closing(self.connect()) as con:
+            row = con.execute('SELECT store_stock, error FROM website_items WHERE wc_id=20').fetchone()
+        self.assertEqual((tuple(row), self.store_stock(20)), (('{"dt":4}', 'Not saved.'), '{"dt":4}'))
+        self.woo.refuse_ids = set()
+        self.woo.writes.clear()
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [('/products/batch', {'id': 20, 'manage_stock': True, 'stock_quantity': 3,
+                                                                'meta_data': [self.count_meta('{"dt":3}')]})])
+        # MK goes live: every linked item is written again, naming MK, with 0 where MK has none.
+        self.open_mk(5)
+        self.run_sync()
+        self.assertEqual({wc_id: self.store_stock(wc_id) for wc_id in (10, 11, 12, 20, 30, 60, 70)},
+                         {10: None, 11: '{"dt":50,"mk":5}', 12: '{"dt":3,"mk":0}', 20: '{"dt":3,"mk":0}',
+                          30: '{"dt":0,"mk":0}', 60: '{"dt":0,"mk":0}', 70: None})
+
+    def test_a_count_edited_on_the_website_is_put_back_at_the_next_read(self):
+        self.turn_on()
+
+        def edit(wc_id, *value):
+            item = self.woo.item(wc_id)
+            item['meta_data'] = [meta for meta in item['meta_data'] if meta['key'] != '_popcore_store_stock'] + [
+                {'key': '_popcore_store_stock', 'value': one} for one in value]
+
+        edit(20, '{"dt":99}')   # another number
+        edit(11, {'dt': 38})    # an object, not the JSON string
+        edit(12)                # removed
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])  # POPCORE sees it at the next full read
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        self.assertEqual({update['id']: update for _, update in self.woo.writes},
+                         {11: {'id': 11, 'meta_data': [self.count_meta('{"dt":38}')]},
+                          12: {'id': 12, 'meta_data': [self.count_meta('{"dt":2}')]},
+                          20: {'id': 20, 'meta_data': [self.count_meta('{"dt":4}')]}})
+        # Read back as written, nothing more goes.
+        self.woo.writes.clear()
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])
+
+    def test_the_count_upgrade_writes_every_linked_items_count_once(self):
+        """The migration adds `website_items.store_stock` empty, so the next pass writes every linked item's count."""
+        self.turn_on()
+        with closing(self.connect()) as con:  # the table as it was before the count
+            con.execute('ALTER TABLE website_items DROP COLUMN store_stock')
+            con.execute("DELETE FROM _migrations WHERE name='website_items_store_stock'")
+            con.commit()
+        db.migrate_db()
+        db.migrate_db()  # safe to re-run
+        with closing(self.connect()) as con:
+            self.assertEqual({row[0] for row in con.execute('SELECT store_stock FROM website_items')}, {None})
+        self.run_sync()
+        self.assertEqual({update['id']: update for _, update in self.woo.writes},
+                         {wc_id: {'id': wc_id, 'meta_data': [self.count_meta(value)]} for wc_id, value in (
+                             (11, '{"dt":38}'), (12, '{"dt":2}'), (20, '{"dt":4}'), (30, '{"dt":0}'), (60, '{"dt":0}'))})
+        self.woo.writes.clear()
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])
+
+    # ── A Single Box with its own Whole Set (popcore-work#140) ──────────────
+
+    def test_a_box_whose_set_may_open_carries_its_sealed_sets_and_its_whole_set(self):
+        """Each count is for one order line, so a Single Box and its own Whole Set in one bag could each fit a store and
+        still need the same sealed sets. The box also carries each live store's sealed sets of it, boxes per set and
+        the website item of the very set `_take` opens (found by its conversion, not by its POPCORE ID)."""
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        # Echo's Single Box: DT's 2 sealed sets of 12, its Whole Set on item 12. Every other linked item: '' (none);
+        # an item POPCORE cannot link: nothing.
+        self.assertEqual({wc_id: self.planned_sets()[wc_id] for wc_id in (11, 12, 20, 30, 60, 70)},
+                         {11: '{"dt":2,"per":12,"set":12}', 12: '', 20: '', 30: '', 60: '', 70: None})
+        # MK goes live with a sealed set in its warehouse: every live store is named, with 0 too.
+        _, mk_locations = self.open_mk(5)
+        self.assertEqual(self.planned_sets()[11], '{"dt":2,"mk":0,"per":12,"set":12}')
+        self.post('receipt', self.set, mk_locations['warehouse'], 1, 'set')
+        self.assertEqual(self.planned_sets()[11], '{"dt":2,"mk":1,"per":12,"set":12}')
+        # The Whole Set item no longer links to the set (another POPCORE ID): no `set`, so nothing pairs on the website.
+        self.woo.set_id(12, 'PM0100-SET-OLD')
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        self.assertEqual(self.planned_sets()[11], '{"dt":2,"mk":1,"per":12}')
+        self.woo.set_id(12, 'PM0100-SET')
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        # The box now opens a newer set (its latest conversion), which no website item holds and no store has: `set`
+        # follows the conversion, not the `<box>-SET` ID on item 12.
+        with closing(self.connect()) as con:
+            newer = self._product(con, 'PM0100-S2', 'Echo 整端 2', 'sealed_set', 'set')
+            con.execute("""INSERT INTO product_conversions(source_product_id, target_product_id, output_per_input, version)
+                           VALUES (?, ?, 6, 2)""", (newer, self.box))
+            con.commit()
+        self.assertEqual(self.planned_sets()[11], '{"dt":0,"mk":0,"per":6}')
+        with closing(self.connect()) as con:
+            con.execute('DELETE FROM product_conversions WHERE source_product_id=?', (newer,))
+            # A set an order may not open: the box carries none.
+            con.execute("UPDATE products SET identity_status='unverified' WHERE id=?", (self.set,))
+            con.commit()
+        self.assertEqual(self.planned_sets()[11], '')
+
+    def test_a_box_and_its_whole_set_in_one_bag_are_judged_as_take_order_fills_them(self):
+        """The case the website missed (popcore.ca's runbook, checkout.md): DT has 14 loose Echo boxes and 2 sealed sets
+        of 12, so the box counts 38 and the Whole Set 2, yet 16 boxes and 2 Whole Sets do not fit DT. From what POPCORE
+        writes, popcore.ca's pcc_store_plan() (_website_plan, step for step) now decides every bag of the two as
+        _take_order fills it: the same one store, the same split item by item and store by store, or short."""
+        self.open_mk(5)
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        with closing(self.connect()) as con:
+            items = {item['wc_id']: item for item in website_sync.plan(con, website_sync.config())[0]}
+        self.assertEqual((items[11]['store_stock_wanted'], items[11]['store_sets_wanted'], items[12]['store_stock_wanted']),
+                         ('{"dt":38,"mk":5}', '{"dt":2,"mk":0,"per":12,"set":12}', '{"dt":2,"mk":0}'))
+
+        def website(boxes, sets, *, with_sets=True):
+            lines = [(11, boxes, items[11]['store_stock_wanted'], items[11]['store_sets_wanted'] if with_sets else None),
+                     (12, sets, items[12]['store_stock_wanted'], None)]
+            return _website_plan([line for line in lines if line[1]])
+
+        def popcore(boxes, sets):
+            with closing(self.connect()) as con:
+                order = {'fulfilment': 'delivery', 'pickup_store': None}
+                stores = website_sync._filling_stores(con, website_sync.config(), order)
+                codes = {row[0]: row[1].lower() for row in con.execute(
+                    'SELECT l.id, s.code FROM inventory_locations l JOIN stores s ON s.id=l.store_id')}
+                lines = [{'product_id': product, 'quantity': quantity}
+                         for product, quantity in ((self.box, boxes), (self.set, sets)) if quantity]
+                take, _, used, problem, _ = website_sync._take_order(con, order, stores, lines)
+                if problem:
+                    return 'unknown', None
+                if len(used) == 1:
+                    return 'one', codes[take[0]['from_location_id']]
+                taken = {}
+                for line in take:
+                    wc_id = 11 if line['product_id'] == self.box else 12
+                    code = codes[line['from_location_id']]
+                    taken.setdefault(wc_id, {})[code] = taken.get(wc_id, {}).get(code, 0) + line['quantity']
+                return 'split', taken
+
+        # The runbook's case: the box comes 14 from DT and 2 from MK, the Whole Sets from DT. Before, read one line at a
+        # time, the page said DT alone.
+        self.assertEqual(popcore(16, 2), ('split', {11: {'dt': 14, 'mk': 2}, 12: {'dt': 2}}))
+        self.assertEqual(website(16, 2), popcore(16, 2))
+        self.assertEqual(website(16, 2, with_sets=False), ('one', 'dt'))
+        self.assertEqual((website(14, 2), website(26, 1), website(27, 1), website(20, 3), website(40, 2)),
+                         (('one', 'dt'), ('one', 'dt'), ('split', {11: {'dt': 26, 'mk': 1}, 12: {'dt': 1}}),
+                          ('unknown', None), ('unknown', None)))
+        checked = Counter()
+        for boxes in range(0, 45):
+            for sets in range(0, 4):
+                if boxes or sets:
+                    self.assertEqual(website(boxes, sets), popcore(boxes, sets), (boxes, sets))
+                    checked[website(boxes, sets)[0]] += 1
+        # MK gets a sealed set too: a bag's Whole Sets can come from both stores.
+        with closing(self.connect()) as con:
+            mk = con.execute("SELECT id FROM stores WHERE code='MK'").fetchone()[0]
+            warehouse = con.execute("SELECT id FROM inventory_locations WHERE store_id=? AND code='warehouse'",
+                                    (mk,)).fetchone()[0]
+        self.post('receipt', self.set, warehouse, 1, 'set')
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        with closing(self.connect()) as con:
+            items = {item['wc_id']: item for item in website_sync.plan(con, website_sync.config())[0]}
+        self.assertEqual(items[11]['store_sets_wanted'], '{"dt":2,"mk":1,"per":12,"set":12}')
+        self.assertEqual((website(16, 2), website(3, 3), website(15, 1)),
+                         (('split', {11: {'dt': 14, 'mk': 2}, 12: {'dt': 2}}),
+                          ('split', {11: {'dt': 3}, 12: {'dt': 2, 'mk': 1}}), ('one', 'dt')))
+        for boxes in range(0, 45):
+            for sets in range(0, 5):
+                if boxes or sets:
+                    self.assertEqual(website(boxes, sets), popcore(boxes, sets), (boxes, sets))
+                    checked[website(boxes, sets)[0]] += 1
+        self.assertTrue(all(checked[state] > 10 for state in ('one', 'split', 'unknown')), checked)
+
+    def test_the_sealed_sets_go_with_the_count_and_are_cleared_when_the_set_may_no_longer_open(self):
+        self.turn_on()
+        # The first pass wrote them on the box with a set only; nothing on any other item.
+        self.assertEqual({wc_id: self.store_sets(wc_id) for wc_id in (10, 11, 12, 20, 30, 60, 70)},
+                         {10: None, 11: '{"dt":2,"per":12,"set":12}', 12: None, 20: None, 30: None, 60: None, 70: None})
+        with closing(self.connect()) as con:  # and POPCORE remembers what it wrote
+            self.assertEqual(con.execute('SELECT store_sets FROM website_items WHERE wc_id=11').fetchone()[0],
+                             '{"dt":2,"per":12,"set":12}')
+        # The set may no longer open: the box's count drops to its loose boxes and its sealed sets are cleared, in one
+        # write; read back, nothing more goes.
+        with closing(self.connect()) as con:
+            con.execute("UPDATE products SET identity_status='unverified' WHERE id=?", (self.set,))
+            con.commit()
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [('/products/10/variations/batch', {
+            'id': 11, 'meta_data': [self.count_meta('{"dt":14}'), self.sets_meta('')]})])
+        self.woo.writes.clear()
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])
+        # Edited on the website: put back at the next full read, a value not a string too, and '' where none belongs.
+        with closing(self.connect()) as con:
+            con.execute("UPDATE products SET identity_status='verified' WHERE id=?", (self.set,))
+            con.commit()
+        self.run_sync()
+        self.woo.writes.clear()
+        for wc_id, value in ((11, {'dt': 2}), (20, '{"dt":9,"per":12}')):
+            item = self.woo.item(wc_id)
+            item['meta_data'] = [meta for meta in item['meta_data'] if meta['key'] != '_popcore_store_sets'] + [
+                self.sets_meta(value)]
+        self.client.post('/api/website/refresh', headers=self.headers('admin'))
+        self.run_sync()
+        self.assertEqual({update['id']: update for _, update in self.woo.writes},
+                         {11: {'id': 11, 'meta_data': [self.sets_meta('{"dt":2,"per":12,"set":12}')]},
+                          20: {'id': 20, 'meta_data': [self.sets_meta('')]}})
+
+    def test_the_sealed_sets_upgrade_writes_every_box_with_a_set_once(self):
+        """The migration adds `website_items.store_sets` empty, so the next pass writes it on every linked box with a
+        set, and nothing on any other item."""
+        self.turn_on()
+        with closing(self.connect()) as con:  # the table as it was before the sealed sets
+            con.execute('ALTER TABLE website_items DROP COLUMN store_sets')
+            con.execute("DELETE FROM _migrations WHERE name='website_items_store_sets'")
+            con.commit()
+        db.migrate_db()
+        db.migrate_db()  # safe to re-run
+        with closing(self.connect()) as con:
+            self.assertEqual({row[0] for row in con.execute('SELECT store_sets FROM website_items')}, {None})
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [('/products/10/variations/batch', {
+            'id': 11, 'meta_data': [self.sets_meta('{"dt":2,"per":12,"set":12}')]})])
+        self.woo.writes.clear()
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])
 
     # ── Prices (owner, 2026-11-10) ──────────────────────────────────────────
 

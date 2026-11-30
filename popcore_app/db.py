@@ -2143,6 +2143,13 @@ def _get_migrations():
         ('stock_moves',                                _migration_stock_moves),
         ('quick_sale_staff_discount_cash',             _migration_quick_sale_staff_discount_cash),
         ('website_order_fill_stores',                  _migration_website_order_fill_stores),
+        ('employee_pins_cleared',                      _migration_employee_pins_cleared),
+        ('push_subscription_roles',                    _migration_push_subscription_roles),
+        ('website_items_store_stock',                  _migration_website_items_store_stock),
+        ('website_items_store_sets',                   _migration_website_items_store_sets),
+        ('website_order_packed',                       _migration_website_order_packed),
+        ('website_order_checks',                       _migration_website_order_checks),
+        ('activity_changes',                           _migration_activity_changes),
         ('popmart_prices',                             _migration_popmart_prices),
     ]
 
@@ -2603,10 +2610,64 @@ def _migration_quick_sale_staff_discount_cash(con, cur):
 
 
 def _migration_employee_pins(con, cur):
-    # Name + PIN on the shared store computer (owner, 2026-11-20); see pins.py.
-    import pins
-    pins.migrate(cur)
+    # Name + PIN on the shared store computer (owner, 2026-11-20). Gone since 2026-11-26: see
+    # `employee_pins_cleared` and docs/daily-use-and-marks.md.
+    # Kept so a database from before still migrates the same way; the columns are unused since 2026-11-26.
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(employees)')}
+    for column, kind in (('pin_hash', 'TEXT'), ('pin_salt', 'TEXT'), ('pin_set_at', 'TEXT'),
+                         ('pin_failures', 'INTEGER NOT NULL DEFAULT 0'), ('pin_locked_until', 'TEXT')):
+        if column not in columns:
+            cur.execute(f'ALTER TABLE employees ADD COLUMN {column} {kind}')
     cur.execute("INSERT INTO _migrations(name) VALUES ('employee_pins')")
+
+
+def _migration_employee_pins_cleared(con, cur):
+    # Owner, 2026-11-26: "PIN not necessary", then "dont need the 谁在操作 on the store computer, we have cameras".
+    # The store computer asks nothing, and what was kept of every PIN (hash, salt, wrong tries) is wiped: four
+    # digits are found from a hash at once, and they open nothing now.
+    cur.execute("""UPDATE employees SET pin_hash=NULL, pin_salt=NULL, pin_set_at=NULL, pin_failures=0,
+                       pin_locked_until=NULL""")
+    cur.execute("INSERT INTO _migrations(name) VALUES ('employee_pins_cleared')")
+
+
+def _migration_push_subscription_roles(con, cur):
+    # 网站订单 is the store computer's and the admin's (owner, 2026-11-26), so a new web order is pushed only to their
+    # devices: each device keeps the role its owner signed in with (push_notifications.py). A device from before
+    # this has none until its owner next opens POPCORE.
+    if 'role' not in {row[1] for row in cur.execute('PRAGMA table_info(push_subscriptions)')}:
+        cur.execute('ALTER TABLE push_subscriptions ADD COLUMN role TEXT')
+    cur.execute("INSERT INTO _migrations(name) VALUES ('push_subscription_roles')")
+
+
+def _migration_website_order_packed(con, cur):
+    # 打包好了 Packed on the 网站订单 board (owner, 2026-11-27, popcore-work#139: "shouldnt it be moved to 等快递"): a
+    # delivery is in 待打包 until someone presses Packed, then in 等快递 until FleetNow picks it up. POPCORE keeps
+    # when (website GMT time, like modified_at) and the name of the account that pressed it; the website only gets a
+    # private note. Undo clears both. Nothing is marked for orders from before: they show as not packed.
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(website_orders)')}
+    if 'packed_at' not in columns:
+        cur.execute('ALTER TABLE website_orders ADD COLUMN packed_at TEXT')
+    if 'packed_by' not in columns:
+        cur.execute('ALTER TABLE website_orders ADD COLUMN packed_by TEXT')
+    cur.execute("INSERT INTO _migrations(name) VALUES ('website_order_packed')")
+
+
+def _migration_website_order_checks(con, cur):
+    # 请核对 Check on a web order (owner, 2026-11-27, popcore-work#149: "take the order, but make sure it is flagged"):
+    # the boxes POPCORE took that it guessed the shop had sold since its last report, and the sets it brought down to
+    # the floor and opened because it had no loose boxes there, as JSON [{product_id, store, why, units}]. NULL when
+    # the order needed neither; orders from before are not judged again.
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(website_orders)')}
+    if 'checks' not in columns:
+        cur.execute('ALTER TABLE website_orders ADD COLUMN checks TEXT')
+    cur.execute("INSERT INTO _migrations(name) VALUES ('website_order_checks')")
+
+def _migration_activity_changes(con, cur):
+    # What a 动态 line changed (owner, 2026-11-28: "admin should be able to click into there and see exactly what
+    # changed"): records before → after and stock moved, as JSON; lines from before keep NULL. See activity_changes.py.
+    import activity
+    activity.migrate_changes(cur)
+    cur.execute("INSERT INTO _migrations(name) VALUES ('activity_changes')")
 
 
 def _migration_activity_log(con, cur):
@@ -2699,6 +2760,28 @@ def _migration_website_order_fill_stores(con, cur):
     if 'fill_stores' not in columns:
         cur.execute('ALTER TABLE website_orders ADD COLUMN fill_stores TEXT')
     cur.execute("INSERT INTO _migrations(name) VALUES ('website_order_fill_stores')")
+
+
+def _migration_website_items_store_stock(con, cur):
+    # The website's delivery checkout tells a customer before paying that an order will come from two stores
+    # (popcore-work#140). POPCORE writes each linked item's count per live store in its `_popcore_store_stock` field;
+    # `store_stock` is that value as the website was last told or last read, so it is written again only when it
+    # changes. NULL until then: the next pass writes it on every linked item.
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(website_items)')}
+    if 'store_stock' not in columns:
+        cur.execute('ALTER TABLE website_items ADD COLUMN store_stock TEXT')
+    cur.execute("INSERT INTO _migrations(name) VALUES ('website_items_store_stock')")
+
+
+def _migration_website_items_store_sets(con, cur):
+    # Each count per store is for one order line, so a Single Box and its own Whole Set in one bag could each fit a
+    # store and still need the same sealed sets (popcore-work#140). POPCORE writes a blind box's sealed sets per live
+    # store, boxes per set and its Whole Set's website item in `_popcore_store_sets`; `store_sets` is that value as the
+    # website was last told or last read. NULL until then: the next pass writes it on every linked box with a set.
+    columns = {row[1] for row in cur.execute('PRAGMA table_info(website_items)')}
+    if 'store_sets' not in columns:
+        cur.execute('ALTER TABLE website_items ADD COLUMN store_sets TEXT')
+    cur.execute("INSERT INTO _migrations(name) VALUES ('website_items_store_sets')")
 
 
 def _migration_push_subscriptions(con, cur):

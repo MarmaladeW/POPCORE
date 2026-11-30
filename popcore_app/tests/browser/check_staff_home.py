@@ -9,7 +9,7 @@ import sys
 
 from playwright.async_api import async_playwright, expect
 from check_foundation import BASE, FRONTEND, HERE, context_with_api, wait_for_server
-from check_attendance import fixture
+from check_attendance import at_store, fixture
 from check_checkout_focus import checkout
 
 OUT = Path(__file__).resolve().parents[3] / '.local/staff-home/browser'
@@ -117,6 +117,7 @@ async def flow(browser, width):
 
     state['api_payload'] = api
     context, page = await context_with_api(browser, state, viewport={'width': width, 'height': 844}, auth={'role': 'staff'})
+    await at_store(context)  # 打卡 sends the phone's location
     await context.add_init_script("localStorage.setItem('popcore_selected_store', JSON.stringify({id:1,code:'DT',name:'Downtown'}))")
     await page.clock.install(time=datetime(2026, 9, 16, 14, tzinfo=timezone.utc))
     errors = []
@@ -127,8 +128,9 @@ async def flow(browser, width):
     try:
         await page.goto(BASE + '/')
         actions = page.get_by_role('navigation', name='Store actions')
-        await expect(actions.get_by_role('link')).to_have_count(4)
-        for name in ['记一笔', '移货', '库存', '汇总']:
+        # 收工 (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核, the night's jobs.
+        await expect(actions.get_by_role('link')).to_have_count(5)
+        for name in ['记一笔', '移货', '库存', '收工', '汇总']:
             await expect(actions.get_by_role('link', name=name, exact=False)).to_be_visible()
         # The big tile is 记一笔 now (owner, 2026-11-21: it replaces 随手记); 买单 stays in the menu.
         await expect(actions.get_by_role('link', name='记一笔', exact=False)).to_have_attribute('href', '/sales/quick')
@@ -237,6 +239,8 @@ async def flow(browser, width):
         await page.get_by_label('Operations store').select_option('DT')
         await page.goto(BASE + '/summary')
         await page.get_by_label('Business date').fill('2026-09-15')
+        # The copy text is folded away under the day's panels (popcore-work#157) until asked for.
+        await page.get_by_text('汇总文字', exact=True).click()
         await expect(page.get_by_label('Summary text')).to_be_visible()
         state['get_status_for_path'] = {'/api/store-events': (403, {'error': 'Assignment revoked'})}
         await page.clock.fast_forward(24 * 60 * 60 * 1000)
@@ -269,7 +273,7 @@ async def waiting_for_clover(browser, width):
         await page.goto(BASE + '/')
         actions = page.get_by_role('navigation', name='Store actions')
         await expect(actions.get_by_role('link')).to_have_count(3)
-        for name in ['移货', '晚盘', '汇总']:
+        for name in ['移货', '收工', '汇总']:
             await expect(actions.get_by_role('link', name=name, exact=False)).to_be_visible()
         await expect(page.get_by_role('link', name=re.compile('^买单'))).to_have_count(0)
         await page.screenshot(path=OUT / f'waiting-for-clover-home-{width}.png', full_page=True)

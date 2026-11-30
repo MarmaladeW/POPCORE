@@ -1,0 +1,28 @@
+/* 收工 Close out: the night's jobs in order. The next job carries the ink number, a done one goes quiet with a tick. */
+.pc-co { max-width: 760px; }
+.pc-co-steps { margin: 0; padding: 0; list-style: none; }
+.pc-co-step + .pc-co-step { border-top: 1px solid var(--line-hair); }
+.pc-co-step a { display: flex; align-items: flex-start; gap: 14px; min-height: 76px; padding: 16px; color: inherit; text-decoration: none; }
+.pc-co-step a:hover { background: var(--surface-soft); }
+.pc-co-step a:focus-visible { outline: 2px solid var(--surface-ink); outline-offset: -2px; }
+.pc-co-mark { display: inline-grid; width: 28px; height: 28px; flex: none; place-items: center; border: 1px solid var(--line-soft); background: var(--surface-default); color: var(--text-secondary); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.pc-co-mark-current { border-color: var(--surface-ink); background: var(--surface-ink); color: var(--text-on-ink); }
+.pc-co-step-done .pc-co-mark { color: var(--status-ok-ink); }
+.pc-co-main { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.pc-co-main strong { color: var(--text-primary); font-size: 15px; font-weight: 600; line-height: 22px; }
+.pc-co-main strong small { color: var(--text-tertiary); font-size: 12px; font-weight: 400; }
+.pc-co-line { display: flex; align-items: center; gap: 6px; color: var(--text-primary); font-size: 13px; line-height: 19.5px; }
+.pc-co-main > small { padding-left: 12px; color: var(--text-tertiary); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 18px; }
+.pc-co-step-done .pc-co-line { color: var(--text-secondary); }
+.pc-co-main > small.pc-co-warn { color: var(--status-restock-ink); }
+.pc-co-main .ant-skeleton { padding-top: 4px; }
+.pc-co-main .ant-skeleton-paragraph { margin: 0; }
+.pc-co-go { display: inline-flex; align-self: center; flex: none; align-items: center; gap: 2px; color: var(--text-secondary); font-size: 12.5px; white-space: nowrap; }
+.pc-co-step-done .pc-co-go { color: var(--text-tertiary); }
+
+@media (max-width: 767.98px) {
+  .pc-co { max-width: none; }
+  .pc-co-step a { gap: 12px; padding: 14px; }
+  .pc-co-line { align-items: baseline; }
+  .pc-co-line .pc-dot { transform: translateY(-1px); }
+}

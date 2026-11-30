@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Alert, Button, Input, Popconfirm, Skeleton, message, notification } from 'antd'
 
 import {
-  findWebOrderCode, getWebOrdersBoard, handWebOrderOver, markWebOrderReady,
+  findWebOrderCode, getWebOrdersBoard, handWebOrderOver, markWebOrderPacked, markWebOrderReady, undoWebOrderPacked,
   type WebOrderCard, type WebOrderCodeResult, type WebOrdersBoard, type WebOrderStep,
 } from '../../api/webOrders'
 import { useHasRole } from '../../auth/useRole'
@@ -11,8 +11,8 @@ import { Panel } from '../../components/pc/Panel'
 import { ALL_STORES, useAppStore } from '../../store'
 import Notifications, { chime, soundOn } from './Notifications'
 import {
-  COLUMNS, ageText, announceText, codeMissText, deliveryFacts, kindText, longWait, moveText, nameMatches, newCards, openCards,
-  picksText, reasonText, websiteTime,
+  COLUMNS, ageText, announceText, cardStores, checkText, clockText as clock, codeMissText, courierText, deliveryFacts, longWait,
+  moveText, nameMatches, newCards, openCards, packedText, picksText, pieceCount, reasonText, websiteTime,
 } from './webOrdersView'
 import './webOrders.css'
 
@@ -20,9 +20,6 @@ import './webOrders.css'
 const REFRESH_MS = 30_000
 // A found order's customer name leaves the screen by itself after this long.
 const CODE_CARD_MS = 3 * 60_000
-
-const clock = (time: number | null) => time === null ? '—'
-  : new Date(time).toLocaleTimeString('en-CA', { timeZone: 'America/Toronto', hour: '2-digit', minute: '2-digit', hour12: false })
 
 const errorText = (cause: any, fallback: string) => cause?._serverMessage || fallback
 
@@ -32,27 +29,51 @@ function stepMessage(step: WebOrderStep, done: string, already: string) {
   else message.success(done)
 }
 
-function OrderCard({ card, now, action, extra }: { card: WebOrderCard; now: number; action?: React.ReactNode; extra?: React.ReactNode }) {
+// One order (owner, 2026-11-27: "make the important information clearer ... the order number is not what is
+// important here, what important here are: item name, item piece, pickup code, delivery name"). A quiet line says
+// pickup or delivery, the store, the order number and its age, with the pieces in all; then who it is for (a
+// delivery's name, or the customer once their code is typed), large; then each item by name, its quantity in its own
+// box, filled in ink when it is more than one; the delivery's details come last, quiet. The pickup code itself stays
+// off the board: it proves the person at the counter is the customer.
+type Customer = { name: string; collector: string | null }
+function OrderCard({ card, now, customer, action, extra }: {
+  card: WebOrderCard; now: number; customer?: Customer; action?: React.ReactNode; extra?: React.ReactNode
+}) {
   const waited = longWait(card, now)
   const move = moveText(card)
+  const courier = courierText(card)
+  const packed = packedText(card)
+  const facts = card.kind === 'delivery' ? deliveryFacts(card) : []
+  const pieces = pieceCount(card)
+  // The courier is matched to the parcel by this name (owner, 2026-11-28: "名字 is also for 快递, as that is what we
+  // use to match"), so a delivery always has the slot, and says so when the website did not send the name.
+  const shipTo = card.kind === 'delivery' ? card.name ?? '' : null
   return <article className="pc-web-card" aria-label={`Order #${card.number}`}>
-    <header>
-      <strong>#{card.number}</strong>
-      <span>{kindText(card)}</span>
-      <time>{ageText(card.paid_at, now)}</time>
+    <header className="pc-web-head">
+      <span className="pc-web-kind">{card.kind === 'pickup' ? '自取' : '配送'} <b>{cardStores(card).join(' + ')}</b></span>
+      <span className="pc-web-meta"><span className="pc-web-number"><span aria-hidden="true">#</span>{card.number}</span>
+        <time>{ageText(card.paid_at, now)}</time></span>
+      <span className="pc-web-pieces"><b>{pieces}</b> 件 <small>{pieces === 1 ? 'item' : 'items'}</small></span>
     </header>
-    {card.kind === 'delivery' && card.name && <p className="pc-web-to">收件人 Ship to <strong>{card.name}</strong></p>}
+    {customer ? <p className="pc-web-person"><small>顾客 Customer</small> <strong>{customer.name || '—'}</strong>
+      {customer.collector && <small>代取 Collecting: <b>{customer.collector}</b></small>}</p>
+      : shipTo !== null && <p className="pc-web-person pc-web-ship"><small>收件人 Ship to</small> {shipTo
+        ? <strong>{shipTo}</strong> : <em>名字没读到 · Name not read. It comes back at the next refresh.</em>}</p>}
     {waited > 0 && <p className="pc-web-flag"><i className="pc-dot pc-dot-warn" aria-hidden="true" />已等 {waited} 天 · Waiting {waited} days</p>}
     {move && <p className="pc-web-flag"><i className="pc-dot pc-dot-warn" aria-hidden="true" />{move}</p>}
+    {courier && <p className="pc-web-flag"><i className="pc-dot pc-dot-warn" aria-hidden="true" />{courier}</p>}
+    {(card.checks ?? []).map((check, index) => <p key={`check-${index}`} className="pc-web-flag"><i className="pc-dot pc-dot-warn" aria-hidden="true" />{checkText(check)}</p>)}
     <ul className="pc-web-lines">
       {card.lines.map((line, index) => <li key={index}>
-        <span><strong>{line.name}</strong> × {line.quantity}</span>
+        <span className={line.quantity > 1 ? 'pc-web-qty pc-web-qty-many' : 'pc-web-qty'}><span className="sr-only">× </span>{line.quantity}</span>
+        <strong>{line.name}</strong>
         {(line.popcore_id || line.picks.length > 0) && <small>{[line.popcore_id, picksText(line)].filter(Boolean).join(' · ')}</small>}
       </li>)}
     </ul>
-    {card.kind === 'delivery' && deliveryFacts(card).length > 0 && <ul className="pc-web-facts">
-      {deliveryFacts(card).map(fact => <li key={fact}>{fact}</li>)}
+    {facts.length > 0 && <ul className="pc-web-facts">
+      {facts.map(fact => <li key={fact}>{fact}</li>)}
     </ul>}
+    {packed && <p className="pc-web-packed"><i className="pc-dot pc-dot-ok" aria-hidden="true" />{packed}</p>}
     {extra}
     {action}
   </article>
@@ -116,12 +137,9 @@ function CodeBox({ store, onChange }: { store?: string; onChange: () => void }) 
     {result && !result.found && <Alert role="status" type="info" showIcon message={codeMissText(result)}
       action={<Button size="small" onClick={close}>关闭 Close</Button>} />}
     {result?.found && <OrderCard card={result.order} now={now}
-      extra={<>
-        <p className="pc-web-customer">顾客 Customer: <strong>{result.first_name || '—'}</strong>
-          {result.collector && <> · Collecting: <strong>{result.collector}</strong></>}</p>
-        {result.needs_manager && <p className="pc-web-flag"><i className="pc-dot pc-dot-warn" aria-hidden="true" />
-          POPCORE could not take this order out of stock. Hand it over, then tell a manager.</p>}
-      </>}
+      customer={{ name: result.first_name, collector: result.collector }}
+      extra={result.needs_manager && <p className="pc-web-flag"><i className="pc-dot pc-dot-warn" aria-hidden="true" />
+        POPCORE could not take this order out of stock. Hand it over, then tell the admin.</p>}
       action={<div className="pc-web-actions">
         <Popconfirm title={`Hand over #${result.order.number}?`} description="The website marks it completed and emails the customer."
           okText="Handed over" onConfirm={() => handOver(result.order)}>
@@ -157,9 +175,9 @@ function NameBox({ board, now }: { board: WebOrdersBoard; now: number }) {
   </section>
 }
 
-// 网站订单 Web orders: the shop computer's order fulfilment screen (owner, 2026-11-19). Two buttons only, Ready and
-// Handed over; everything else is for looking. Never the pickup code; of the customer, only each delivery's name
-// (owner, 2026-11-25), read live.
+// 网站订单 Web orders: the shop computer's order fulfilment screen (owner, 2026-11-19). Its buttons: Ready and Handed
+// over on pickups, Packed and its Undo on deliveries (owner, 2026-11-27); everything else is for looking. Never the
+// pickup code; of the customer, only each delivery's name (owner, 2026-11-25), read live.
 export default function WebOrdersPage() {
   const selected = useAppStore(state => state.selectedStore)
   // The 查看者 Viewer here is the store computer, whose stores are its 店铺电脑 ticks in Users.
@@ -210,6 +228,38 @@ export default function WebOrdersPage() {
     }
   }
 
+  // Packed moves a delivery to 等快递 and Undo back; the website gets a note only (owner, 2026-11-27).
+  async function pack(card: WebOrderCard, undo = false) {
+    setBusy(card.id)
+    try {
+      stepMessage(await (undo ? undoWebOrderPacked : markWebOrderPacked)(card.id),
+        undo ? `#${card.number} 回到 待打包 · back to be packed.` : `#${card.number} 已打包 Packed: it waits in 等快递 for the courier.`,
+        undo ? `#${card.number} was not packed.` : `#${card.number} was already packed.`)
+    } catch (cause) {
+      message.error(errorText(cause, 'It was not saved. Nothing changed; try again.'))
+    } finally {
+      setBusy(0)
+      reload()
+    }
+  }
+
+  const actions = (column: string, card: WebOrderCard) => {
+    if (column === 'pick') return <div className="pc-web-actions">
+      <Popconfirm title={`#${card.number} 拣好了? Mark it ready?`}
+        description="The website emails the customer that it is ready, with their pickup code." okText="Ready"
+        onConfirm={() => ready(card)}>
+        <Button loading={busy === card.id} disabled={!!busy}>拣好了 Ready</Button>
+      </Popconfirm>
+    </div>
+    if (column === 'pack') return <div className="pc-web-actions">
+      <Button loading={busy === card.id} disabled={!!busy} onClick={() => pack(card)}>打包好了 Packed</Button>
+    </div>
+    if (column === 'booked') return <div className="pc-web-actions">
+      <Button type="text" loading={busy === card.id} disabled={!!busy} onClick={() => pack(card, true)}>撤销 Undo</Button>
+    </div>
+    return undefined
+  }
+
   const header = <PageHeader title="网站订单" sub="Web orders · popcore.ca" />
   if (!board) return <div className="pc-web-orders">
     {header}
@@ -248,20 +298,14 @@ export default function WebOrdersPage() {
             <span className="pc-panel-count">{cards.length}</span>
           </header>
           {cards.length === 0 ? <p className="pc-quiet">没有 · None</p> : cards.map(card => <OrderCard key={card.id} card={card} now={now}
-            action={column.key === 'pick' ? <div className="pc-web-actions">
-              <Popconfirm title={`#${card.number} 拣好了? Mark it ready?`}
-                description="The website emails the customer that it is ready, with their pickup code." okText="Ready"
-                onConfirm={() => ready(card)}>
-                <Button loading={busy === card.id} disabled={!!busy}>拣好了 Ready</Button>
-              </Popconfirm>
-            </div> : undefined} />)}
+            action={actions(column.key, card)} />)}
         </section>
       })}
     </div>
 
-    <Panel zh="需要经理" en="Needs a manager" label="Needs a manager" count={board.needs_manager.length}
+    <Panel zh="需要管理员" en="Needs an admin" label="Needs an admin" count={board.needs_manager.length}
       tone={board.needs_manager.length ? 'warn' : 'ok'}>
-      {board.needs_manager.length === 0 ? <p className="pc-quiet">没有 · Nothing waits for a manager.</p>
+      {board.needs_manager.length === 0 ? <p className="pc-quiet">没有 · Nothing waits for an admin.</p>
         : <div className="pc-web-grid">{board.needs_manager.map(card => <OrderCard key={card.id} card={card} now={now}
           extra={<p className="pc-web-reason">{reasonText(card)}</p>} />)}</div>}
       {board.needs_manager.length > 0 && <p className="pc-quiet">处理好后，由管理员在 网站 页重试或关闭 · Once it is sorted out, an admin retries or dismisses the order on the 网站 page.</p>}

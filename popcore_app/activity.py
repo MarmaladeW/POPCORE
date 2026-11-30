@@ -7,10 +7,12 @@ short detail and the store when one can be told. A route can add to its line wit
 (the same Idempotency-Key from the same account) is kept once. Writing the row never fails the request.
 
 Who sees what (owner, 2026-11-26: only the admin sees 动态): admins every line of every store. Everyone else,
-managers included, only the lines they did themselves (`actor_sub` is their own account, a change made on the store
-computer under their name + PIN included), at the stores they work at. The store computer's shared account did
-none of its lines, so it sees none. `audience` is still written on every row, but no longer decides who reads it.
+managers included, only the lines they did themselves (`actor_sub` is their own account), at the stores they work
+at. Changes made on the store computer are its shared account's own lines (owner, 2026-11-26: "dont need the
+谁在操作 on the store computer, we have cameras"); lines from before, made there under a tapped name, stay that
+person's. `audience` is still written on every row, but no longer decides who reads it.
 """
+import json
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -18,9 +20,10 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, current_app, g, jsonify, request
 
+import activity_changes
 import db
 import people
-from auth import ROLE_CLAIM, ROLE_HIERARCHY, login_required
+from auth import ROLE_CLAIM, ROLE_HIERARCHY, login_required, role_required
 
 bp = Blueprint('activity', __name__)
 MUTATING = {'POST', 'PUT', 'PATCH', 'DELETE'}
@@ -114,6 +117,7 @@ LABELS = {
     'schedule.schedule_shifts_update': ('schedule', '改班', 'Changed a shift', 'store'),
     'schedule.schedule_shifts_delete': ('schedule', '删班', 'Removed a shift', 'store'),
     'schedule.schedule_attendance_today': ('schedule', '打卡', 'Punch', 'manager'),
+    'schedule.punch_place_set': ('schedule', '打卡位置', 'Punch-in location', 'manager'),
     'schedule.schedule_avail_upsert': ('schedule', '改可上班时间', 'Changed availability', 'manager'),
     'schedule.schedule_avail_delete': ('schedule', '删可上班时间', 'Removed availability', 'manager'),
     'schedule.schedule_availability_period': ('schedule', '改可上班时间', 'Changed availability', 'manager'),
@@ -130,8 +134,6 @@ LABELS = {
     'stores.change_inventory_viewer': ('people', '库存查看', 'Inventory view', 'manager'),
     'stores.grant_inventory_access': ('people', '门店操作权限', 'Store operations access', 'manager'),
     'settings.put_settings': ('settings', '改设置', 'Changed settings', 'manager'),
-    'pins.set_my_pin': ('people', '设置 PIN', 'Set a PIN', 'manager'),
-    'pins.clear_pin': ('people', '重设 PIN', 'Reset a PIN', 'manager'),
     # 买单 (parked for staff, kept for managers)
     'checkout.create': ('checkout', '买单', 'Checkout', 'manager'),
     'stock_moves.stock_move_create': ('stock', '移货', 'Moved stock', 'store'),
@@ -150,8 +152,10 @@ SKIP = {
     'products.sync_sheet_preview', 'design_prices.design_price_check', 'products.batch_match_products',
     'website.web_orders_code', 'website.web_orders_notify_me', 'website.web_orders_notify_off',
     'website.web_orders_notify_test', 'schedule.schedule_calendar_feed_reset', 'insights.trigger_generate',
-    'pins.check_pin', 'checkout.quick_sale_quote', 'stock_moves.stock_move_check',
+    'checkout.quick_sale_quote', 'stock_moves.stock_move_check',
 }
+# Lines whose own few words listed the fields a form sent: what really changed says it better.
+BRIEF_FIRST = {'products.update_product', 'settings.put_settings'}
 # The in-between steps of 搬下来了 Done (one person does a whole restock in one tap) may ask to stay quiet; the
 # line people see is the restock arriving on the floor, which is never quiet.
 QUIET = {'restock.submit_restock_session', 'restock.pick_restock_item', 'restock.restock_goods_action:pick'}
@@ -163,12 +167,13 @@ KIND_NAMES = {
 }
 # An action with no label of its own from these areas is about money, people or settings: managers only.
 MANAGER_AREAS = {'users', 'settings', 'closing', 'payments', 'checkout', 'special_orders', 'sale_documents', 'insights',
-                 'losses', 'clover_matches', 'design_prices', 'website', 'pins', 'stores'}
+                 'losses', 'clover_matches', 'design_prices', 'website', 'stores'}
 ACTIONS = {'pick': '发出 Sent', 'dispatch': '发出 Sent', 'receive': '收到 Received', 'return': '退回 Returned',
            'resolve-loss': '记为丢失 Lost', 'resolve_loss': '记为丢失 Lost', 'short-close': '关闭 Closed short',
            'short_close': '关闭 Closed short', 'post': '入库 Posted', 'cancel': '取消 Cancelled',
            'submit': '提交 Submitted', 'approve': '通过 Approved', 'ready': '备好 Ready',
-           'handed-over': '已取货 Handed over', 'handed_over': '已取货 Handed over'}
+           'handed-over': '已取货 Handed over', 'handed_over': '已取货 Handed over',
+           'packed': '打包好了 Packed', 'unpack': '撤销打包 Undid Packed'}
 
 
 def note(**fields):
@@ -197,6 +202,13 @@ def migrate(cur):
     )""")
     cur.execute('CREATE INDEX IF NOT EXISTS idx_activity_store_day ON activity_log(store_id, business_date, id)')
     cur.execute('CREATE INDEX IF NOT EXISTS idx_activity_day ON activity_log(business_date, id)')
+    migrate_changes(cur)
+
+
+def migrate_changes(cur):
+    # What each line changed, as JSON (activity_changes.py, owner 2026-11-28); NULL on lines from before.
+    if 'changes' not in {row[1] for row in cur.execute('PRAGMA table_info(activity_log)')}:
+        cur.execute('ALTER TABLE activity_log ADD COLUMN changes TEXT')
 
 
 def _one(con, sql, *args):
@@ -343,8 +355,6 @@ def _detail(con, endpoint, view, body, result):
         return f"{result.get('saved', 0)} 项 items" + (f" · {result['differ']} 🥲" if result['differ'] else ' · ✅')
     if endpoint == 'settings.put_settings':
         return '、'.join(sorted(body))
-    if endpoint == 'schedule.schedule_attendance_today':
-        return {'in': '上班 In', 'out': '下班 Out'}.get(body.get('action'), str(body.get('action') or ''))
     if endpoint == 'schedule.schedule_shifts_create':
         who = _one(con, 'SELECT name FROM employees WHERE id=?', body.get('employee_id'))
         return ' '.join(filter(None, [who and who['name'], str(body.get('date') or ''),
@@ -387,13 +397,16 @@ def _business_date():
 def before_request():
     if request.method not in MUTATING or not request.endpoint or request.endpoint in SKIP:
         return None
+    g.activity_before = (None, None)
     try:
         with closing(sqlite3.connect(db.DB_PATH, timeout=db.SQLITE_BUSY_TIMEOUT)) as con:
             con.row_factory = sqlite3.Row
             body = request.get_json(silent=True)
             g.activity_before = _before(con, request.endpoint, request.view_args or {}, body if isinstance(body, dict) else {})
+            # The records this request may change, as they are before it runs (activity_changes.py).
+            g.activity_records = activity_changes.read(con, request.endpoint, request.view_args or {}, body)
     except Exception:  # noqa: BLE001 - the log never stops a request
-        g.activity_before = (None, None)
+        current_app.logger.exception('activity: reading before the change failed')
     return None
 
 
@@ -431,19 +444,31 @@ def _record(response):
         con.row_factory = sqlite3.Row
         if store is None and isinstance(result, dict) and isinstance(result.get('store_id'), int):
             store = result['store_id']
-        acting = getattr(g, 'acting_person', None)   # a name + PIN on the store computer (see people.py)
-        actor_sub = acting['sub'] if acting else actor['sub']
-        detail = extra.get('detail') or _detail(con, endpoint, view, body, result)
+        # via_sub / via_name: lines made before 2026-11-26 under a name tapped on the store computer keep them.
+        acting, actor_sub = None, actor['sub']
+        try:
+            changes = activity_changes.collect(
+                con, endpoint, view, request.get_json(silent=True), result, getattr(g, 'activity_records', None),
+                getattr(g, 'activity_documents', []))
+        except Exception:  # noqa: BLE001 - a line without its details is still a line
+            current_app.logger.exception('activity: reading what changed failed')
+            changes = None
+        # An edit's line says what really changed (owner, 2026-11-28): where it had no words, and in place of the
+        # field lists 改产品 and 改设置 used to give (every field the form sent, not the ones that moved).
+        brief = activity_changes.brief(changes)
+        detail = extra.get('detail') or (brief if endpoint in BRIEF_FIRST else None) \
+            or _detail(con, endpoint, view, body, result) or brief
         con.execute(
             """INSERT OR IGNORE INTO activity_log(business_date, store_id, actor_sub, actor_name, via_sub, via_name, kind,
-                   endpoint, summary, detail, link, audience, request_key)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   endpoint, summary, detail, link, audience, request_key, changes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (_business_date(), extra.get('store_id', store), actor_sub, people.name(con, actor_sub),
              actor['sub'] if acting else None, people.name(con, actor['sub']) if acting else None,
              extra.get('kind', kind), endpoint,
              extra.get('summary') or ' '.join(filter(None, (zh, en))) + (f' · {about}' if about else ''),
              detail or '', extra.get('link') or _link(endpoint, view, result), extra.get('audience', audience),
-             request.headers.get('Idempotency-Key') or None))
+             request.headers.get('Idempotency-Key') or None,
+             json.dumps(changes, ensure_ascii=False, separators=(',', ':')) if changes else None))
         con.commit()
 
 
@@ -516,3 +541,24 @@ def feed():
                                      key=lambda person: person['name'] or ''),
                     # Only the kinds that happened that day, in a fixed order, so the chips stay short on a phone.
                     'kinds': [[key, label] for key, label in KIND_NAMES.items() if key in present]})
+
+
+@bp.get('/api/activity/<int:entry_id>')
+@role_required('admin')
+def entry(entry_id):
+    """One 动态 line opened (owner, 2026-11-28: "admin should be able to click into there and see exactly what
+    changed"): who, when, where and what it changed. Admin only, like everyone's lines (docs/access-rules.md)."""
+    con = db.get_db()
+    row = con.execute("""SELECT a.id, a.at, a.business_date, a.store_id, s.code AS store_code, s.name AS store_name,
+                                a.actor_sub, a.actor_name, a.via_name, a.kind, a.summary, a.detail, a.link, a.changes
+                         FROM activity_log a LEFT JOIN stores s ON s.id=a.store_id WHERE a.id=?""", (entry_id,)).fetchone()
+    if row is None:
+        return jsonify(error='这条动态不在了 This line is not there', code='not_found'), 404
+    found = dict(row)
+    found['actor_name'] = people.name(con, found['actor_sub']) or found['actor_name']
+    found['kind_name'] = KIND_NAMES.get(found['kind'], found['kind'])
+    try:
+        found['changes'] = json.loads(found['changes']) if found['changes'] else None
+    except ValueError:
+        found['changes'] = None
+    return jsonify(found)

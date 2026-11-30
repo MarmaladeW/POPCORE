@@ -26,14 +26,29 @@ whose ID is on more than one item, shows sold out. Items without a POPCORE ID ar
   its best day of the last 30 reports, once for every shop day not reported; a shop day starts at
   WEBSITE_SHOP_OPENS (owner, 2026-11-02). Once the report is in, nothing is held until the shop opens.
 - Pickup: a product's `_popcore_pickup_stores` lists the live stores that have it.
+- Count per store (popcore-work#140): each linked item's `_popcore_store_stock` holds, for every live store, how many
+  units of it an order could take from that store alone, as `_take` fills it: loose units less the store's shop hold,
+  and a blind box's own sealed sets that may open. The website's delivery checkout uses it to tell a customer before
+  paying that an order will come from two stores. It is never the website number: no keep-back or held order units. A blind box
+  whose sealed set may open also carries `_popcore_store_sets`: each live store's sealed sets of it, boxes per set and
+  the website item of its Whole Set, since a Single Box and its own Whole Set in one bag share those sets.
 - Orders: a paid web order takes its items out of the live stores' stock. A pickup comes off its pickup
   store first (owner, 2026-11-22: "for markham pickup they come off markham floor"), then
   WEBSITE_DELIVERY_STORE (DT), then any other live store. A delivery comes off one store when one store has all
   of it: DT if it can (owner, 2026-11-19: "we ship our product from downtown"), else another live store, and
   only when no store has all of it DT first and then the others. In each store the floor first, then
-  upstairs, then the warehouse (owner, 2026-11-19: loose box orders are always taken from the floor). It
+  upstairs, then the warehouse (owner, 2026-11-19: loose box orders are always taken from the floor). A store's
+  own sealed sets count as its boxes (popcore-work#128): when its loose boxes run out, the order brings as few of
+  them down to the floor as it needs, opens them there and takes the boxes off the floor, before another store is
+  asked; staff never open a set upstairs (owner, 2026-11-27, popcore-work#149). A store's units under its shop hold
+  (what it may have sold since its last report) count as gone when the order picks its stores, as they do for the
+  website number (popcore-work#144), except at a store with sealed sets of the box, which keeps the order and takes
+  them before a set comes down; otherwise only an order that cannot be filled without them takes them. An order that
+  takes held boxes or opens a set is marked 请核对 Check on the 网站订单 board ("take the order, but make sure it is
+  flagged"). It
   is a separate Website order outside the stores' sales and closing (owner, 2026-11-01). A cancelled
-  order puts them back. An order POPCORE cannot fill waits for a manager and holds its units off the website.
+  order puts its boxes back where they were taken, loose; an opened set stays open. An order POPCORE cannot fill
+  waits for a manager and holds its units off the website.
 - Where the courier collects (owner, 2026-11-26, popcore-work#121: the FleetNow driver collects from the store
   the order was filled from). POPCORE writes each delivery's `_popcore_fill_stores` on the website's order:
   the stores it was taken from ("dt", "mk", "dt,mk"), or "none" while it waits for a manager. The website
@@ -78,7 +93,7 @@ import design_prices
 from auth import ROLE_CLAIM
 from goods_operations import _balance
 from inventory_commands import InventoryError, _post_inventory_in_transaction, live_store_ids
-from report_stock import _stock_product, live_since
+from report_stock import _available as _units_at, _set_to_open, _stock_product, live_since
 
 TORONTO = ZoneInfo('America/Toronto')
 # The website's own actor. It never comes from a login: Auth0 subjects always contain '|'.
@@ -86,8 +101,16 @@ WEBSITE_SUB = 'popcore:website'
 WEBSITE_NAME = 'Website'
 SOURCE_ORDER = 'website_order'
 SOURCE_CANCEL = 'website_order_cancel'
+# The sealed sets a web order opened for its boxes (popcore-work#128); like the order, outside the store's closing.
+SOURCE_OPEN = 'website_order_open'
 ORDER_REASON = '网站订单 Website order'
 CANCEL_REASON = '网站订单取消 Website order cancelled'
+OPEN_REASON = '网站订单开端 Website order opened a set'
+# 请核对 Check on a web order (owner, 2026-11-27, popcore-work#149: "take the order, but make sure it is flagged"): it
+# took boxes POPCORE guessed the shop had sold since its last report (CHECK_GUESSED), or brought sealed sets down to the
+# floor and opened them there because POPCORE had no loose boxes (CHECK_OPENED).
+CHECK_GUESSED = 'maybe_sold'
+CHECK_OPENED = 'set_opened'
 SHELF_LOCATIONS = ('floor', 'upstairs', 'warehouse')
 # Web orders are picked from the floor first, then upstairs, then the warehouse (owner, 2026-11-19: "stock should be
 # taken from floor first, as we have many loose box orders, those are always taken from floor"). Boxes kept in opened
@@ -103,6 +126,20 @@ DAILY_META = '_popcore_daily_pool'
 # the courier collects from, and waits up to 15 minutes for it (popcore-work#121, website brief of 2026-11-26).
 FILL_META = '_popcore_fill_stores'
 FILL_NONE = 'none'
+# Written on every linked simple product and variation: a JSON string, compact with its keys sorted, of each live
+# store's lowercase code and how many units of the item an order could take from that store alone ('{"dt":3,"mk":0}').
+# popcore.ca's delivery checkout reads it to tell a customer before paying that the order comes from two stores
+# (popcore-work#140). See _store_stock_values.
+STORE_STOCK_META = '_popcore_store_stock'
+# Written on every linked blind box whose sealed set may open (_set_to_open): a JSON string, compact with its keys
+# sorted, of each live store's lowercase code and its sealed sets of the box, `per` (boxes per set) and, when a linked
+# website item holds that set, `set` (that Whole Set's website item id): '{"dt":2,"mk":0,"per":12,"set":34567}'. Each
+# count in STORE_STOCK_META is for one order line, so a Single Box and its own Whole Set in one bag would each fit and
+# still need the same sealed sets; popcore.ca checks the two lines together with it (popcore-work#140). '' on every
+# other linked item, so a value left from before is cleared. See _store_stock_values.
+STORE_SETS_META = '_popcore_store_sets'
+# What a field POPCORE did not write (not a string) reads as, so it never matches what POPCORE wants there.
+NOT_WRITTEN = '(not a string)'
 # Written with every design price POPCORE sends (UTC, ISO 8601), so the website can tell the designs POPCORE prices,
 # show "Set by POPCORE" and lock their price field (website session, 2026-11-12). Box prices carry none.
 DESIGN_PRICE_META = '_popcore_design_price_at'
@@ -262,6 +299,26 @@ def _popcore_id(meta_data):
     return ''
 
 
+def _store_stock(meta_data):
+    """The item's `_popcore_store_stock` as the website holds it, or None. Anything but a string is not what POPCORE
+    writes, so it counts as none and is written again."""
+    for meta in meta_data or ():
+        if meta.get('key') == STORE_STOCK_META:
+            value = meta.get('value')
+            return value if isinstance(value, str) else None
+    return None
+
+
+def _store_sets(meta_data):
+    """The item's `_popcore_store_sets` as the website holds it, or None when it has none. Anything but a string is
+    not what POPCORE writes: it is read as NOT_WRITTEN, which never matches, so it is written again (or cleared)."""
+    for meta in meta_data or ():
+        if meta.get('key') == STORE_SETS_META:
+            value = meta.get('value')
+            return value if isinstance(value, str) else NOT_WRITTEN
+    return None
+
+
 def _flag(item, key):
     """A yes/1 product field from REST meta_data, as 1 or 0."""
     return 1 if str(_meta(item, key) or '').strip().lower() in ('1', 'yes', 'true') else 0
@@ -306,6 +363,8 @@ def refresh_items(con, cfg):
                       'manage_stock': 1 if product.get('manage_stock') is True else 0,
                       'stock_quantity': product.get('stock_quantity'), 'stock_status': product.get('stock_status'),
                       'pickup': json.dumps(_pickup(product.get('meta_data'))),
+                      'store_stock': _store_stock(product.get('meta_data')) if kind == 'simple' else None,
+                      'store_sets': _store_sets(product.get('meta_data')) if kind == 'simple' else None,
                       'regular_cents': _price(product.get('regular_price')), 'sale_cents': _price(product.get('sale_price')),
                       'daily_pool': pool, 'vault': vault})
         if kind != 'variable':
@@ -320,6 +379,8 @@ def refresh_items(con, cfg):
                           'manage_stock': 1 if variation.get('manage_stock') is True else 0,
                           'stock_quantity': variation.get('stock_quantity'),
                           'stock_status': variation.get('stock_status'), 'pickup': None,
+                          'store_stock': _store_stock(variation.get('meta_data')),
+                          'store_sets': _store_sets(variation.get('meta_data')),
                           'regular_cents': _price(variation.get('regular_price')),
                           'sale_cents': _price(variation.get('sale_price')), 'daily_pool': pool, 'vault': vault})
     # One ID is on at most one item (owner, 2026-11-05). An ID on two items links neither, since
@@ -331,11 +392,11 @@ def refresh_items(con, cfg):
         for item in items:
             linked = item['popcore_id'] and holders[item['popcore_id'].upper()] == 1
             con.execute("""INSERT INTO website_items(wc_id, parent_id, kind, sku, popcore_id, name, status, manage_stock,
-                               stock_quantity, stock_status, pickup, product_id, regular_cents, sale_cents,
-                               daily_pool, vault)
+                               stock_quantity, stock_status, pickup, store_stock, store_sets, product_id, regular_cents,
+                               sale_cents, daily_pool, vault)
                            VALUES (:wc_id, :parent_id, :kind, :sku, :popcore_id, :name, :status, :manage_stock,
-                               :stock_quantity, :stock_status, :pickup, :product_id, :regular_cents, :sale_cents,
-                               :daily_pool, :vault)""",
+                               :stock_quantity, :stock_status, :pickup, :store_stock, :store_sets, :product_id,
+                               :regular_cents, :sale_cents, :daily_pool, :vault)""",
                         {**item, 'product_id': _product_for_id(con, item['popcore_id']) if linked else None})
         set_state(con, 'refreshed_at', _iso(_now()))
         set_state(con, 'refresh_requested', None)
@@ -375,6 +436,49 @@ def _shelf_stock(con):
                 on_floor = floor.setdefault(row['product_id'], {})
                 on_floor[row['store_id']] = on_floor.get(row['store_id'], 0) + units
     return stock, floor
+
+
+def _store_stock_values(con, stock, codes, hold=None):
+    """{linked product id: its `_popcore_store_stock`}: for every live store, how many units of the product an order
+    line could take from that store alone, as `_take(con, [store], [line], hold)` fills it (popcore-work#140). It uses
+    _take's own inputs, from the one read `stock` (_shelf_stock): the loose units at the store's floor, upstairs and
+    warehouse, boxes kept in opened sets left out, less the store's shop `hold` (popcore-work#144); and for a blind box
+    whose sealed set may open (_set_to_open), the store's sealed sets of it times boxes per set, with the boxes the hold
+    left out back in when it has any (such a store keeps the order, popcore-work#149). A Whole Set counts its
+    sealed sets only: no order makes one from loose boxes. Never WEBSITE_KEEP_BACK or held order units: it tells where
+    an order would be filled from, not the website number. Every live store is named, with 0 when it has none.
+
+    Also {linked blind box id: its `_popcore_store_sets`} for each box whose sealed set may open: the same sealed sets
+    store by store, `per` (boxes per set) and `set`, the website item that holds that very set (the one `_take` opens,
+    found by its conversion, not by its POPCORE ID), left out when no linked item holds it. `_take` fills a Whole Set
+    line from those sealed sets before its box opens any, so with both in one order a store fits when it has the sets
+    and its loose boxes (the box's count less sets × per) plus the sets left × per cover the boxes."""
+    live = sorted(live_store_ids(con))
+    holders = {row[0]: row[1] for row in con.execute(
+        """SELECT product_id, wc_id FROM website_items
+           WHERE product_id IS NOT NULL AND kind IN ('simple', 'variation')""")}
+    values, sets = {}, {}
+    # Each product once per pass, so _set_to_open runs once for each.
+    for product in con.execute("""SELECT id, stock_form, identity_status FROM products
+                                  WHERE id IN (SELECT product_id FROM website_items WHERE product_id IS NOT NULL)"""):
+        whole = _set_to_open(con, product)
+        counts, sealed = {}, {}
+        for store_id in live:
+            loose = stock.get(product['id'], {}).get(store_id, 0)
+            units = max(0, loose - (hold or {}).get(store_id, {}).get(product['id'], 0))
+            if whole is not None:
+                sealed[codes[store_id]] = int(stock.get(whole['id'], {}).get(store_id, 0))
+                if sealed[codes[store_id]]:
+                    # A store with sealed sets keeps the order and takes the boxes the hold guessed sold too (#149).
+                    units = loose + whole['boxes_per_set'] * sealed[codes[store_id]]
+            counts[codes[store_id]] = int(units)
+        values[product['id']] = json.dumps(counts, sort_keys=True, separators=(',', ':'))
+        if whole is not None:
+            sealed['per'] = int(whole['boxes_per_set'])
+            if whole['id'] in holders:
+                sealed['set'] = holders[whole['id']]
+            sets[product['id']] = json.dumps(sealed, sort_keys=True, separators=(',', ':'))
+    return values, sets
 
 
 def floor_sets(boxes, per_set):
@@ -466,9 +570,10 @@ def _shop_hold(con, cfg):
 
 
 def plan(con, cfg):
-    """Every linked item's website number and every product's pickup stores, with what changes."""
+    """Every linked item's website number and count per store, and every product's pickup stores, with what changes."""
     (stock, floor), held, hold = _shelf_stock(con), _held(con), _shop_hold(con, cfg)
     codes = {row[0]: row[1].lower() for row in con.execute('SELECT id, code FROM stores')}
+    store_stock, store_sets = _store_stock_values(con, stock, codes, hold)
     # Every item with a POPCORE ID: one POPCORE does not have (or that is on two items) shows sold out.
     items = [dict(row) for row in con.execute(
         "SELECT * FROM website_items WHERE kind IN ('simple', 'variation') AND popcore_id != '' ORDER BY wc_id")]
@@ -490,6 +595,14 @@ def plan(con, cfg):
                 shown[store_id] = shown.get(store_id, 0) + sets
         item['quantity'] = max(0, sum(shown.values()) - held.get(item['product_id'], 0) - cfg['keep_back'])
         item['stock_change'] = not item['manage_stock'] or item['stock_quantity'] != item['quantity']
+        # Linked items only: an item POPCORE cannot link gets no count per store.
+        item['store_stock_wanted'] = store_stock.get(item['product_id']) if item['product_id'] else None
+        item['store_stock_change'] = (item['store_stock_wanted'] is not None
+                                      and item['store_stock_wanted'] != item['store_stock'])
+        # A linked blind box's sealed sets; '' on any other linked item, which clears a value left from before.
+        item['store_sets_wanted'] = store_sets.get(item['product_id'], '') if item['product_id'] else None
+        item['store_sets_change'] = (item['store_sets_wanted'] is not None
+                                     and item['store_sets_wanted'] != (item['store_sets'] or ''))
         stores = pickup_by_parent.setdefault(item['parent_id'] or item['wc_id'], set())
         if item['quantity'] > 0:
             stores.update(codes[store_id] for store_id, units in shown.items() if units > cfg['keep_back'])
@@ -858,7 +971,8 @@ def design_price_effects(con, product_ids):
 
 
 def push(con, cfg):
-    """Write the numbers, prices and pickup stores that changed. Returns how many writes the website took."""
+    """Write the numbers, counts per store, prices and pickup stores that changed. Returns how many writes the
+    website took."""
     items, parents = plan(con, cfg)
     pricing = [item for item in items if item['price_state'] == 'send']
     if pricing:
@@ -887,6 +1001,14 @@ def push(con, cfg):
             if item['design']:
                 # A design's price is marked as POPCORE's in the same write.
                 entry.setdefault('meta_data', []).append({'key': DESIGN_PRICE_META, 'value': _now().isoformat()})
+        if item['store_stock_change']:
+            # Each live store's own count, in the same write as the item's other changes (popcore-work#140).
+            updates.setdefault(path, {}).setdefault(item['wc_id'], {'id': item['wc_id']}).setdefault(
+                'meta_data', []).append({'key': STORE_STOCK_META, 'value': item['store_stock_wanted']})
+        if item['store_sets_change']:
+            # A blind box's sealed sets go with its count, so the website reads the two from one pass.
+            updates.setdefault(path, {}).setdefault(item['wc_id'], {'id': item['wc_id']}).setdefault(
+                'meta_data', []).append({'key': STORE_SETS_META, 'value': item['store_sets_wanted']})
     for parent in parents:
         if parent['pickup_change']:
             entry = updates.setdefault('/products/batch', {}).setdefault(parent['wc_id'], {'id': parent['wc_id']})
@@ -922,6 +1044,11 @@ def push(con, cfg):
                 if any(meta['key'] == PICKUP_META for meta in sent.get('meta_data', ())):
                     con.execute("UPDATE website_items SET pickup=?, error=NULL, pushed_at=datetime('now') WHERE wc_id=?",
                                 (json.dumps(pickups[wc_id]), wc_id))
+                for meta in sent.get('meta_data', ()):
+                    if meta['key'] in (STORE_STOCK_META, STORE_SETS_META):
+                        column = 'store_stock' if meta['key'] == STORE_STOCK_META else 'store_sets'
+                        con.execute(f"""UPDATE website_items SET {column}=?, error=NULL, pushed_at=datetime('now')
+                                        WHERE wc_id=?""", (meta['value'], wc_id))
                 written += 1
             con.commit()
     if written:
@@ -1042,56 +1169,153 @@ def _filling_stores(con, cfg, order_row):
     return stores
 
 
-def _take(con, store_ids, lines):
-    """Consume lines picked store by store in `store_ids` order and, in each store, in PICK_ORDER (the floor first,
-    then upstairs, then the warehouse; boxes kept in opened sets excluded), with the stores they come from in that
-    order, or (None, [], problem) when the stores together cannot fill them."""
-    places = []
+def _take(con, store_ids, lines, hold=None, use_held=False):
+    """Pick lines store by store in `store_ids` order. In each store the loose stock comes first, in PICK_ORDER (the
+    floor, then upstairs, then the warehouse; boxes kept in opened sets excluded).
+
+    `hold` ({store_id: {product_id: units}}, _shop_hold) leaves out of each store's loose units what the shop may
+    have sold since its last report, floor first, the units the website number already leaves out (popcore-work#144:
+    order #42224 went to DT for a box DT had sold out of that afternoon, its report not in yet).
+
+    A blind box whose store keeps sealed sets of it stays with that store (popcore-work#128: order #42170 took a box
+    off MK's floor though DT had it in a sealed set upstairs), and staff take single boxes from the floor, never open a
+    set upstairs (owner, 2026-11-27, popcore-work#149). So when its loose boxes less the hold run short, the order takes
+    the boxes the hold guessed sold, floor first, and is checked (CHECK_GUESSED); only when POPCORE has no loose boxes
+    there at all does it bring as few of that store's sealed sets down to the floor as cover the rest and open them
+    there, a set on the floor first, then upstairs, then the warehouse, and is checked (CHECK_OPENED): "take the order,
+    but make sure it is flagged". The boxes not taken stay loose on the floor. Only a set the 日报 paste may open opens
+    (report_stock._set_to_open). A Whole Set line takes its sealed sets before any box opens one. `use_held` lets every
+    store take its guessed-sold boxes that way (_take_order's last try).
+
+    Returns (consume lines, sets to open, the stores the lines come from in `store_ids` order, None, checks), or
+    (None, [], [], problem, []) when the stores together cannot fill them; checks are [{product_id, store_id, why,
+    units}] (units: boxes for CHECK_GUESSED, sets for CHECK_OPENED). Nothing is posted here: record() opens the sets
+    and then consumes, reading the balance versions as it posts."""
+    places, floors = {}, {}
     for store_id in store_ids:
         locations = {row[0]: row[1] for row in con.execute(
             'SELECT code, id FROM inventory_locations WHERE store_id=? AND is_active=1', (store_id,))}
-        places += [(store_id, locations[code]) for code in PICK_ORDER if code in locations]
+        places[store_id] = [locations[code] for code in PICK_ORDER if code in locations]
+        floors[store_id] = locations.get('floor')
     wanted = {}
     for line in lines:
         wanted[line['product_id']] = wanted.get(line['product_id'], 0) + line['quantity']
-    take, used = [], set()
-    for product_id, quantity in wanted.items():
-        product = con.execute('SELECT stock_form, stock_unit FROM products WHERE id=?', (product_id,)).fetchone()
-        left = quantity
-        for store_id, location_id in places:
-            if left == 0:
-                break
-            balance = _balance(con, product_id, location_id, 'saleable')
-            available = balance['quantity']
-            if product['stock_form'] == 'random_box':
-                available -= con.execute(
-                    """SELECT COALESCE(SUM(remaining_qty), 0) FROM inventory_open_sets
-                       WHERE random_product_id=? AND location_id=? AND remaining_qty>0""",
-                    (product_id, location_id)).fetchone()[0]
-            units = min(left, max(0, available))
-            if units:
-                take.append({'product_id': product_id, 'unit': product['stock_unit'] or 'piece', 'quantity': units,
-                             'from_location_id': location_id, 'from_disposition': 'saleable',
-                             'expected_versions': {'from': balance['version']}})
-                used.add(store_id)
-                left -= units
-        if left:
-            return None, [], 'not_enough_stock'
-    return take, [store_id for store_id in store_ids if store_id in used], None
+    products = {product_id: con.execute('SELECT * FROM products WHERE id=?', (product_id,)).fetchone()
+                for product_id in wanted}
+    # One consume line per product and place, since each line checks the balance version it was read at.
+    take, opens, claimed, used, checks = {}, [], Counter(), set(), []
 
+    def pick(product, store_id, location_id, units):
+        line = take.setdefault((product['id'], location_id), {
+            'product_id': product['id'], 'unit': product['stock_unit'] or 'piece', 'quantity': 0,
+            'from_location_id': location_id, 'from_disposition': 'saleable'})
+        line['quantity'] += units
+        claimed[(product['id'], location_id)] += units
+        used.add(store_id)
 
-def _take_order(con, order_row, store_ids, lines):
-    """_take for one order. A delivery leaves from one store when one store has all of it, since the courier collects
-    at one address (owner, 2026-11-26, popcore-work#121): DT if it has the whole order, else the next live store
-    that does. Only when no store has all of it is it taken DT first and then the others, and the website then holds
-    the booking until staff bring it together. A pickup is taken as before: its own store first, then what it lacks
-    from the others."""
-    if order_row['fulfilment'] != 'pickup':
+    def sealed_at(whole, location_id):
+        return _balance(con, whole['id'], location_id, 'saleable')['quantity'] - claimed[(whole['id'], location_id)]
+
+    for product_id in sorted(wanted, key=lambda product_id: products[product_id]['stock_form'] == 'random_box'):
+        product, left = products[product_id], wanted[product_id]
+        whole = _set_to_open(con, product)
         for store_id in store_ids:
-            take, used, problem = _take(con, [store_id], lines)
-            if problem is None:
-                return take, used, None
-    return _take(con, store_ids, lines)
+            sold = (hold or {}).get(store_id, {}).get(product_id, 0)
+            for location_id in places[store_id]:
+                have = max(0, _units_at(con, product, location_id) - claimed[(product_id, location_id)])
+                skip = min(sold, have)
+                sold -= skip
+                units = min(left, have - skip)
+                if units:
+                    pick(product, store_id, location_id, units)
+                    left -= units
+            keeps = whole is not None and any(sealed_at(whole, location_id) > 0 for location_id in places[store_id])
+            if left and (keeps or use_held):
+                guessed = 0
+                for location_id in places[store_id]:
+                    units = min(left, max(0, _units_at(con, product, location_id) - claimed[(product_id, location_id)]))
+                    if units:
+                        pick(product, store_id, location_id, units)
+                        left -= units
+                        guessed += units
+                if guessed:
+                    checks.append({'product_id': product_id, 'store_id': store_id, 'why': CHECK_GUESSED,
+                                   'units': guessed})
+            opened = 0
+            for location_id in places[store_id] if whole is not None and left else ():
+                per = whole['boxes_per_set']
+                sets = min(-(-left // per), sealed_at(whole, location_id))
+                if sets <= 0:
+                    continue
+                claimed[(whole['id'], location_id)] += sets
+                floor = floors[store_id] or location_id
+                opens.append({'set': whole, 'box': product, 'location_id': location_id, 'to_location_id': floor,
+                              'sets': sets, 'per': per})
+                units = min(left, sets * per)
+                pick(product, store_id, floor, units)
+                left -= units
+                opened += sets
+                if not left:
+                    break
+            if opened:
+                checks.append({'product_id': product_id, 'store_id': store_id, 'why': CHECK_OPENED, 'units': opened})
+            if not left:
+                break
+        if left:
+            return None, [], [], 'not_enough_stock', []
+    # The consume keeps the order's own line order; within a product, the order the places were picked in.
+    rank = {product_id: index for index, product_id in enumerate(wanted)}
+    lines_out = sorted(take.values(), key=lambda line: rank[line['product_id']])
+    return lines_out, opens, [store_id for store_id in store_ids if store_id in used], None, checks
+
+
+def _take_order(con, order_row, store_ids, lines, hold=None):
+    """_take for one order. A delivery leaves from one store when one store has all of it, its own sealed sets
+    counted, since the courier collects at one address (owner, 2026-11-26, popcore-work#121): DT if it has the whole
+    order, else the next live store that does. Only when no store has all of it is it taken DT first and then the
+    others, and the website then holds the booking until staff bring it together. A pickup is taken as before: its own
+    store first (its sealed sets too), then what it lacks from the others.
+
+    All of that first with each store's shop `hold` left out (popcore-work#144), so an order goes where the website
+    counted the stock (a store with sealed sets of a box keeps it, _take); only an order that cannot be filled that way
+    (the hold is a guess) also takes the boxes the hold guessed sold, and is checked, rather than wait for a manager.
+    Returns _take's five."""
+    for use_held in ((False, True) if hold else (False,)):
+        if order_row['fulfilment'] != 'pickup':
+            for store_id in store_ids:
+                result = _take(con, [store_id], lines, hold, use_held)
+                if result[3] is None:
+                    return result
+        result = _take(con, store_ids, lines, hold, use_held)
+        if result[3] is None:
+            return result
+    return result
+
+
+def _versioned(con, lines, side):
+    """Lines with the version of the balance each one takes from (`side` 'from') or adds to ('to'), read now."""
+    for line in lines:
+        balance = _balance(con, line['product_id'], line[f'{side}_location_id'], line[f'{side}_disposition'])
+        line['expected_versions'] = {side: balance['version']}
+    return lines
+
+
+def _open_lines(con, opens):
+    """The `correction` that opens an order's sealed sets: each set off where it is kept, its boxes on at the store's
+    floor (popcore-work#149: staff never open a set upstairs), one line per balance."""
+    sets, boxes = [], {}
+    for item in opens:
+        whole, box, place = item['set'], item['box'], item['location_id']
+        to = item.get('to_location_id') or place
+        sets.append({'product_id': whole['id'], 'unit': whole['stock_unit'] or 'set', 'quantity': item['sets'],
+                     'from_location_id': place, 'from_disposition': 'saleable',
+                     'expected_versions': {'from': _balance(con, whole['id'], place, 'saleable')['version']}})
+        line = boxes.setdefault((box['id'], to), {
+            'product_id': box['id'], 'unit': box['stock_unit'] or 'box', 'quantity': 0,
+            'to_location_id': to, 'to_disposition': 'saleable',
+            'expected_versions': {'to': _balance(con, box['id'], to, 'saleable')['version']}})
+        line['quantity'] += item['sets'] * item['per']
+    return sets + list(boxes.values())
 
 
 def _grant(con):
@@ -1131,20 +1355,30 @@ def record(con, cfg, wc_order_id):
             problem = 'unknown_item'
         elif not stores:
             problem = 'no_live_store'
-        take = None
+        take = opens = None
+        checks = []
         if problem is None:
-            take, used, problem = _take_order(con, row, stores, lines)
+            take, opens, used, problem, checks = _take_order(con, row, stores, lines, _shop_hold(con, cfg))
             store_id = used[0] if used else store_id
         document_id = None
         if problem is None:
             paid = _gmt(row['paid_at']) or _now()
+            day = paid.astimezone(TORONTO).date().isoformat()
             # A post that fails part way must leave nothing behind; the order row is still updated.
             con.execute('SAVEPOINT website_take')
             try:
+                if opens:
+                    # The sealed sets the order needs open first, in the same transaction; the consume then takes
+                    # the order's boxes alone, so a cancel puts back exactly those.
+                    _post_inventory_in_transaction(con, {
+                        'kind': 'correction', 'business_date': day, 'source_type': SOURCE_OPEN,
+                        'source_id': str(wc_order_id), 'reason': f"{OPEN_REASON} #{row['number']}",
+                        'lines': _open_lines(con, opens),
+                    }, actor=website_actor(), request_key=f'website:open:{wc_order_id}')
                 document_id = _post_inventory_in_transaction(con, {
-                    'kind': 'consume', 'business_date': paid.astimezone(TORONTO).date().isoformat(),
+                    'kind': 'consume', 'business_date': day,
                     'source_type': SOURCE_ORDER, 'source_id': str(wc_order_id),
-                    'reason': f"{ORDER_REASON} #{row['number']}", 'lines': take,
+                    'reason': f"{ORDER_REASON} #{row['number']}", 'lines': _versioned(con, take, 'from'),
                 }, actor=website_actor(), request_key=f'website:order:{wc_order_id}')['document_id']
             except (InventoryError, PermissionError) as exc:
                 con.execute('ROLLBACK TO website_take')
@@ -1154,8 +1388,10 @@ def record(con, cfg, wc_order_id):
             con.execute("""UPDATE website_orders SET state='needs_review', problem=?, store_id=?, updated_at=datetime('now')
                            WHERE wc_order_id=?""", (problem, store_id, wc_order_id))
         else:
+            # 请核对 Check (popcore-work#149): what staff should check on the floor, shown on the 网站订单 board.
             con.execute("""UPDATE website_orders SET state='recorded', problem=NULL, store_id=?, inventory_document_id=?,
-                               updated_at=datetime('now') WHERE wc_order_id=?""", (store_id, document_id, wc_order_id))
+                               checks=?, updated_at=datetime('now') WHERE wc_order_id=?""",
+                        (store_id, document_id, json.dumps(checks) if checks else None, wc_order_id))
         con.commit()
         return 'needs_review' if problem else 'recorded'
     except Exception:
@@ -1164,7 +1400,8 @@ def record(con, cfg, wc_order_id):
 
 
 def _reverse(con, wc_order_id):
-    """A cancelled order's items go back where they came from (WooCommerce restores its own number)."""
+    """A cancelled order's items go back where they came from (WooCommerce restores its own number). Only the
+    consume is reversed: boxes taken from a set the order opened go back loose where it was opened."""
     con.execute('BEGIN IMMEDIATE')
     try:
         row = con.execute('SELECT * FROM website_orders WHERE wc_order_id=?', (wc_order_id,)).fetchone()

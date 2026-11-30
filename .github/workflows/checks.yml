@@ -75,13 +75,15 @@ jobs:
       - run: python popcore_app/tests/browser/check_count_sheet.py
       - run: python popcore_app/tests/browser/check_products_series.py
       - run: python popcore_app/tests/browser/check_schedule_calendar.py
+      - run: python popcore_app/tests/browser/check_manager_months.py
       - run: python popcore_app/tests/browser/check_attendance.py
+      - run: python popcore_app/tests/browser/check_punch_places.py
       - run: python popcore_app/tests/browser/check_checkout_focus.py
       - run: python popcore_app/tests/browser/check_staff_home.py
       - run: python popcore_app/tests/browser/check_activity.py
-      - run: python popcore_app/tests/browser/check_store_computer_pin.py
       - run: python popcore_app/tests/browser/check_restock_one_go.py
       - run: python popcore_app/tests/browser/check_evening_count.py
+      - run: python popcore_app/tests/browser/check_closeout.py
       - run: python popcore_app/tests/browser/check_quick_sale.py
       - run: python popcore_app/tests/browser/check_move_stock.py
       - run: python popcore_app/tests/browser/check_store_navigation.py
@@ -98,6 +100,7 @@ jobs:
       - run: python popcore_app/tests/browser/check_report_stock.py
       - run: python popcore_app/tests/browser/check_website_sync.py
       - run: python popcore_app/tests/browser/check_web_orders.py
+      - run: python popcore_app/tests/browser/check_web_order_records.py
       - run: python popcore_app/tests/browser/check_staff_discounts.py
       - run: python popcore_app/tests/browser/check_design_prices.py
       - run: python popcore_app/tests/browser/check_dex_book.py
