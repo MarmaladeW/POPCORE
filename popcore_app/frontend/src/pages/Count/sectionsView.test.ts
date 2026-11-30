@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { CountSection, SectionCountView } from '../../api/countSections'
 import {
-  draftFrom, draftFromProposal, dueLabel, groupsLine, lastCounted, marksLine, moveGroup, nextCard, onlyRoles, orderedCards,
-  orderSections, sectionOfGroup, setTakesNew, takesNew,
+  draftFrom, draftFromProposal, dueLabel, groupsLine, kindsLine, lastCounted, marksLine, moveGroup, nextCard, onlyRoles,
+  orderedCards, orderSections, sectionLoads, sectionOfGroup, setTakesNew, takesNew, unitsText,
 } from './sectionsView.ts'
 
 const section = (id: number, extra: Partial<CountSection> = {}): CountSection => ({
-  id, name: `S${id}`, sort_order: id, lines: 10, kinds: ['blind_box'], groups: [], takes_new: [], uneven: false,
+  id, name: `S${id}`, sort_order: id, lines: 10, units: 10, groups: [], takes_new: false, uneven: false,
   last_count: null, open_count: null, ...extra,
 })
 const counted = (day: string) => ({ id: 1, finished_at: `${day} 20:00:00`, business_date: day, counter_name: 'Amy' })
@@ -30,7 +30,7 @@ test('due reads as days left, today, or overdue', () => {
 
 test('a section is described by its biggest groups', () => {
   const groups = ['THE MONSTERS', 'MOLLY', 'THE MONSTERS', 'DIMOO', 'HIRONO', 'CRYBABY'].map(name =>
-    ({ kind: 'blind_box' as const, group_key: name, name, lines: 1, new: false }))
+    ({ group_key: name, name, lines: 1, units: 1, new: false, kinds: {} }))
   assert.equal(groupsLine(section(1, { groups })), 'THE MONSTERS · MOLLY · DIMOO · HIRONO +1')
 })
 
@@ -69,28 +69,46 @@ test('a card shows only the items its section enters', () => {
   assert.deepEqual(onlyRoles(items, null).map(item => item.id), [1, 2, 3])
 })
 
-test('the editor keeps a kind held in one section as its "*" alone, and moves a group with its own part', () => {
-  const group = (kind: 'blind_box' | 'design', key: string) => ({ kind, group_key: key, name: key, lines: 5, new: false })
+test('the editor names every IP in one section, moves an IP whole, and keeps one home for new IPs', () => {
+  const group = (key: string, lines: number) => ({ group_key: key, name: key, lines, units: lines, new: false, kinds: { blind_box: lines } })
+  // Saved before 30 Nov: dex:1's kinds sat in both sections; it goes where most of its lines are.
   const sections = [
-    section(1, { groups: [group('blind_box', 'dex:1'), group('design', 'dex:1')], takes_new: ['blind_box', 'design'] }),
-    section(2, { groups: [group('blind_box', 'dex:2')], takes_new: ['display', 'other'] }),
+    section(1, { groups: [group('dex:1', 5), group('dex:3', 2)], takes_new: true }),
+    section(2, { groups: [group('dex:2', 4), group('dex:1', 1)], takes_new: true }),
   ]
   const draft = draftFrom(sections)
-  // Blind boxes sit in two sections, so their groups are named; designs only in one, so just '*'.
-  assert.deepEqual(draft[0].parts, [{ kind: 'blind_box', group_key: 'dex:1' }, { kind: 'blind_box', group_key: '*' },
-    { kind: 'design', group_key: '*' }])
-  assert.deepEqual(draft[1].parts, [{ kind: 'blind_box', group_key: 'dex:2' }, { kind: 'display', group_key: '*' },
-    { kind: 'other', group_key: '*' }])
-  const moved = moveGroup(draft, { kind: 'design', group_key: 'dex:1' }, 1)
-  assert.equal(sectionOfGroup(moved, { kind: 'design', group_key: 'dex:1' }), 1)
-  assert.equal(sectionOfGroup(moved, { kind: 'design', group_key: 'dex:9' }), 0)
-  const star = setTakesNew(moved, 'design', 1)
-  assert.equal(takesNew(star, 'design'), 1)
-  assert.equal(star.flatMap(s => s.parts).filter(p => p.kind === 'design' && p.group_key === '*').length, 1)
+  assert.deepEqual(draft[0].parts, [{ group_key: 'dex:1' }, { group_key: 'dex:3' }, { group_key: '*' }])
+  assert.deepEqual(draft[1].parts, [{ group_key: 'dex:2' }])
+  const moved = moveGroup(draft, 'dex:1', 1)
+  assert.equal(sectionOfGroup(moved, 'dex:1'), 1)
+  assert.equal(moved.flatMap(s => s.parts).filter(p => p.group_key === 'dex:1').length, 1)
+  // An IP no section names yet goes where new IPs go.
+  assert.equal(sectionOfGroup(moved, 'dex:9'), 0)
+  const star = setTakesNew(moved, 1)
+  assert.equal(takesNew(star), 1)
+  assert.equal(sectionOfGroup(star, 'dex:9'), 1)
+  assert.equal(star.flatMap(s => s.parts).filter(p => p.group_key === '*').length, 1)
+})
+
+test("an IP's lines read kind by kind, in the shop's order", () => {
+  assert.equal(kindsLine({ other: 85, display: 80, design: 44, blind_box: 69 }), '展示 80 · 盲盒 69 · 确认款 44 · 其他 85')
+  assert.equal(kindsLine({ blind_box: 3 }), '盲盒 3')
 })
 
 test('a fresh proposal keeps the ids of sections with the same name', () => {
   const proposal = { store: { id: 1, code: 'DT', name: 'DT' }, lines: 3, sections: [
-    { name: 'S1', parts: [], lines: 2, groups: [] }, { name: 'New one', parts: [], lines: 1, groups: [] }] }
+    { name: 'S1', parts: [], lines: 2, units: 2, groups: [] }, { name: 'New one', parts: [], lines: 1, units: 1, groups: [] }] }
   assert.deepEqual(draftFromProposal(proposal, [section(1), section(2)]).map(s => s.id), [1, undefined])
+})
+
+test('a section is uneven by its work: its share of lines plus its share of units', () => {
+  const groups = [{ group_key: 'boxes', lines: 2, units: 400 }, { group_key: 'a', lines: 30, units: 30 },
+    { group_key: 'b', lines: 30, units: 30 }]
+  const draft = [{ name: 'A', parts: [{ group_key: 'boxes' }, { group_key: '*' }] }, { name: 'B', parts: [{ group_key: 'a' }] },
+    { name: 'C', parts: [{ group_key: 'b' }] }]
+  const loads = sectionLoads(draft, groups)
+  assert.deepEqual(loads.map(load => [load.lines, load.units]), [[2, 400], [30, 30], [30, 30]])
+  // Few lines, but most of the boxes: the most work of the three.
+  assert.deepEqual(loads.map(load => load.uneven), [true, false, false])
+  assert.equal(unitsText(1985), '1,985 件 units')
 })

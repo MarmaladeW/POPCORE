@@ -2,10 +2,16 @@ import client from './client'
 import type { CountRole } from './counting'
 
 // 分区盘点 Section count (popcore_app/count_sections.py): a live store is counted one section every two
-// weeks; the manager enters what the counter found on 盘点's cards.
+// weeks; the manager enters what the counter found on 盘点's cards. A section holds whole IPs: all of an
+// IP is counted together, whatever its kind or place (owner, 2026-11-30).
 export type SectionKind = 'display' | 'blind_box' | 'design' | 'other'
-export interface SectionPart { kind: SectionKind; group_key: string }
-export interface SectionGroup { kind: SectionKind; group_key: string; name: string; lines: number; new: boolean }
+// One IP group in a section; '*' takes the IPs no section names (new ones).
+export interface SectionPart { group_key: string }
+export interface SectionGroup {
+  group_key: string; name: string; lines: number; units: number; new: boolean
+  // Its lines kind by kind, e.g. { display: 80, blind_box: 69 }.
+  kinds: Partial<Record<SectionKind, number>>
+}
 export interface SectionLastCount { id: number; finished_at: string; business_date: string; counter_name: string }
 export interface SectionOpenCount { id: number; started_at: string; counter_name: string }
 
@@ -14,10 +20,10 @@ export interface CountSection {
   name: string
   sort_order: number
   lines: number
-  kinds: SectionKind[]
+  units: number
   groups: SectionGroup[]
-  // The kinds whose new products (an IP no section names yet) land here.
-  takes_new: SectionKind[]
+  // New IPs (no section names them yet) land here.
+  takes_new: boolean
   uneven: boolean
   last_count: SectionLastCount | null
   open_count: SectionOpenCount | null
@@ -30,17 +36,18 @@ export interface SectionsOverview {
   version: number
   sections: CountSection[]
   lines: number
+  units: number
   outside: number
   next_up: NextUp | null
   cycle_days: number
-  // Every (kind, group) with stock now, biggest first.
-  groups: Array<{ kind: SectionKind; group_key: string; name: string; lines: number }>
+  // Every IP group with stock now, biggest first.
+  groups: Array<{ group_key: string; name: string; lines: number; units: number; kinds: Partial<Record<SectionKind, number>> }>
   today: string
   // Open 待盘点 count-next-time marks of the store: the next section count that starts lists them first.
   marks: number
 }
 
-export interface ProposedSection { name: string; parts: SectionPart[]; lines: number; groups: string[] }
+export interface ProposedSection { name: string; parts: SectionPart[]; lines: number; units: number; groups: string[] }
 export interface SectionsProposal { store: { id: number; code: string; name: string }; lines: number; sections: ProposedSection[] }
 
 export interface SectionCountCard {

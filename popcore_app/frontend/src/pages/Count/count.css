@@ -96,7 +96,8 @@
 .pc-sections-editor { display: grid; gap: 14px; }
 .pc-sections-names li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .pc-sections-names .ant-input { min-height: 44px; }
-.pc-sections-size { flex: none; width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.pc-sections-size { display: grid; flex: none; width: 64px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.pc-sections-size small { font-size: 11px; color: var(--text-tertiary); }
 .pc-sections-size.is-uneven { color: var(--status-out-ink); font-weight: 600; }
 .pc-sections-new { grid-template-columns: 1fr minmax(0, 220px); align-items: center; }
 .pc-sections-groups li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }

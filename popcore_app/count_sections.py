@@ -7,10 +7,13 @@ is picked when a section count starts and kept on it.
 A *line* is one product with sellable stock at one place. Its *kind* follows the shop: what is on
 display, the blind boxes (single boxes and whole sets), the confirmed designs, and everything else.
 Its *group* is its IP from the Dex (owner: "dont we have the dex for IPs?"), else its 系列 named as a
-Dex IP, else its brand. A section holds parts, each a (kind, group); each kind has one section that
-takes its '*' (whatever no part names: a new IP), so every line lands in exactly one section and the
-sections together are the whole store. Six sections of about the same number of lines is the
-default (owner, 2026-11-20).
+Dex IP, else its brand. A section holds whole groups (owner, 2026-11-30: "by IP, all together"):
+everything of an IP is counted the same day, on display, in blind boxes and whole sets, designs and
+other products, at every place, so a set opened or a piece put on display without a record shows up
+inside one count. One section takes '*', whatever no section names (a new IP), so every line lands in
+exactly one section and the sections together are the whole store. Six sections of about the same
+number of lines is the default (owner, 2026-11-20). count_section_parts keeps a row per (kind, group),
+so a group is saved once for every kind, all in the same section.
 
 Counting itself is 盘点's card (stock_counting.py): a save that names a section count is linked to
 it, and the section count's list of lines is taken when it starts, so it stays put while the count
@@ -29,8 +32,6 @@ from stock_counting import BOXES_ONLY, LABEL_SQL, _image, _names, _read, _scope,
 from validation import read_int
 
 KINDS = ('display', 'blind_box', 'design', 'other')
-KIND_NAMES = {'display': '展示 Display', 'blind_box': '盲盒 Blind boxes', 'design': '确认款 Confirmed designs',
-              'other': '其他 Other products'}
 # Which items of a 盘点 card a kind enters (stock_counting._members roles); on display, all of them.
 KIND_ROLES = {'blind_box': ('box', 'set'), 'design': ('design',), 'other': ('item',)}
 PLACE_ORDER = ('floor', 'upstairs', 'warehouse', 'display', 'claw')
@@ -194,90 +195,78 @@ def section_of(parts, kind, group):
 
 
 def _split(groups, bins):
-    """Whole groups into `bins` parts of about the same size: the largest group into the emptiest part."""
-    parts = [{'lines': 0, 'groups': []} for _ in range(bins)]
-    for group, count in sorted(groups.items(), key=lambda item: (-item[1], item[0])):
-        emptiest = min(parts, key=lambda part: part['lines'])
-        emptiest['lines'] += count
-        emptiest['groups'].append(group)
+    """Whole groups into `bins` parts of about the same weight: the heaviest group into the lightest part."""
+    parts = [{'weight': 0, 'groups': []} for _ in range(bins)]
+    for group, weight in sorted(groups.items(), key=lambda item: (-item[1], item[0])):
+        lightest = min(parts, key=lambda part: part['weight'])
+        lightest['weight'] += weight
+        lightest['groups'].append(group)
     return [part for part in parts if part['groups']]
 
 
-def propose(lines, sections=SECTIONS):
-    """About `sections` sections of about the same number of lines, kind by kind: a big kind is split
-    by whole groups, a kind under half a section joins the smallest one."""
-    by_kind = defaultdict(Counter)
-    names = {}
-    for line in lines:
-        by_kind[line['kind']][line['group']] += 1
-        names[line['group']] = line['group_name']
-    total = sum(sum(groups.values()) for groups in by_kind.values())
-    wanted = max(1, min(sections, sum(len(groups) for groups in by_kind.values())))
-    target = total / wanted if total else 1
-    share = {kind: (round(sum(groups.values()) / target) if sum(groups.values()) >= target / 2 else 0)
-             for kind, groups in by_kind.items()}
-    for kind in share:
-        share[kind] = min(share[kind], len(by_kind[kind]))
-    if total and not any(share.values()):
-        share[max(by_kind, key=lambda kind: sum(by_kind[kind].values()))] = 1
+def _work(lines, units, total_lines, total_units):
+    """How much counting a part of the store is (owner, 2026-11-30: "look at how many product there is for
+    each"): its share of the store's lines (one number each to enter) plus its share of the units (each one
+    to count by hand). Sonny Angel at DT is few lines but many boxes, MOLLY many single designs."""
+    return (lines / total_lines if total_lines else 0) + (units / total_units if total_units else 0)
 
-    def per_section(kind):
-        return sum(by_kind[kind].values()) / share[kind]
-    while total and sum(share.values()) < wanted:
-        room = [kind for kind in share if 0 < share[kind] < len(by_kind[kind])]
-        if not room:
+
+def _section_name(index, names):
+    """'A · THE MONSTERS' or 'B · MOLLY · SMISKI …': its letter and its biggest IPs, within 60 characters."""
+    name, shown = chr(65 + index), 0
+    for group in names[:2]:
+        if len(f'{name} · {group}') > 58:
             break
-        share[max(room, key=per_section)] += 1
-    while sum(share.values()) > wanted:
-        many = [kind for kind in share if share[kind] > 1]
-        if many:
-            share[min(many, key=per_section)] -= 1
-        else:
-            share[min((kind for kind in share if share[kind]), key=lambda kind: sum(by_kind[kind].values()))] = 0
+        name, shown = f'{name} · {group}', shown + 1
+    return f'{name} …' if len(names) > shown else name
 
+
+def propose(lines, sections=SECTIONS):
+    """About `sections` sections of whole groups with about the same counting work (_work); the lightest
+    one also takes new IPs, which keeps them even."""
+    counts, units, names = Counter(), Counter(), {}
+    for line in lines:
+        counts[line['group']] += 1
+        units[line['group']] += line['quantity']
+        names[line['group']] = line['group_name']
+    total_lines, total_units = sum(counts.values()), sum(units.values())
+    work = {group: _work(counts[group], units[group], total_lines, total_units) for group in counts}
+    split = _split(work, max(1, min(sections, len(counts))))
+    if not split:
+        return [{'name': 'A', 'parts': [{'group_key': STAR}], 'lines': 0, 'units': 0, 'groups': []}]
+    star = min(range(len(split)), key=lambda index: (split[index]['weight'], index))
     proposal = []
-    for kind in KINDS:
-        if not share.get(kind):
-            continue
-        split = _split(by_kind[kind], share[kind])
-        star = max(range(len(split)), key=lambda index: split[index]['lines'])
-        for index, part in enumerate(split):
-            letter = f' {chr(65 + index)}' if len(split) > 1 else ''
-            parts = ([{'kind': kind, 'group_key': group} for group in part['groups']] if len(split) > 1 else [])
-            if index == star:
-                parts.append({'kind': kind, 'group_key': STAR})
-            proposal.append({'name': f'{KIND_NAMES[kind]}{letter}', 'parts': parts, 'lines': part['lines'],
-                             'groups': [names[group] for group in part['groups']]})
-    if not proposal:
-        proposal.append({'name': KIND_NAMES['blind_box'], 'parts': [], 'lines': 0, 'groups': []})
-    for kind in KINDS:
-        if share.get(kind):
-            continue
-        # A small kind (or one with nothing yet) is counted with the smallest section.
-        smallest = min(proposal, key=lambda section: section['lines'])
-        smallest['parts'].append({'kind': kind, 'group_key': STAR})
-        if by_kind.get(kind):
-            smallest['lines'] += sum(by_kind[kind].values())
-            smallest['name'] += f' + {KIND_NAMES[kind]}'
-            smallest['groups'] += [names[group] for group in by_kind[kind]]
+    for index, part in enumerate(split):
+        shown = [names[group] for group in part['groups']]
+        proposal.append({'name': _section_name(index, shown), 'groups': shown,
+                         'lines': sum(counts[group] for group in part['groups']),
+                         'units': sum(units[group] for group in part['groups']),
+                         'parts': [{'group_key': group} for group in part['groups']]
+                         + ([{'group_key': STAR}] if index == star else [])})
     return proposal
 
 
 def _describe(con, store_id, lines, sections, parts, catalog):
-    """Each section with what is in it now: lines, groups (kind by kind), new groups, last count."""
-    split_kinds = {kind for kind, group in parts if group != STAR}
-    held = {section['id']: {'lines': 0, 'groups': defaultdict(Counter), 'new': set()} for section in sections}
-    loose = Counter()
+    """Each section with what is in it now: lines and units, groups (with their lines kind by kind), new
+    groups, last count."""
+    named = {group for _, group in parts if group != STAR}
+    held = {section['id']: {'lines': 0, 'units': 0, 'groups': Counter(), 'group_units': Counter(),
+                            'kinds': defaultdict(Counter), 'new': set()} for section in sections}
+    loose = 0
     for line in lines:
         section_id = section_of(parts, line['kind'], line['group'])
         if section_id not in held:
-            loose[line['kind']] += 1
+            loose += 1
             continue
         entry = held[section_id]
         entry['lines'] += 1
-        entry['groups'][line['kind']][(line['group'], line['group_name'])] += 1
-        if (line['kind'], line['group']) not in parts and line['kind'] in split_kinds:
-            entry['new'].add((line['kind'], line['group']))
+        entry['units'] += line['quantity']
+        key = (line['group'], line['group_name'])
+        entry['groups'][key] += 1
+        entry['group_units'][key] += line['quantity']
+        entry['kinds'][key][line['kind']] += 1
+        if named and line['group'] not in named:
+            entry['new'].add(line['group'])
     last = {row['section_id']: dict(row) for row in con.execute(
         """SELECT sc.section_id, sc.id, sc.finished_at, sc.business_date, sc.counter_name FROM section_counts sc
            WHERE sc.store_id=? AND sc.finished_at IS NOT NULL
@@ -287,22 +276,25 @@ def _describe(con, store_id, lines, sections, parts, catalog):
         """SELECT section_id, id, started_at, counter_name FROM section_counts
            WHERE store_id=? AND finished_at IS NULL""", (store_id,))}
     total = sum(entry['lines'] for entry in held.values())
-    average = total / len(sections) if sections else 0
+    units = sum(entry['units'] for entry in held.values())
+    average = sum(_work(entry['lines'], entry['units'], total, units) for entry in held.values()) / len(sections) \
+        if sections else 0
     described = []
     for section in sections:
         entry = held[section['id']]
-        kinds = [kind for kind in KINDS if any(k == kind and s == section['id'] for (k, _), s in parts.items())]
+        work = _work(entry['lines'], entry['units'], total, units)
         described.append({
-            **section, 'lines': entry['lines'], 'kinds': kinds,
-            'groups': [{'kind': kind, 'group_key': key, 'name': name, 'lines': count,
-                        'new': (kind, key) in entry['new']}
-                       for kind in KINDS for (key, name), count in sorted(
-                           entry['groups'][kind].items(), key=lambda item: (-item[1], item[0][1]))],
-            'takes_new': [kind for kind in KINDS if parts.get((kind, STAR)) == section['id']],
-            'uneven': bool(average and entry['lines'] > average * UNEVEN and len(sections) > 1),
+            **section, 'lines': entry['lines'], 'units': entry['units'],
+            'groups': [{'group_key': key, 'name': name, 'lines': count, 'units': entry['group_units'][(key, name)],
+                        'new': key in entry['new'],
+                        'kinds': {kind: entry['kinds'][(key, name)][kind] for kind in KINDS
+                                  if entry['kinds'][(key, name)][kind]}}
+                       for (key, name), count in sorted(entry['groups'].items(), key=lambda item: (-item[1], item[0][1]))],
+            'takes_new': any(parts.get((kind, STAR)) == section['id'] for kind in KINDS),
+            'uneven': bool(average and work > average * UNEVEN and len(sections) > 1),
             'last_count': last.get(section['id']), 'open_count': open_counts.get(section['id']),
         })
-    return described, total, sum(loose.values())
+    return described, total, loose
 
 
 def _due(described, today):
@@ -325,17 +317,22 @@ def sections_overview(con, actor, store_code):
         sections, parts, version = _layout(con, store_id)
         lines, catalog = _lines(con, store_id)
         described, total, loose = _describe(con, store_id, lines, sections, parts, catalog)
-        groups = Counter((line['kind'], line['group'], line['group_name']) for line in lines)
+        groups, units, kinds = Counter(), Counter(), defaultdict(Counter)
+        for line in lines:
+            groups[(line['group'], line['group_name'])] += 1
+            units[line['group']] += line['quantity']
+            kinds[line['group']][line['kind']] += 1
         marks = con.execute("SELECT COUNT(*) FROM count_marks WHERE store_id=? AND status='open'",
                             (store_id,)).fetchone()[0]
         return {'store': scope['store'], 'version': version, 'sections': described, 'lines': total + loose,
+                'units': sum(units.values()),
                 'outside': loose, 'next_up': _due(described, business_date()), 'cycle_days': CYCLE_DAYS,
                 # 待盘点 count-next-time marks: the next section count that starts takes them all.
                 'marks': marks,
-                # Every (kind, group) with lines now, biggest first: what the editor places in sections.
-                'groups': [{'kind': kind, 'group_key': key, 'name': name, 'lines': count}
-                           for (kind, key, name), count in sorted(
-                               groups.items(), key=lambda item: (KINDS.index(item[0][0]), -item[1], item[0][2]))],
+                # Every group with lines now, biggest first: what the editor places in sections.
+                'groups': [{'group_key': key, 'name': name, 'lines': count, 'units': units[key],
+                            'kinds': {kind: kinds[key][kind] for kind in KINDS if kinds[key][kind]}}
+                           for (key, name), count in sorted(groups.items(), key=lambda item: (-item[1], item[0][1]))],
                 'today': business_date()}
     return _read(con, work)
 
@@ -367,20 +364,17 @@ def _read_layout(data):
             raise InventoryValidationError(f'{name}: parts must be a list')
         clean = []
         for part in parts:
-            kind = (part or {}).get('kind') if isinstance(part, dict) else None
-            group = str((part or {}).get('group_key') or '').strip() if isinstance(part, dict) else ''
-            if kind not in KINDS or not group or len(group) > 120:
-                raise InventoryValidationError(f'{name}: each part needs a kind and a group')
-            if (kind, group) in seen:
+            group = str(part.get('group_key') or '').strip() if isinstance(part, dict) else ''
+            if not group or len(group) > 120:
+                raise InventoryValidationError(f'{name}: each part needs a group')
+            if group in seen:
                 raise InventoryValidationError(f'{group} is in two sections; put it in one')
-            seen.add((kind, group))
-            clean.append((kind, group))
+            seen.add(group)
+            clean.append(group)
         sections.append({'id': section_id, 'name': name, 'sort_order': number, 'parts': clean})
-    missing = [KIND_NAMES[kind] for kind in KINDS if (kind, STAR) not in seen]
-    if missing:
-        # Without a section for its new IPs a kind would leave products out of every section.
-        raise InventoryValidationError(f"Pick the section that takes new products of {', '.join(missing)}",
-                                       'sections_incomplete')
+    if STAR not in seen:
+        # Without a section for new IPs their products would be in no section.
+        raise InventoryValidationError('Pick the section that takes new IPs', 'sections_incomplete')
     return sections
 
 
@@ -421,8 +415,10 @@ def save_layout(con, actor, store_code, data):
             con.execute("UPDATE count_sections SET retired_at=datetime('now'), updated_by=? WHERE id=?",
                         (actor['sub'], retired))
         con.execute('DELETE FROM count_section_parts WHERE store_id=?', (store_id,))
+        # A group is counted all together: the same section for every kind of its lines.
         con.executemany('INSERT INTO count_section_parts(store_id, kind, group_key, section_id) VALUES (?, ?, ?, ?)',
-                        [(store_id, kind, group, section['id']) for section in sections for kind, group in section['parts']])
+                        [(store_id, kind, group, section['id'])
+                         for section in sections for group in section['parts'] for kind in KINDS])
         con.execute("""INSERT INTO count_section_layouts(store_id, version, updated_by, updated_at)
                        VALUES (?, 1, ?, datetime('now'))
                        ON CONFLICT(store_id) DO UPDATE SET version=version+1, updated_by=excluded.updated_by,

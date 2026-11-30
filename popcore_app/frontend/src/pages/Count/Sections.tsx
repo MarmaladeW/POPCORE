@@ -9,14 +9,15 @@ import {
   type CountSection, type Employee, type SectionCountHistoryRow, type SectionsOverview,
 } from '../../api/countSections'
 import {
-  KIND_NAMES, KINDS, draftFrom, draftFromProposal, dueLabel, groupsLine, lastCounted, linesText, moveGroup, orderSections,
-  sectionOfGroup, setTakesNew, shortDay, takesNew, type DraftSection,
+  draftFrom, draftFromProposal, dueLabel, groupsLine, kindsLine, lastCounted, linesText, moveGroup, orderSections,
+  sectionLoads, sectionOfGroup, setTakesNew, shortDay, takesNew, unitsText, type DraftSection,
 } from './sectionsView'
 import { MarkFlag } from './CountMarks'
 import './count.css'
 
 // 分区盘点 Section count (owner, 2026-11-20): one section every two weeks, round the whole store; an
-// employee counts and the manager enters it here. Six sections of about the same size to start with.
+// employee counts and the manager enters it here. Six sections of about the same size to start with,
+// each a few whole IPs: everything of an IP is counted the same day (owner, 2026-11-30).
 type Failure = { _serverMessage?: string; response?: { data?: { code?: string; section_count_id?: number } } }
 const messageOf = (cause: unknown, fallback: string) => (cause as Failure)?._serverMessage || fallback
 
@@ -85,7 +86,7 @@ export default function SectionsPage() {
                   {section.uneven && <span className="pc-sections-flag">不均 Uneven</span>}
                   {section.groups.some(group => group.new) && <span className="pc-sections-flag is-new">新 New IP</span>}
                 </span>}
-                <small>{groupsLine(section)}</small>
+                <small>{unitsText(section.units)} · {groupsLine(section)}</small>
                 <small>{section.open_count ? `正在点 Counting · ${section.open_count.counter_name}` : lastCounted(section)}</small>
               </span>
               {section.open_count
@@ -137,7 +138,7 @@ function StartCount({ section, storeCode, onClose, onStarted }: {
   }
   return <Modal open title={`开始 Start · ${section.name}`} onCancel={onClose} onOk={() => void start()} okText="开始 Start"
     cancelText="取消 Cancel" confirmLoading={busy}>
-    <p className="pc-count-quiet">{linesText(section.lines)} · {groupsLine(section, 6)}</p>
+    <p className="pc-count-quiet">{linesText(section.lines)} · {unitsText(section.units)} · {groupsLine(section, 6)}</p>
     <label className="pc-sections-field">
       <span>谁在点 Who is counting?</span>
       <Select aria-label="Who is counting" showSearch optionFilterProp="label" loading={!employees} value={counter ?? undefined}
@@ -155,9 +156,7 @@ function SectionEditor({ overview, draft, setDraft, storeCode, onSaved, onCancel
 }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const sizes = draft.map((_, index) => overview.groups
-    .filter(group => sectionOfGroup(draft, group) === index).reduce((sum, group) => sum + group.lines, 0))
-  const average = sizes.length ? sizes.reduce((a, b) => a + b, 0) / sizes.length : 0
+  const loads = sectionLoads(draft, overview.groups)
   const options = draft.map((section, index) => ({ value: index, label: section.name || `Section ${index + 1}` }))
   const suggest = async () => {
     setBusy('suggest')
@@ -166,7 +165,7 @@ function SectionEditor({ overview, draft, setDraft, storeCode, onSaved, onCancel
     catch (cause) { setError(messageOf(cause, 'Could not suggest sections.')) } finally { setBusy('') }
   }
   const save = async () => {
-    if (KINDS.some(kind => takesNew(draft, kind) < 0)) { setError('Pick a section for new products of every kind.'); return }
+    if (takesNew(draft) < 0) { setError('Pick the section that takes new IPs.'); return }
     setBusy('save')
     setError('')
     try { await saveSections(storeCode, overview.version, draft); onSaved() }
@@ -177,35 +176,32 @@ function SectionEditor({ overview, draft, setDraft, storeCode, onSaved, onCancel
       label="Section names">
       <div className="pc-sections-suggest">
         <span className="pc-count-quiet">{overview.sections.length ? 'Rename sections or move IPs below.'
-          : 'Six sections of about the same size, one counted every two weeks. Rename them or move IPs, then save.'}</span>
+          : 'One section every two weeks. Each holds whole IPs, counted together, and about the same work: lines and units. Rename or move IPs, then save.'}</span>
         <Button loading={busy === 'suggest'} onClick={() => void suggest()}>重新分配 Suggest again</Button>
       </div>
       <ul className="pc-sections-names">
         {draft.map((section, index) => <li key={index}>
           <Input aria-label={`Name of section ${index + 1}`} value={section.name} maxLength={60}
             onChange={event => setDraft(draft.map((item, at) => at === index ? { ...item, name: event.target.value } : item))} />
-          <span className={`pc-sections-size${average && sizes[index] > average * 1.25 ? ' is-uneven' : ''}`}>{sizes[index]}</span>
+          <span className={`pc-sections-size${loads[index].uneven ? ' is-uneven' : ''}`}>
+            {loads[index].lines}<small>{loads[index].units.toLocaleString('en-CA')} 件</small></span>
         </li>)}
       </ul>
     </Panel>
-    {KINDS.map(kind => {
-      const groups = overview.groups.filter(group => group.kind === kind)
-      return <Panel key={kind} zh={KIND_NAMES[kind].split(' ')[0]} en={KIND_NAMES[kind].split(' ').slice(1).join(' ')}
-        count={groups.reduce((sum, group) => sum + group.lines, 0)} tone="ok" label={KIND_NAMES[kind]}>
-        <label className="pc-sections-field pc-sections-new">
-          <span>新品 New IPs go to</span>
-          <Select aria-label={`New ${KIND_NAMES[kind]} go to`} value={takesNew(draft, kind) >= 0 ? takesNew(draft, kind) : undefined}
-            placeholder="Pick a section" options={options} onChange={value => setDraft(setTakesNew(draft, kind, value))} />
-        </label>
-        <ul className="pc-sections-groups">
-          {groups.map(group => <li key={group.group_key}>
-            <span>{group.name}<small>{linesText(group.lines)}</small></span>
-            <Select aria-label={`Section for ${group.name} (${KIND_NAMES[kind]})`} value={sectionOfGroup(draft, group)} options={options}
-              onChange={value => setDraft(moveGroup(draft, { kind: group.kind, group_key: group.group_key }, value))} />
-          </li>)}
-        </ul>
-      </Panel>
-    })}
+    <Panel zh="IP" en="Each counted all together" count={overview.groups.length} tone="ok" label="IPs">
+      <label className="pc-sections-field pc-sections-new">
+        <span>新 IP New IPs go to</span>
+        <Select aria-label="New IPs go to" value={takesNew(draft) >= 0 ? takesNew(draft) : undefined}
+          placeholder="Pick a section" options={options} onChange={value => setDraft(setTakesNew(draft, value))} />
+      </label>
+      <ul className="pc-sections-groups">
+        {overview.groups.map(group => <li key={group.group_key}>
+          <span>{group.name}<small>{linesText(group.lines)} · {unitsText(group.units)} · {kindsLine(group.kinds)}</small></span>
+          <Select aria-label={`Section for ${group.name}`} value={sectionOfGroup(draft, group.group_key)} options={options}
+            onChange={value => setDraft(moveGroup(draft, group.group_key, value))} />
+        </li>)}
+      </ul>
+    </Panel>
     {error && <Alert type="error" showIcon message={error} />}
     <div className="pc-count-actions">
       {onCancel && <Button onClick={onCancel}>取消 Cancel</Button>}
