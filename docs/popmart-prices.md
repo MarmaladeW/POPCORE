@@ -101,6 +101,10 @@ item that POPCORE sells for less than POP MART Canada on sale at popcore.ca: POP
 POPCORE's price as the sale price. How, and when a sale ends, is in
 [website-sync.md](website-sync.md#pop-mart-sales-owner-2026-11-30).
 
+There is no minimum: any item POPCORE sells for less goes on sale, even by 4¢. The theme then shows a bare "Sale"
+tag, since the percentage rounds to 0. Daily Shop products take part and stay out of the Daily Shop while on sale. The
+owner, 2026-11-30: "keep the ones that are in sales out of daily shop".
+
 `sale_prices()` gives the website sync POP MART Canada's price for each POPCORE product, by the same match as the
 screen (a box with the Single box option, a Whole Set with Whole Set, a link first). It gives nothing while the switch is
 off, or when the newest good Canada read finished more than 8 days ago (`SALE_MAX_AGE`): a Monday read that fails ends

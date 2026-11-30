@@ -196,7 +196,15 @@ change does. An OK given before covers no POP MART sale (`_ok_key`).
 
 **On the website** a POP MART sale is an ordinary WooCommerce sale: the product is on `/sales`, its card and page show
 the Sale tag with the percentage off POP MART's price, the Dex emails its followers when it first sees the sale, and the
-Daily Shop leaves on-sale products out of its rolls.
+Daily Shop leaves on-sale products out of its rolls. Daily Shop products take part like any other. Told on 2026-11-30 that
+19 of the 29 products on the first list were only 4¢ under POP MART, and that most of them were Daily Shop products,
+the owner answered "keep the ones that are in sales out of daily shop". Such a product rolls again from the first reset
+after its sale ends. Its sale starts and ends only in the hour after the reset, as above.
+
+**What is not covered.** A website Whole Set with no Whole Set record in POPCORE (its POPCORE ID, `…-SET`, is not a
+POPCORE product) is not priced by POPCORE at all, so it gets no POP MART sale either. On 2026-11-30 that was 20
+published Whole Sets, among them `PM0450-SET` (SPY x FAMILY Anya's Daily Life DLC), whose box is on the list
+(MarmaladeW/popcore-work#71).
 
 `website_items.popmart_sale` is the mark as last written or read. `website_price_writes` keeps the item's own price
 before and after (`old_cents`, `new_cents`) and, for a POP MART sale, the POP MART price set (`popmart_cents`). The
