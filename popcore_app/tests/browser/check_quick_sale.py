@@ -29,7 +29,7 @@ async def fits(page, name):
 
 async def run(browser, width):
     sys.path.insert(0, str(ROOT / 'popcore_app/tests'))
-    from test_quick_sale import QuickSaleFixture
+    from test_quick_sale import TODAY, QuickSaleFixture
     fixture = QuickSaleFixture('run')
     fixture.setUp()
     with closing(fixture.connect()) as con:
@@ -179,7 +179,9 @@ async def run(browser, width):
         await page.get_by_role('button', name=re.compile(r'^保存 · 现金 \$21\.00$')).click()
         await expect(page.get_by_role('status', name='Saved')).to_contain_text('员工折扣 Amy')
         await expect(today.get_by_role('listitem').filter(has_text='员工折扣 Amy')).to_have_count(1)
-        uses = fixture.client.get('/api/staff-discounts', headers={'Authorization': 'Bearer manager'}).get_json()
+        # The fixture pins the business day to TODAY (21 Nov) in checkout_access only; the page's default month
+        # is the real one, so from December it listed nothing (popcore-work#181). Ask for the sale's month.
+        uses = fixture.client.get(f'/api/staff-discounts?month={TODAY[:7]}', headers={'Authorization': 'Bearer manager'}).get_json()
         assert [(use['name'], use['uses'], use['payment'], use['amount_cents']) for use in uses['uses']] == [('Amy', 1, 'cash', 2100)], uses['uses']
 
         # 审核: the manager looks over the day and confirms; the two sales that stand come off the floor, once.
