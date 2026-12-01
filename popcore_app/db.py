@@ -2928,7 +2928,8 @@ def _migration_staff_discounts(con, cur):
 def _migration_count_sections(con, cur):
     # 分区盘点 Section count (owner, 2026-11-20): a live store is counted one section every two weeks.
     # count_section_parts puts each (kind, group) of lines in a section, and each kind's '*' part takes
-    # whatever no part names (a new IP), so every line lands in one section (count_sections.py). Sections
+    # whatever no part names (a new IP), so every line lands in one section (count_sections.py; since
+    # 2026-11-30 a group is saved for every kind in the same section, and '*' too). Sections
     # left out of a saved layout are retired, not deleted, so their counts keep their name.
     cur.execute("""CREATE TABLE IF NOT EXISTS count_sections (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,

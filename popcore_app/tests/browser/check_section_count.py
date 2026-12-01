@@ -1,7 +1,7 @@
 """分区盘点 Section count in a real browser against the real Flask app and a disposable database: a
-manager saves the suggested six sections, starts the next one with the employee who counts, enters
-a blind-box card (its designs belong to 确认款, so the card leaves them out), goes on with Next to
-the next card not yet entered, finishes, and reads what changed. Staff do not see it."""
+manager saves the suggested sections of whole IPs, starts THE MONSTERS with the employee who counts,
+enters a card whose whole sets and designs are counted together, then the floor's boxes, finishes,
+and reads what changed. Staff do not see it."""
 import asyncio
 import re
 import subprocess
@@ -58,54 +58,57 @@ async def run(browser, width):
         await page.goto(BASE + '/count')
         await page.get_by_role('link', name=re.compile('分区盘点 Section count')).click()
 
-        # No sections yet: the suggestion of six, every line in one of them.
+        # No sections yet: the suggestion, one section per IP here (four IPs), every line in one of them.
         editor = page.get_by_role('region', name='Edit sections')
-        await expect(editor.get_by_label(re.compile('^Name of section'))).to_have_count(6)
-        await expect(editor.get_by_label('Name of section 2')).to_have_value('盲盒 Blind boxes A')
+        await expect(editor.get_by_label(re.compile('^Name of section'))).to_have_count(4)
+        await expect(editor.get_by_label('Name of section 1')).to_have_value('A · THE MONSTERS')
+        await expect(editor.get_by_role('combobox', name='Section for THE MONSTERS')).to_be_visible()
         await fits(page, f'suggested-{width}.png')
         await editor.get_by_role('button', name='保存分区 Save sections').click()
 
         sections = page.get_by_role('region', name='Sections')
-        await expect(sections.get_by_role('listitem')).to_have_count(6)
+        await expect(sections.get_by_role('listitem')).to_have_count(4)
         await expect(page.get_by_role('region', name='Next up')).to_contain_text('今天到期 · Due today')
         await fits(page, f'sections-{width}.png')
-        assert rows('SELECT COUNT(*) FROM count_sections WHERE retired_at IS NULL') == [(6,)]
+        assert rows('SELECT COUNT(*) FROM count_sections WHERE retired_at IS NULL') == [(4,)]
 
-        # Start the blind boxes with THE MONSTERS, counted by Amy.
-        row = sections.get_by_role('listitem').filter(has_text='盲盒 Blind boxes A')
+        # Start THE MONSTERS, counted by Amy: its boxes, set, designs and display piece together.
+        row = sections.get_by_role('listitem').filter(has_text='A · THE MONSTERS')
         await row.get_by_role('button', name='开始 Start').click()
         dialog = page.get_by_role('dialog')
         await dialog.get_by_role('combobox', name='Who is counting').click()
         await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option',
                            has_text='Amy').click()
         await dialog.get_by_role('button', name='开始 Start').click()
-        await expect(page.get_by_text('已点 0 / 2')).to_be_visible()
+        await expect(page.get_by_text('已点 0 / 5')).to_be_visible()
         await fits(page, f'count-list-{width}.png')
 
-        # Upstairs the card holds the whole sets; the designs on it are counted with 确认款.
+        # Upstairs the card holds the whole sets and the designs, counted the same day.
         upstairs = page.get_by_role('region', name='楼上 Upstairs')
         await upstairs.get_by_role('button', name=re.compile('^Labubu Seat')).click()
         card = page.get_by_role('region', name='Count Labubu Seat')
         await expect(card.get_by_label(re.compile('^整端 Whole sets'))).to_be_visible()
-        await expect(card.get_by_label(re.compile('^Sisi'))).to_have_count(0)
-        await expect(card.get_by_text('确认款 Designs')).to_have_count(0)
+        await expect(card.get_by_label(re.compile('^Sisi'))).to_be_visible()
         await card.get_by_label(re.compile('^整端 Whole sets')).fill('3')
         await card.get_by_role('button', name='保存 Save').click()
         await expect(card.get_by_role('status')).to_contain_text('已保存 Saved')
         await fits(page, f'count-card-{width}.png')
 
-        # Next goes to the card not entered yet: the floor's boxes.
-        await card.get_by_role('button', name='下一个 Next card').click()
+        # Back to the list, then the floor's boxes.
+        await page.get_by_role('button', name=re.compile('^‹ 列表 List')).click()
+        await page.get_by_role('region', name='店内 Floor').get_by_role('button', name=re.compile('^Labubu Seat')).click()
         card = page.get_by_role('region', name='Count Labubu Seat')
         await expect(card).to_contain_text('店内 Floor')
         await card.get_by_label(re.compile('^盒数 All boxes')).fill('8')
         await card.get_by_role('button', name='保存 Save').click()
         await expect(card.get_by_role('status')).to_contain_text('库存 10 → 8')
-        await card.get_by_role('button', name='下一个 Next card').click()
-        await expect(page.get_by_text('已点 2 / 2')).to_be_visible()
+        await page.get_by_role('button', name=re.compile('^‹ 列表 List')).click()
+        await expect(page.get_by_text('已点 2 / 5')).to_be_visible()
         assert rows('SELECT COUNT(*) FROM section_count_saves') == [(2,)]
 
         # Finish: what changed, who counted and who entered.
+        # Three lines are left (the designs and the display piece): Finish asks first, and they show as not counted.
+        page.once('dialog', lambda dialog: asyncio.ensure_future(dialog.accept()))
         await page.get_by_role('button', name=re.compile('^完成 Finish')).click()
         summary = page.get_by_role('region', name='Summary')
         await expect(summary).to_contain_text('Amy counted')
@@ -157,5 +160,5 @@ async def main():
 
 if __name__ == '__main__':
     asyncio.run(main())
-    print('PASS: section count — suggested six sections saved, next up, start with the counter, a blind-box card '
-          'without its designs, Next to the next card, finish with the differences, staff kept out, at 390 and 1440 px')
+    print('PASS: section count — suggested sections of whole IPs saved, next up, start with the counter, a card with '
+          'its sets and designs together, finish with the differences, staff kept out, at 390 and 1440 px')

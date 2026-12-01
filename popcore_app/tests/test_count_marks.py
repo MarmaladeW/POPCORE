@@ -199,20 +199,22 @@ class CountMarkTests(IsolatedApiCase):
         self.assertEqual((mark['status'], mark['closed_by']), ('removed', MANAGER))
 
     def test_a_section_count_that_starts_takes_every_open_mark_first(self):
-        # Two sections: the designs, and everything else.
+        # Two sections of whole IPs: POP MART (Labubu), and the rest (the Pokémon box, Eevee, the card).
+        with closing(self.connect()) as con:
+            con.execute("UPDATE products SET brand='POPMART' WHERE id IN (?, ?)", (self.labubu, self.labubu_set))
+            con.commit()
         layout = self.client.put('/api/counting/sections', headers=self.headers('manager'), json={
             'store_code': 'DT', 'version': 0, 'sections': [
-                {'name': '确认款 Designs', 'parts': [{'kind': 'design', 'group_key': '*'}]},
-                {'name': '其他 The rest', 'parts': [{'kind': kind, 'group_key': '*'}
-                                                   for kind in ('display', 'blind_box', 'other')]}]})
+                {'name': 'POP MART', 'parts': [{'group_key': 'brand:POPMART'}]},
+                {'name': 'The rest', 'parts': [{'group_key': '*'}]}]})
         self.assertEqual(layout.status_code, 200, layout.get_json())
-        designs, rest = layout.get_json()['sections']
-        # Eevee is a design, so not in 其他; on the floor POPCORE has none of it at all.
+        popmart, rest = layout.get_json()['sections']
+        # Eevee and the card are in the rest; on the floor POPCORE has no Eevee at all.
         self.mark(self.eevee, ['floor'], notice_id=self.notice)
         self.mark(self.card, ['floor'], reason='Price tag missing, count it')
         self.assertEqual(self.get('/api/counting/sections').get_json()['marks'], 2)
         started = self.post('/api/counting/section-counts',
-                            {'store_code': 'DT', 'section_id': rest['id'], 'counter_employee_id': self.counter})
+                            {'store_code': 'DT', 'section_id': popmart['id'], 'counter_employee_id': self.counter})
         self.assertEqual(started.status_code, 200, started.get_json())
         view = started.get_json()
         cards = {(place['code'], card['product_id']): card for place in view['places'] for card in place['cards']}
@@ -237,11 +239,11 @@ class CountMarkTests(IsolatedApiCase):
                           rows[('floor', self.eevee)]['counted']), (True, 0, 0))
         self.assertFalse(rows[('floor', self.card)]['counted'])
         self.assertTrue(rows[('floor', self.card)]['marked'])
-        # The designs section, started later, has no mark left to add but the open one.
+        # The rest, started later, has no mark left to add but the open one.
         with closing(self.connect()) as con:
             lines = con.execute('SELECT COUNT(*) FROM section_count_lines WHERE mark_id IS NOT NULL').fetchone()[0]
         self.assertEqual(lines, 2)
         other = self.post('/api/counting/section-counts',
-                          {'store_code': 'DT', 'section_id': designs['id'], 'counter_employee_id': self.counter}).get_json()
+                          {'store_code': 'DT', 'section_id': rest['id'], 'counter_employee_id': self.counter}).get_json()
         marked = [card for place in other['places'] for card in place['cards'] if card['marks']]
         self.assertEqual([(card['product_id'], card['marks'][0]['name']) for card in marked], [(self.card, 'Pikachu card')])

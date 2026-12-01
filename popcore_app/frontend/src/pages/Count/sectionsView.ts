@@ -73,21 +73,21 @@ export function onlyRoles<T extends { role: CountRole }>(items: T[], roles: Coun
 export interface DraftSection { id?: number; name: string; parts: SectionPart[] }
 
 const STAR = '*'
-const same = (a: SectionPart, b: SectionPart) => a.kind === b.kind && a.group_key === b.group_key
 
+// Every IP named in the section holding most of its lines (one saved before 30 Nov may have an IP's kinds
+// in different sections; saving puts it in one), and '*' with the first section that takes new IPs.
 export function draftFrom(sections: CountSection[]): DraftSection[] {
-  // A kind kept in one section needs no parts but its '*': new IPs of it simply land there too.
-  const homes = new Map<SectionKind, Set<number>>()
-  sections.forEach((section, index) => {
-    section.groups.forEach(group => { if (!homes.has(group.kind)) homes.set(group.kind, new Set()); homes.get(group.kind)!.add(index) })
-    section.takes_new.forEach(kind => { if (!homes.has(kind)) homes.set(kind, new Set()); homes.get(kind)!.add(index) })
-  })
-  return sections.map(section => ({
+  const home = new Map<string, { index: number; lines: number }>()
+  sections.forEach((section, index) => section.groups.forEach(group => {
+    const held = home.get(group.group_key)
+    if (!held || group.lines > held.lines) home.set(group.group_key, { index, lines: group.lines })
+  }))
+  const star = sections.findIndex(section => section.takes_new)
+  return sections.map((section, index) => ({
     id: section.id, name: section.name,
     parts: [
-      ...section.groups.filter(group => (homes.get(group.kind)?.size ?? 0) > 1)
-        .map(group => ({ kind: group.kind, group_key: group.group_key })),
-      ...section.takes_new.map(kind => ({ kind, group_key: STAR })),
+      ...[...home].filter(([, held]) => held.index === index).map(([group_key]) => ({ group_key })),
+      ...(index === star ? [{ group_key: STAR }] : []),
     ],
   }))
 }
@@ -98,30 +98,41 @@ export function draftFromProposal(proposal: SectionsProposal, current: CountSect
   return proposal.sections.map(section => ({ id: ids.get(section.name), name: section.name, parts: section.parts }))
 }
 
-// Move one group (of one kind) to another section: it gets its own part there. The other groups of
-// its kind keep landing where they did, through their own parts or their kind's '*'.
-export function moveGroup(draft: DraftSection[], part: SectionPart, to: number): DraftSection[] {
+// Move an IP (or '*', where new IPs go) to another section.
+export function moveGroup(draft: DraftSection[], groupKey: string, to: number): DraftSection[] {
   return draft.map((section, index) => {
-    const rest = section.parts.filter(existing => !same(existing, part))
-    return index === to ? { ...section, parts: [...rest, part] } : { ...section, parts: rest }
+    const rest = section.parts.filter(part => part.group_key !== groupKey)
+    return index === to ? { ...section, parts: [...rest, { group_key: groupKey }] } : { ...section, parts: rest }
   })
 }
 
-// Which section takes the new products of a kind.
-export function takesNew(draft: DraftSection[], kind: SectionKind) {
-  return draft.findIndex(section => section.parts.some(part => part.kind === kind && part.group_key === STAR))
+// Which section takes new IPs.
+export const takesNew = (draft: DraftSection[]) => draft.findIndex(section => section.parts.some(part => part.group_key === STAR))
+export const setTakesNew = (draft: DraftSection[], to: number) => moveGroup(draft, STAR, to)
+
+// Where an IP sits in the draft: its own section, else the one taking new IPs.
+export function sectionOfGroup(draft: DraftSection[], groupKey: string) {
+  const own = draft.findIndex(section => section.parts.some(part => part.group_key === groupKey))
+  return own >= 0 ? own : takesNew(draft)
 }
 
-export function setTakesNew(draft: DraftSection[], kind: SectionKind, to: number): DraftSection[] {
-  const star = { kind, group_key: STAR }
-  return draft.map((section, index) => {
-    const rest = section.parts.filter(part => !same(part, star))
-    return index === to ? { ...section, parts: [...rest, star] } : { ...section, parts: rest }
+// What each draft section holds, and whether it is well over the others (as count_sections._work): a
+// section's work is its share of the lines plus its share of the units, so many boxes weigh like many lines.
+export function sectionLoads(draft: DraftSection[], groups: Array<{ group_key: string; lines: number; units: number }>) {
+  const loads = draft.map(() => ({ lines: 0, units: 0, uneven: false }))
+  groups.forEach(group => {
+    const load = loads[sectionOfGroup(draft, group.group_key)]
+    if (load) { load.lines += group.lines; load.units += group.units }
   })
+  const lines = loads.reduce((sum, load) => sum + load.lines, 0)
+  const units = loads.reduce((sum, load) => sum + load.units, 0)
+  const work = loads.map(load => (lines ? load.lines / lines : 0) + (units ? load.units / units : 0))
+  const average = work.length ? work.reduce((a, b) => a + b, 0) / work.length : 0
+  return loads.map((load, index) => ({ ...load, uneven: loads.length > 1 && average > 0 && work[index] > average * 1.25 }))
 }
 
-// Where a group sits in the draft: its own part, else the section taking its kind's new products.
-export function sectionOfGroup(draft: DraftSection[], part: SectionPart) {
-  const own = draft.findIndex(section => section.parts.some(existing => same(existing, part)))
-  return own >= 0 ? own : takesNew(draft, part.kind)
-}
+export const unitsText = (count: number) => `${count.toLocaleString('en-CA')} 件 unit${count === 1 ? '' : 's'}`
+
+// An IP's lines kind by kind, short: "展示 80 · 盲盒 69 · 确认款 44".
+export const kindsLine = (kinds: Partial<Record<SectionKind, number>>) =>
+  KINDS.filter(kind => kinds[kind]).map(kind => `${KIND_NAMES[kind].split(' ')[0]} ${kinds[kind]}`).join(' · ')
