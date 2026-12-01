@@ -24,6 +24,12 @@ ANCHOR = date(2026, 9, 14)
 START = date.today() - timedelta(days=(date.today() - ANCHOR).days % 14)
 
 
+def month_grid_start(day):
+    """First date My shifts' month calendar shows for `day`: the Monday on or before the 1st (firstDay=1)."""
+    first = day.replace(day=1)
+    return first - timedelta(days=first.weekday())
+
+
 async def run_checks(browser, case):
     case.app.register_blueprint(users.bp)
     with closing(case.connect()) as con:
@@ -125,6 +131,11 @@ async def run_checks(browser, case):
     await page.get_by_role('tab', name='我的班 My shifts', exact=True).click()
     await expect(page.get_by_role('button', name='Edit reminder', exact=True)).to_have_count(0)
     await expect(page.get_by_text('提前十分钟到！', exact=True)).to_be_visible()
+    # My shifts opens on this month. Early in a month the period's fixture shifts (START+2, START+3) can sit
+    # before this month's grid, e.g. on 1 Dec 2026 the grid starts 30 Nov and the shifts are 25-26 Nov
+    # (popcore-work#181), so go back a month as a person would.
+    if START + timedelta(days=2) < month_grid_start(date.today()):
+        await page.locator('.fc-prev-button').click()
     await expect(page.locator('.pc-personal-shift').filter(has_text='Full day').first).to_be_visible()
     await expect(page.locator('.pc-personal-shift').filter(has_text='Half day (AM)').first).to_be_visible()
     await page.screenshot(path=OUT/'my-shifts-390.png', full_page=True, animations='disabled')
