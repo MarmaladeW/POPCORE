@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Input, Segmented, Select, Skeleton, message } from 'antd'
+import { Alert, Button, Input, Popconfirm, Segmented, Select, Skeleton, message } from 'antd'
 
 import {
-  getPopmartPrices, linkPopmart, readPopmartNow, unlinkPopmart,
+  getPopmartPrices, linkPopmart, readPopmartNow, setPopmartSales, unlinkPopmart,
   type PopmartPriceList, type PopmartRow, type PopmartSide, type PopmartStatus,
 } from '../../api/popmartPrices'
+import { useHasRole } from '../../auth/useRole'
 import Icon from '../../components/pc/Icon'
 import PageHeader from '../../components/pc/PageHeader'
 import { ProductsTabs } from './ProductsNav'
@@ -13,7 +14,9 @@ import './designPrices.css'
 import './popmartPrices.css'
 
 // POP MART 价格 POP MART prices (owner, 2026-11-25, popcore-work#91): POPCORE's price beside POP MART Canada's, with
-// POP MART US in US dollars for reference. Read every Monday at 6:00 AM, or now. Nothing here changes a price.
+// POP MART US in US dollars for reference. Read every Monday at 6:00 AM, or now. An admin's website sales switch puts
+// what we sell for less on sale at popcore.ca, POP MART's price crossed out (owner, 2026-11-30); nothing else here
+// changes a price.
 
 type Filter = 'all' | 'higher' | 'lower' | 'same' | 'missing' | 'no_price'
 type Kind = 'all' | PopmartRow['kind']
@@ -74,6 +77,7 @@ export default function PopmartPrices() {
   const [shown, setShown] = useState(PAGE)
   const [linking, setLinking] = useState<number>()
   const [busy, setBusy] = useState(false)
+  const admin = useHasRole('admin')
 
   useEffect(() => {
     let live = true
@@ -106,6 +110,15 @@ export default function PopmartPrices() {
       setAttempt(value => value + 1)
     } catch (cause) {
       message.error(failure(cause) || 'Could not ask for a read. Try again.')
+    } finally { setBusy(false) }
+  }
+  async function switchSales(on: boolean) {
+    setBusy(true)
+    try {
+      setData(await setPopmartSales(on))
+      message.success(on ? '网站促销已开 · The website sales start with the next write' : '网站促销已关 · Every POP MART sale ends with the next write')
+    } catch (cause) {
+      message.error(failure(cause) || 'Not changed. Try again.')
     } finally { setBusy(false) }
   }
   async function link(row: PopmartRow, title: string) {
@@ -145,11 +158,24 @@ export default function PopmartPrices() {
   return <div className="pc-dp pc-pm">
     {header}
     <p className="pc-dp-lead">每周一早上 6:00 读取 POP MART 加拿大和美国 · POPCORE reads POP MART Canada and US every Monday at 6:00 AM
-      (next: {when(data.next_read)}). Nothing here changes a price or the website.
+      (next: {when(data.next_read)}). Nothing here changes a price, apart from the website sales below.
       {(['ca', 'us'] as const).map(region => reads[region].good_at && <span key={region}> · {region.toUpperCase()}: {reads[region].products.toLocaleString('en-CA')} products, read {when(reads[region].good_at)}</span>)}</p>
     {failed.map(region => <p key={region} className="pc-notice" role="status">{region.toUpperCase()} 读取失败 · The last {region.toUpperCase()} read failed
       ({when(reads[region].last!.started_at)}): {reads[region].last!.error} {reads[region].good_at ? 'The earlier list is kept.' : ''}</p>)}
     {never && !waiting && <p className="pc-notice">还没有读取 · POP MART has not been read yet. Press Read now, or wait for Monday.</p>}
+    <div className="pc-panel pc-pm-sales">
+      <p><strong>网站促销 Website sales: {data.sales.on ? '开 On' : '关 Off'}</strong> · While on, popcore.ca shows each product we sell
+        for less than POP MART Canada as on sale: POP MART’s price crossed out, our price as the sale price, in Sales with the
+        Sale tag. A sale ends by itself when POP MART is no dearer, and every one ends when this is off or the last good
+        Canada read is over {data.sales.max_age_days} days old.</p>
+      {data.sales.on && !data.sales.fresh && <p className="pc-notice" role="status">加拿大列表太旧 · The last good Canada read is over
+        {' '}{data.sales.max_age_days} days old, so no POP MART sale shows until a read works.</p>}
+      {admin ? <Popconfirm title={data.sales.on ? 'End every POP MART sale on popcore.ca?' : 'Put the products we sell for less on sale at popcore.ca?'}
+        description={data.sales.on ? 'The regular prices go back to ours with the next write.' : `About ${counts.lower} today. Their followers in the Dex are emailed that they are on sale.`}
+        okText={data.sales.on ? 'Turn off' : 'Turn on'} onConfirm={() => switchSales(!data.sales.on)}>
+        <Button disabled={busy} type={data.sales.on ? 'default' : 'primary'}>{data.sales.on ? '关闭 Turn off' : '开启 Turn on'}</Button>
+      </Popconfirm> : <small>Only an admin can switch this.</small>}
+    </div>
 
     <div className="pc-figures pc-figures-4">
       <div><span>我们更贵 We are higher</span><strong className={counts.higher ? 'pc-figure-warn' : undefined}>{counts.higher}</strong><small>than POP MART CA</small></div>

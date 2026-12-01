@@ -129,7 +129,8 @@ POPCORE leaves the website's price alone for:
 
 - an item with no POPCORE ID, an ID POPCORE does not have, or an ID on two items;
 - an item whose POPCORE record is not a verified Clover item (an old record), or has no price;
-- the **sale price**, always. POPCORE never writes `sale_price`.
+- the **sale price**, always, apart from a [POP MART sale](#pop-mart-sales-owner-2026-11-30) it sets, changes or ends.
+  POPCORE never writes any other `sale_price`.
 
 The Website page's **价格 Prices** panel lists the changes that go by themselves and counts the items left alone. Its **Prices POPCORE wrote lately** lists the last 30 writes. Every write is kept in `website_price_writes` with the website's price before, the time, and who gave the OK, so a change can be explained or undone.
 
@@ -161,6 +162,53 @@ On the 2026-11-10 data, the first write would change 147 prices. This used the o
   - #21007's sale;
   - the first prices of two old drafts (PM0321, PM0334);
   - PM0278, box and set, whose website set ($260.91, 9 × $28.99) no longer matches its Single Box ($37.99).
+
+### POP MART sales (owner, 2026-11-30)
+
+Owner (MarmaladeW/popcore-work#91): "find the things that we sell cheaper than POPMART, and put them in sales, and mark
+the original price as POPMART's price, and we mark a sale that discounts to our price". The owner chose a real website
+sale and the normal Sale tag, knowing the page then shows POP MART's price as the regular price.
+
+While an admin has the **网站促销 Website sales** on (Products → POP MART 价格, [popmart-prices.md](popmart-prices.md)),
+each linked box, Whole Set or item whose POPCORE price is below POP MART Canada's price for the same thing gets, in one
+write:
+
+- `regular_price`: POP MART Canada's price (its own sale price when POP MART has one);
+- `sale_price`: POPCORE's price, the one this page would otherwise write as the regular price;
+- `_popcore_popmart_cents`: that POP MART price in cents. The mark is how POPCORE knows the sale is its own.
+
+Designs and Vault products never get one.
+
+**A POP MART sale ends by itself**: the regular price goes back to POPCORE's, and the sale price and the mark are emptied,
+when POP MART is no dearer, when the sales are switched off, or when the newest good POP MART Canada read is more than
+8 days old. Reads are weekly, so a Monday read that fails ends them all on Tuesday, until a read works.
+
+**Never over a sale set on the website.** An item with a sale price and no mark keeps its own sale and gets no POP MART
+sale. A marked item's sale is POPCORE's: a sale typed over it on the website is replaced. Clearing it on the website
+(POPCORE → Sales → Clear) leaves POP MART's price as the price customers pay until the next catalogue read, when
+POPCORE sets the sale again. To end POP MART sales, switch them off in POPCORE.
+
+**Checks.** A POP MART sale is judged by the item's own price (its sale price), never by POP MART's. So starting or
+ending one while POPCORE's price stays the same waits for nothing, and its sale never waits for an OK: switching the
+sales on is that OK. A change of POPCORE's own price waits as above. A Whole Set is checked against its Single Box's own
+price, not the POP MART price above the box's sale. A Daily Shop product waits for the hour after the reset as any price
+change does. An OK given before covers no POP MART sale (`_ok_key`).
+
+**On the website** a POP MART sale is an ordinary WooCommerce sale: the product is on `/sales`, its card and page show
+the Sale tag with the percentage off POP MART's price, the Dex emails its followers when it first sees the sale, and the
+Daily Shop leaves on-sale products out of its rolls. Daily Shop products take part like any other. Told on 2026-11-30 that
+19 of the 29 products on the first list were only 4¢ under POP MART, and that most of them were Daily Shop products,
+the owner answered "keep the ones that are in sales out of daily shop". Such a product rolls again from the first reset
+after its sale ends. Its sale starts and ends only in the hour after the reset, as above.
+
+**What is not covered.** A website Whole Set with no Whole Set record in POPCORE (its POPCORE ID, `…-SET`, is not a
+POPCORE product) is not priced by POPCORE at all, so it gets no POP MART sale either. On 2026-11-30 that was 20
+published Whole Sets, among them `PM0450-SET` (SPY x FAMILY Anya's Daily Life DLC), whose box is on the list
+(MarmaladeW/popcore-work#71).
+
+`website_items.popmart_sale` is the mark as last written or read. `website_price_writes` keeps the item's own price
+before and after (`old_cents`, `new_cents`) and, for a POP MART sale, the POP MART price set (`popmart_cents`). The
+Website page's Prices panel shows a POP MART sale as "POP MART sale: $X crossed out, sale $Y".
 
 ### Read again just before the write
 

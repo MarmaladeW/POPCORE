@@ -41,6 +41,8 @@ export interface WebsitePreview {
   // Linked items that keep the website's price: designs without a price a manager set, Vault products that are not
   // POPCORE designs, old POPCORE records, no POPCORE price.
   price_left: { design: number; not_clover: number; no_price: number }
+  // POP MART sales (owner, 2026-11-30): items that are or go on one; those starting or changing; those ending.
+  popmart_sales: { on: boolean; items: number; changes: number; ending: number }
   prices: WebsitePriceChange[]
   held_prices: WebsiteHeldPrice[]
 }
@@ -49,6 +51,9 @@ export interface WebsitePriceChange {
   sale_cents: number | null; price: number; price_state: 'send' | 'held' | 'daily'
   // A design's first price of its own: the website had only its box's price, a draft's price, or none (owner, 2026-11-12).
   price_note: 'first_design_price' | null
+  // A POP MART sale (owner, 2026-11-30): POP MART's price written as the regular price, `price` as the sale price; or
+  // the end of one POPCORE set (the regular price goes back to `price`, the sale is cleared).
+  popmart_cents: number | null; popmart_end: boolean
 }
 export type PriceReason =
   | { code: 'first_price' }

@@ -57,7 +57,9 @@ whose ID is on more than one item, shows sold out. Items without a POPCORE ID ar
   until then prices stayed on the website, owner 2026-11-01). A linked Single Box or simple product
   gets its POPCORE product's price, which is its Clover price; a Whole Set gets boxes per set × that
   box's price, since Clover stores no set price (owner, 2026-11-10). POPCORE writes the regular price
-  only, never the sale price. A confirmed design gets only a price a manager set for it in POPCORE
+  only, never the sale price, apart from POP MART sales (owner, 2026-11-30): while an admin has them on,
+  an item cheaper here than at POP MART Canada gets POP MART's price as its regular price and POPCORE's as
+  its sale price, marked `_popcore_popmart_cents` (docs/website-sync.md). A confirmed design gets only a price a manager set for it in POPCORE
   (owner, 2026-11-12: design prices are set in bulk in POPCORE; design_prices.py), never the box price it
   was created with; a design with no such price, and a website Vault product that is not a POPCORE design,
   keep the website's price. An item whose POPCORE record is not a verified Clover item, or has no price,
@@ -90,6 +92,7 @@ import requests
 
 import db
 import design_prices
+import popmart_prices
 from auth import ROLE_CLAIM
 from goods_operations import _balance
 from inventory_commands import InventoryError, _post_inventory_in_transaction, live_store_ids
@@ -147,6 +150,10 @@ DESIGN_PRICE_META = '_popcore_design_price_at'
 VAULT_META, KIND_META = '_popcore_is_vault', '_popcore_kind'
 # POPCORE prices these from their Clover price. A confirmed design is priced only from a price a manager
 # set for it (design_prices.py): the price it was created with only repeats its box's.
+# POP MART sales (owner, 2026-11-30, popcore-work#91): an item cheaper here than at POP MART Canada is put on sale,
+# POP MART's price as its regular price and POPCORE's price as its sale price, and marked with that POP MART price in
+# cents. Only an item with this mark has a sale POPCORE may change or end.
+POPMART_META = '_popcore_popmart_cents'
 PRICED_FORMS = ('random_box', 'ordinary', 'sealed_set')
 # A price change of more than this percentage waits for a manager's OK (not a confirmed design's: _design_reasons).
 PRICE_LOOK_PCT = 30
@@ -319,6 +326,16 @@ def _store_sets(meta_data):
     return None
 
 
+def _popmart_mark(meta_data):
+    """The item's `_popcore_popmart_cents`: the POP MART price POPCORE set as its regular price, or None (also for an
+    emptied or unreadable value, which POPCORE writes to end a POP MART sale)."""
+    for meta in meta_data or ():
+        if meta.get('key') == POPMART_META:
+            value = str(meta.get('value') if isinstance(meta.get('value'), (str, int)) else '').strip()
+            return int(value) if value.isdigit() and int(value) > 0 else None
+    return None
+
+
 def _flag(item, key):
     """A yes/1 product field from REST meta_data, as 1 or 0."""
     return 1 if str(_meta(item, key) or '').strip().lower() in ('1', 'yes', 'true') else 0
@@ -366,7 +383,7 @@ def refresh_items(con, cfg):
                       'store_stock': _store_stock(product.get('meta_data')) if kind == 'simple' else None,
                       'store_sets': _store_sets(product.get('meta_data')) if kind == 'simple' else None,
                       'regular_cents': _price(product.get('regular_price')), 'sale_cents': _price(product.get('sale_price')),
-                      'daily_pool': pool, 'vault': vault})
+                      'daily_pool': pool, 'vault': vault, 'popmart_sale': _popmart_mark(product.get('meta_data'))})
         if kind != 'variable':
             continue
         for variation in _all(cfg, f"/products/{product['id']}/variations", {}):
@@ -382,7 +399,8 @@ def refresh_items(con, cfg):
                           'store_stock': _store_stock(variation.get('meta_data')),
                           'store_sets': _store_sets(variation.get('meta_data')),
                           'regular_cents': _price(variation.get('regular_price')),
-                          'sale_cents': _price(variation.get('sale_price')), 'daily_pool': pool, 'vault': vault})
+                          'sale_cents': _price(variation.get('sale_price')), 'daily_pool': pool, 'vault': vault,
+                          'popmart_sale': _popmart_mark(variation.get('meta_data'))})
     # One ID is on at most one item (owner, 2026-11-05). An ID on two items links neither, since
     # both would show the same stock: they show sold out until the website is fixed.
     holders = Counter(item['popcore_id'].upper() for item in items if item['popcore_id'])
@@ -393,10 +411,10 @@ def refresh_items(con, cfg):
             linked = item['popcore_id'] and holders[item['popcore_id'].upper()] == 1
             con.execute("""INSERT INTO website_items(wc_id, parent_id, kind, sku, popcore_id, name, status, manage_stock,
                                stock_quantity, stock_status, pickup, store_stock, store_sets, product_id, regular_cents,
-                               sale_cents, daily_pool, vault)
+                               sale_cents, daily_pool, vault, popmart_sale)
                            VALUES (:wc_id, :parent_id, :kind, :sku, :popcore_id, :name, :status, :manage_stock,
                                :stock_quantity, :stock_status, :pickup, :store_stock, :store_sets, :product_id,
-                               :regular_cents, :sale_cents, :daily_pool, :vault)""",
+                               :regular_cents, :sale_cents, :daily_pool, :vault, :popmart_sale)""",
                         {**item, 'product_id': _product_for_id(con, item['popcore_id']) if linked else None})
         set_state(con, 'refreshed_at', _iso(_now()))
         set_state(con, 'refresh_requested', None)
@@ -686,6 +704,46 @@ def _sale_reasons(old, new, sale):
     return []
 
 
+def _own_price(item):
+    """The item's own price on the website: under a POP MART sale POPCORE set (the item carries its mark), the sale
+    price; else the regular price."""
+    if item.get('popmart_sale') is not None and item['sale_cents'] is not None:
+        return item['sale_cents']
+    return item['regular_cents']
+
+
+def _popmart_plan(item, popmart):
+    """A POP MART sale for the item (owner, 2026-11-30, popcore-work#91: "find the things that we sell cheaper than
+    POPMART, and put them in sales, and mark the original price as POPMART's price"). When POP MART Canada sells the
+    same box, whole set or item for more than POPCORE's price, the website shows POP MART's price as the regular price
+    and POPCORE's price as the sale price. Sets item['popmart_cents'] (POP MART's price to write, or None) and
+    item['popmart_end'] (a POP MART sale POPCORE set before ends: POP MART is no dearer, the sales were switched off,
+    or POP MART's list is too old). Never on a design or a Vault product, and never over a sale set on the website."""
+    ours, mark = item['price'], item.get('popmart_sale')
+    theirs = popmart.get(item['product_id']) if ours is not None and not item['design'] and not item['vault'] else None
+    hand_sale = item['sale_cents'] is not None and mark is None
+    item['popmart_cents'] = theirs if theirs and theirs > ours and not hand_sale else None
+    item['popmart_end'] = item['popmart_cents'] is None and mark is not None and ours is not None
+
+
+def _price_changes(item):
+    """Whether POPCORE writes the item's prices: a new regular price, or a POP MART sale to start, change or end."""
+    if item['popmart_cents']:
+        return ((item['regular_cents'], item['sale_cents'], item.get('popmart_sale'))
+                != (item['popmart_cents'], item['price'], item['popmart_cents']))
+    if item['popmart_end']:
+        return True
+    return item['price'] is not None and item['price'] != item['regular_cents']
+
+
+def _judged(item):
+    """The item as the checks see it. A POP MART sale is judged by the item's own price, never by POP MART's, and its
+    sale never waits for an OK: switching the POP MART sales on is that OK (owner, 2026-11-30)."""
+    if not (item['popmart_cents'] or item['popmart_end']):
+        return item
+    return {**item, 'regular_cents': _own_price(item), 'sale_cents': None}
+
+
 def _design_reasons(item):
     """Why a design's new price waits for a manager's OK. Never for its size (owner, 2026-11-14: "for these
     confirmed option because i update it every week, so we dont approve these"), however far it moves from the
@@ -753,7 +811,10 @@ def _plan_prices(con, cfg, items):
     for item in items:
         by_product.setdefault(item['parent_id'] or item['wc_id'], []).append(item)
     window = _daily_window(cfg)
+    popmart = popmart_prices.sale_prices(con)  # {} while the POP MART sales are off or POP MART's list is too old
     for wc_id, options in by_product.items():
+        # A Whole Set is checked against its Single Box's own price, not the POP MART price above its sale.
+        own_options = [{**other, 'regular_cents': _own_price(other)} for other in options]
         for item in options:
             product = products.get(item['product_id']) if item['product_id'] else None
             design = product is not None and product['stock_form'] == 'confirmed_design'
@@ -761,8 +822,9 @@ def _plan_prices(con, cfg, items):
             item['design_base'] = _design_base(item, context) if design else None
             item['price'], item['price_left'] = (_wanted_price(item, product, products, set_box, set_prices) if product
                                                  else (None, None))
-            item['price_change'] = item['price'] is not None and item['price'] != item['regular_cents']
-            item['price_reasons'] = (_price_reasons(item, product, products, set_box, options, before)
+            _popmart_plan(item, popmart)
+            item['price_change'] = _price_changes(item)
+            item['price_reasons'] = (_price_reasons(_judged(item), product, products, set_box, own_options, before)
                                      if item['price_change'] else [])
             # A design's first price of its own: the website had only its box's price, or none.
             item['price_note'] = 'first_design_price' if design and item['price_change'] and item['design_base'] is None else None
@@ -783,8 +845,13 @@ def _plan_prices(con, cfg, items):
 def _ok_key(changes):
     """What a manager's OK covers: each item's website price and sale price, and POPCORE's new price.
     Any of them changing asks again."""
-    return json.dumps(sorted([item['wc_id'], item['regular_cents'], item['sale_cents'], item['price']]
-                             for item in changes))
+    rows = []
+    for item in changes:
+        row = [item['wc_id'], item['regular_cents'], item['sale_cents'], item['price']]
+        if item.get('popmart_cents') or item.get('popmart_end'):
+            row += [item.get('popmart_cents'), bool(item.get('popmart_end'))]  # an OK from before covers no POP MART sale
+        rows.append(row)
+    return json.dumps(sorted(rows))
 
 
 def _money(cents):
@@ -828,9 +895,10 @@ def _reread_prices(con, cfg, items):
         if row is None or product is None or _popcore_id(row.get('meta_data')).upper() != item['popcore_id'].upper():
             return False
         # The status too: a design published since the daily read is judged as published.
-        con.execute('UPDATE website_items SET regular_cents=?, sale_cents=?, daily_pool=?, vault=?, status=? WHERE wc_id=?',
+        con.execute("""UPDATE website_items SET regular_cents=?, sale_cents=?, daily_pool=?, vault=?, status=?,
+                           popmart_sale=? WHERE wc_id=?""",
                     (_price(row.get('regular_price')), _price(row.get('sale_price')), _flag(product, DAILY_META),
-                     _vault(product), row.get('status') or '', item['wc_id']))
+                     _vault(product), row.get('status') or '', _popmart_mark(row.get('meta_data')), item['wc_id']))
         if item['parent_id']:
             con.execute('UPDATE website_items SET status=? WHERE wc_id=?', (product.get('status') or '', item['parent_id']))
     con.commit()
@@ -862,11 +930,12 @@ def preview(con, cfg):
                                             'changes': []})
             group['changes'].append(item)
             group['options'].append({key: item[key] for key in ('wc_id', 'popcore_id', 'name', 'regular_cents',
-                                                                 'sale_cents', 'price', 'price_reasons', 'price_note')})
+                                                                 'sale_cents', 'price', 'price_reasons', 'price_note',
+                                                                 'popmart_cents', 'popmart_end')})
     for group in held.values():
         group['ok_key'] = _ok_key(group.pop('changes'))
     price_keys = ('wc_id', 'parent_id', 'popcore_id', 'name', 'regular_cents', 'sale_cents', 'price', 'price_state',
-                  'price_note')
+                  'price_note', 'popmart_cents', 'popmart_end')
     return {
         # Price changes: sent with the next write, held for a manager's OK, or waiting for the Daily Shop's reset.
         'price_changes': len(prices),
@@ -875,6 +944,11 @@ def preview(con, cfg):
         'price_daily': sum(1 for item in prices if item['price_state'] == 'daily'),
         'price_left': {why: sum(1 for item in items if item['price_left'] == why)
                        for why in ('design', 'not_clover', 'no_price')},
+        # POP MART sales (owner, 2026-11-30): items that are or go on one, those starting or changing, those ending.
+        'popmart_sales': {'on': popmart_prices.sales_on(con),
+                          'items': sum(1 for item in items if item['popmart_cents']),
+                          'changes': sum(1 for item in prices if item['popmart_cents']),
+                          'ending': sum(1 for item in prices if item['popmart_end'])},
         'prices': [{key: item[key] for key in price_keys} for item in prices[:500]],
         'held_prices': sorted(held.values(), key=lambda group: group['name'].lower())[:200],
         'items': len(items) - len(unknown_ids),
@@ -995,9 +1069,16 @@ def push(con, cfg):
             updates.setdefault(path, {}).setdefault(item['wc_id'], {'id': item['wc_id']}).update(
                 manage_stock=True, stock_quantity=item['quantity'])
         if item['price_state'] == 'send':
-            # The regular price only: a sale price stays the website's.
+            # The regular price only: a sale price stays the website's, but for a POP MART sale POPCORE sets or ends.
             entry = updates.setdefault(path, {}).setdefault(item['wc_id'], {'id': item['wc_id']})
-            entry['regular_price'] = _money(item['price'])
+            if item['popmart_cents']:
+                entry.update(regular_price=_money(item['popmart_cents']), sale_price=_money(item['price']))
+                entry.setdefault('meta_data', []).append({'key': POPMART_META, 'value': str(item['popmart_cents'])})
+            elif item['popmart_end']:
+                entry.update(regular_price=_money(item['price']), sale_price='')
+                entry.setdefault('meta_data', []).append({'key': POPMART_META, 'value': ''})
+            else:
+                entry['regular_price'] = _money(item['price'])
             if item['design']:
                 # A design's price is marked as POPCORE's in the same write.
                 entry.setdefault('meta_data', []).append({'key': DESIGN_PRICE_META, 'value': _now().isoformat()})
@@ -1031,12 +1112,16 @@ def push(con, cfg):
                 sent = sending[wc_id]
                 if 'regular_price' in sent:
                     item = by_id[wc_id]
-                    con.execute("UPDATE website_items SET regular_cents=?, error=NULL, pushed_at=datetime('now') WHERE wc_id=?",
-                                (item['price'], wc_id))
+                    sale = (item['price'] if item['popmart_cents'] else None if item['popmart_end'] else item['sale_cents'])
+                    mark = item['popmart_cents'] if item['popmart_cents'] or item['popmart_end'] else item['popmart_sale']
+                    con.execute("""UPDATE website_items SET regular_cents=?, sale_cents=?, popmart_sale=?, error=NULL,
+                                       pushed_at=datetime('now') WHERE wc_id=?""",
+                                (item['popmart_cents'] or item['price'], sale, mark, wc_id))
+                    # The item's own price before and after; a POP MART sale also keeps the POP MART price it set.
                     con.execute("""INSERT INTO website_price_writes(wc_id, popcore_id, product_id, name, old_cents, new_cents,
-                                       approved_by) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                                (wc_id, item['popcore_id'], item['product_id'], item['name'], item['regular_cents'],
-                                 item['price'], item['price_ok_by']))
+                                       approved_by, popmart_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                                (wc_id, item['popcore_id'], item['product_id'], item['name'], _own_price(item),
+                                 item['price'], item['price_ok_by'], item['popmart_cents']))
                 if 'stock_quantity' in sent:
                     con.execute("""UPDATE website_items SET manage_stock=1, stock_quantity=?, stock_status=?,
                                        error=NULL, pushed_at=datetime('now') WHERE wc_id=?""",
@@ -1683,7 +1768,8 @@ def status(con):
         'live_stores': sorted(codes[store_id] for store_id in live),
         'push_errors': con.execute('SELECT COUNT(*) FROM website_items WHERE error IS NOT NULL').fetchone()[0],
         'price_writes': [dict(row) for row in con.execute(
-            """SELECT wc_id, popcore_id, name, old_cents, new_cents, approved_by, written_at FROM website_price_writes
+            """SELECT wc_id, popcore_id, name, old_cents, new_cents, approved_by, popmart_cents, written_at
+               FROM website_price_writes
                ORDER BY id DESC LIMIT 30""")],
         'orders': {'recorded': counts.get('recorded', 0),
                    'needs_review': counts.get('needs_review', 0) + counts.get('cancel_failed', 0),

@@ -1,7 +1,8 @@
 import client from './client'
 
 // POP MART 价格 POP MART prices (owner, 2026-11-25, popcore-work#91): POPCORE reads POP MART Canada and US every
-// Monday at 6:00 AM and sets their prices beside POPCORE's. Nothing here changes a price. See docs/popmart-prices.md.
+// Monday at 6:00 AM and sets their prices beside POPCORE's. Only the website sales switch (admins) changes a price:
+// popcore.ca then shows what we sell for less as on sale, POP MART's price crossed out. See docs/popmart-prices.md.
 
 export type PopmartStatus = 'same' | 'higher' | 'lower' | 'not_found' | 'no_option' | 'no_price'
 
@@ -32,10 +33,15 @@ export interface PopmartPriceList {
   next_read: string
   requested: boolean
   running: boolean
+  // POP MART sales on popcore.ca (owner, 2026-11-30): on, and whether the newest good Canada list is young enough
+  // (max_age_days) for the website to show POP MART's price.
+  sales: { on: boolean; fresh: boolean; max_age_days: number }
 }
 
 export const getPopmartPrices = async () => (await client.get('/popmart-prices')).data as PopmartPriceList
 export const readPopmartNow = async () => (await client.post('/popmart-prices/read')).data as { requested: boolean }
+export const setPopmartSales = async (on: boolean) =>
+  (await client.post('/popmart-prices/sales', { on })).data as PopmartPriceList
 export const linkPopmart = async (productId: number, title: string) =>
   (await client.put(`/popmart-prices/links/${productId}`, { title })).data as { linked: boolean }
 export const unlinkPopmart = async (productId: number) =>

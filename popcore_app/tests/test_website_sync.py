@@ -1837,11 +1837,12 @@ class WebsiteSyncTests(WebsiteCase):
         self.client.post('/api/website/refresh', headers=self.headers('admin'))
         self.run_sync()
         with closing(self.connect()) as con:  # the tables as they were before prices
-            for column in ('regular_cents', 'sale_cents', 'daily_pool', 'vault'):
+            for column in ('regular_cents', 'sale_cents', 'daily_pool', 'vault', 'popmart_sale'):
                 con.execute(f'ALTER TABLE website_items DROP COLUMN {column}')
             con.execute('DROP TABLE website_price_oks')
             con.execute('DROP TABLE website_price_writes')
-            con.execute("DELETE FROM _migrations WHERE name='website_prices'")
+            # Before prices there were no POP MART sales either (website_popmart_sale adds to both tables).
+            con.execute("DELETE FROM _migrations WHERE name IN ('website_prices', 'website_popmart_sale')")
             con.commit()
         db.migrate_db()
         db.migrate_db()  # safe to re-run
