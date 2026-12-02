@@ -154,9 +154,10 @@ VAULT_META, KIND_META = '_popcore_is_vault', '_popcore_kind'
 # POP MART's price as its regular price and POPCORE's price as its sale price, and marked with that POP MART price in
 # cents. Only an item with this mark has a sale POPCORE may change or end.
 POPMART_META = '_popcore_popmart_cents'
-# Owner, 2026-12-02 (popcore-work#91): "for the ones that are $0.04 lower than POPMART, dont list it". POPCORE's prices
-# end in .95 where POP MART's end in .99, so a box or item at most this many cents under POP MART's price is no sale.
-POPMART_SALE_GAP_CENTS = 4
+# Owner, 2026-12-02 (popcore-work#91): "for the ones that are $0.04 lower than POPMART, dont list it", and asked whether
+# $4.91 off a $334.90 MEGA (1%) is a sale: "No, need 5% off". A POP MART sale takes at least this percentage off POP
+# MART's price, so the "Sale -N%" tag always says 5% or more.
+POPMART_SALE_MIN_PCT = 5
 PRICED_FORMS = ('random_box', 'ordinary', 'sealed_set')
 # A price change of more than this percentage waits for a manager's OK (not a confirmed design's: _design_reasons).
 PRICE_LOOK_PCT = 30
@@ -716,9 +717,10 @@ def _own_price(item):
 
 
 def _popmart_cheaper(ours, theirs):
-    """Whether POP MART's price is far enough above ours to be a sale: by more than POPMART_SALE_GAP_CENTS (owner,
-    2026-12-02). The same price, or our .95 against POP MART's .99, is never one."""
-    return ours is not None and theirs is not None and theirs - ours > POPMART_SALE_GAP_CENTS
+    """Whether ours is at least POPMART_SALE_MIN_PCT off POP MART's price (owner, 2026-12-02). The same price, or our
+    .95 against POP MART's .99, is never a sale."""
+    return (ours is not None and theirs is not None and theirs > ours
+            and (theirs - ours) * 100 >= POPMART_SALE_MIN_PCT * theirs)
 
 
 def _popmart_box(product, products, set_box, popmart):
@@ -736,13 +738,13 @@ def _popmart_plan(item, popmart, box=None):
     or POP MART's list is too old). Never on a design or a Vault product, and never over a sale set on the website.
 
     Owner, 2026-12-02: "for the ones that are $0.04 lower than POPMART, dont list it, and there are prices that are
-    the same that are being listed too". So a box or item needs more than POPMART_SALE_GAP_CENTS off, and a Whole Set
-    (box: its Single Box's prices, from _popmart_box) is on sale only while its box is: the shop shows the box's price,
-    and a set alone on sale put the product on /sales at a box price no lower than POP MART's."""
+    the same that are being listed too", then "No, need 5% off". So a box, item or Whole Set needs POPMART_SALE_MIN_PCT
+    off, and a Whole Set (box: its Single Box's prices, from _popmart_box) is on sale only while its box is: the shop
+    shows the box's price, and a set alone on sale put the product on /sales at a box price no lower than POP MART's."""
     ours, mark = item['price'], item.get('popmart_sale')
     theirs = popmart.get(item['product_id']) if ours is not None and not item['design'] and not item['vault'] else None
     hand_sale = item['sale_cents'] is not None and mark is None
-    cheaper = theirs is not None and theirs > ours and _popmart_cheaper(*(box or (ours, theirs)))
+    cheaper = _popmart_cheaper(ours, theirs) and (box is None or _popmart_cheaper(*box))
     item['popmart_cents'] = theirs if cheaper and not hand_sale else None
     item['popmart_end'] = item['popmart_cents'] is None and mark is not None and ours is not None
 

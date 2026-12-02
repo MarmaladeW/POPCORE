@@ -171,7 +171,7 @@ sale and the normal Sale tag, knowing the page then shows POP MART's price as th
 
 While an admin has the **网站促销 Website sales** on (Products → POP MART 价格, [popmart-prices.md](popmart-prices.md)),
 each linked box, Whole Set or item whose POPCORE price is below POP MART Canada's price for the same thing gets, in one
-write (but see *Not by 4¢* below):
+write (but see *At least 5% off* below):
 
 - `regular_price`: POP MART Canada's price (its own sale price when POP MART has one);
 - `sale_price`: POPCORE's price, the one this page would otherwise write as the regular price;
@@ -201,21 +201,22 @@ Daily Shop leaves on-sale products out of its rolls. Daily Shop products take pa
 the owner answered "keep the ones that are in sales out of daily shop". Such a product rolls again from the first reset
 after its sale ends. Its sale starts and ends only in the hour after the reset, as above.
 
-**Not by 4¢, and never at the same price** (owner, 2026-12-02, after the first day on: "for the ones that are $0.04
-lower than POPMART, dont list it, and there are prices that are the same that are being listed too"):
+**At least 5% off, and never at the same price** (owner, 2026-12-02, after the first day on: "for the ones that are
+$0.04 lower than POPMART, dont list it, and there are prices that are the same that are being listed too"; then, asked
+whether $4.91 off a $334.90 MEGA, 1%, is a sale: "No, need 5% off"):
 
-- A box or item is a POP MART sale only when POP MART's price is more than `POPMART_SALE_GAP_CENTS` (4¢) above
-  POPCORE's. POPCORE's prices end in .95 where POP MART's end in .99.
-- A Whole Set is one only while its Single Box is (`_popmart_box`), and only when POP MART's set is dearer than ours.
-  The shop shows the box's price, so a set alone on sale listed the product on /sales at a box price no lower than POP
-  MART's (on 2 Dec, the CRYBABY Plush Card Holder: $26.99 against $26.99; only its set, 6 × $26.99, was under POP MART's
-  $167.88).
+- A box, item or Whole Set is a POP MART sale only when POPCORE's price is at least `POPMART_SALE_MIN_PCT` (5%) under
+  POP MART's (`_popmart_cheaper`), so the Sale tag always says -5% or more. POPCORE's prices end in .95 where POP
+  MART's end in .99; those 4¢ had shown a bare "Sale".
+- A Whole Set is one only while its Single Box's own prices make one (`_popmart_box`). The shop shows the box's price,
+  so a set alone on sale listed the product on /sales at a box price no lower than POP MART's (on 2 Dec, the CRYBABY
+  Plush Card Holder: $26.99 against $26.99; only its set, 6 × $26.99, was under POP MART's $167.88).
 
-A 4¢ sale or a set's sale written before this rule ends at the next write like any other ending (the regular price goes
-back to POPCORE's). On 2 Dec 2026 that was 9 items: PINO JELLY Sweet Like Me,
-Teletubbies Companion and Teletubbies Vibrancy (box and set each), the CRYBABY Card Holder's set, and the private SPY x
-FAMILY Daily Life box and set. The 29 Daily Shop items that were waiting
-for 20:00 that day, all 4¢ ones, never went on sale.
+A sale written before this rule that does not meet it ends at the next write like any other ending (the regular price
+goes back to POPCORE's). On 2 Dec 2026 that was 10 items: PINO JELLY Sweet Like Me, Teletubbies Companion and
+Teletubbies Vibrancy (box and set each), the CRYBABY Card Holder's set, Eggy Party (a draft, 3.9% off), and the private
+SPY x FAMILY Daily Life box and set. Of the 33 Daily Shop items waiting for 20:00 that day, 30 never went on sale: 29 4¢
+ones and MEGA SPACE MOLLY 400%+100% Powerpuff Girls (1.5% off).
 
 **What is not covered.** A website Whole Set with no Whole Set record in POPCORE (its POPCORE ID, `…-SET`, is not a
 POPCORE product) is not priced by POPCORE at all, so it gets no POP MART sale either. On 2026-11-30 that was 20
