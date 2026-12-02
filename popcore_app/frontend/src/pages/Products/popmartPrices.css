@@ -30,3 +30,6 @@
   .pc-pm-product { grid-column: 1 / -1; }
   .pc-pm-link .ant-select { min-width: 0; width: 100%; }
 }
+.pc-pm-sales { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 6px; margin-bottom: 12px; padding: 8px 12px; }
+.pc-pm-sales .pc-explain { justify-self: stretch; min-width: 0; margin: 0; color: var(--text-secondary); }
+.pc-pm-sales .pc-explain strong { color: var(--text-primary); }

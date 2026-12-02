@@ -33,4 +33,4 @@ Clean, efficient, and easy to use. The interface should feel dependable and dire
 
 ## Accessibility & Inclusion
 
-Use readable contrast, visible keyboard focus, and touch targets of roughly 44 pixels on coarse pointers. Never rely on color alone: employee and coverage colors must be paired with names, initials, icons, or text. Respect reduced-motion preferences and keep schedule actions usable without hover.
+Use readable contrast, visible keyboard focus, and touch targets of 40 pixels for a phone's main buttons, inputs and tabs and never under 36 for the rest (owner, 2026-12-02, popcore-work#196: the app was "a bit chubby" at 44). Never rely on color alone: employee and coverage colors must be paired with names, initials, icons, or text. Respect reduced-motion preferences and keep schedule actions usable without hover.

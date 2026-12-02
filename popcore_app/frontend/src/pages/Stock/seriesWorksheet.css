@@ -1,6 +1,6 @@
 .pc-worksheet-title { margin: 0 0 8px; font-size: 20px; color: #20242d; overflow-wrap: anywhere; }
 .pc-series-worksheet .pc-series-form > p { color: #596273; line-height: 1.6; }
-.pc-series-worksheet .pc-worksheet-draft-note { margin: 0 0 24px; font-size: 13px; }
+.pc-series-worksheet .pc-worksheet-draft-note { margin: 0 0 16px; font-size: 13px; }
 .pc-worksheet-table { width: 100%; border-collapse: collapse; text-align: left; }
 .pc-worksheet-table thead th { padding: 10px 0; color: #596273; font-size: 12px; font-weight: 500; }
 .pc-worksheet-table th:last-child { text-align: right; }

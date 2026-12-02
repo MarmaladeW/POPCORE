@@ -2,7 +2,7 @@
    opening it shows the line amounts and the rest POPCORE keeps. Status is a dot plus text, never a filled strip. */
 .pc-wo { border-top: 1px solid var(--line-hair); }
 .pc-ch-head + .pc-wo, .pc-wo-day > h3 + .pc-wo { border-top: 0; }
-.pc-wo > summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 14px; gap: 12px; align-items: start; padding: 12px 16px; cursor: pointer; list-style: none; }
+.pc-wo > summary { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 14px; gap: 12px; align-items: start; padding: 8px 12px; cursor: pointer; list-style: none; }
 .pc-wo > summary::-webkit-details-marker { display: none; }
 .pc-wo > summary:hover { background: var(--surface-soft); }
 .pc-wo > summary:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
@@ -33,7 +33,7 @@
 @media (prefers-reduced-motion: reduce) { .pc-wo-chev { transition: none; } }
 
 /* 销售 → 网站订单: a month by day, or what a search finds. */
-.pc-wo-tools { display: flex; gap: 12px; margin-bottom: 16px; }
+.pc-wo-tools { display: flex; gap: 12px; margin-bottom: 12px; }
 .pc-wo-tools .ant-input-affix-wrapper { max-width: 420px; height: 40px; border-radius: 0; }
 .pc-wo-head .pc-wo-sum { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 10px; }
 .pc-wo-sum b { color: var(--text-primary); font-size: 18px; font-weight: 600; line-height: 24px; font-variant-numeric: tabular-nums; }
@@ -46,8 +46,8 @@
 
 @media (max-width: 767.98px) {
   .pc-wo-tools { display: block; }
-  .pc-wo-tools .ant-input-affix-wrapper { max-width: none; height: 44px; }
-  .pc-wo > summary { grid-template-columns: 40px minmax(0, 1fr) auto 12px; gap: 10px; padding: 12px 14px; }
+  .pc-wo-tools .ant-input-affix-wrapper { max-width: none; height: 40px; }
+  .pc-wo > summary { grid-template-columns: 40px minmax(0, 1fr) auto 12px; gap: 10px; padding: 8px 12px; }
   .pc-wo-more { padding: 0 36px 12px 64px; }
   .pc-wo-head { flex-wrap: wrap; }
   .pc-wo-day > h3 { padding: 9px 14px; }

@@ -24,6 +24,7 @@ import { useAppStore } from '../../store'
 import DailyReportEntry from './DailyReportEntry'
 import AliasManager from './AliasManager'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import Explain from '../../components/pc/Explain'
 import PageHeader from '../../components/pc/PageHeader'
 import Icon from '../../components/pc/Icon'
 import { SalesTabs, dayTitle } from './SalesNav'
@@ -396,17 +397,17 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
     </div>
   </section>
   const headerActions = <>
-    <Link className="pc-btn" to="/sales/name-picks">名称记忆 Name picks</Link>
-    <Link className="pc-btn" to="/sales/matching">核对旧名称 Review past names</Link>
-    <Button disabled={busy} aria-pressed={aliasMode} onClick={() => setAliasMode(value => !value)}>{aliasMode ? '收起名称对应 Hide name mappings' : '名称对应 Manage name mappings'}</Button>
-    {!isAll && <Button type="primary" disabled={busy || editing} onClick={() => setImportMode(true)}><Icon name="plus" size={16} />导入日报 Import report</Button>}
+    <Link className="pc-btn" to="/sales/name-picks">名称记忆 <span className="pc-desk-only">Name picks</span></Link>
+    <Link className="pc-btn" to="/sales/matching">核对旧名称 <span className="pc-desk-only">Review past names</span></Link>
+    <Button disabled={busy} aria-pressed={aliasMode} onClick={() => setAliasMode(value => !value)}>{aliasMode ? '收起名称对应' : '名称对应'} <span className="pc-desk-only">{aliasMode ? 'Hide name mappings' : 'Manage name mappings'}</span></Button>
+    {!isAll && <Button type="primary" disabled={busy || editing} onClick={() => setImportMode(true)}><Icon name="plus" size={16} />导入日报 <span className="pc-desk-only">Import report</span></Button>}
   </>
 
   return (
     <div className="pc-hist">
       <PageHeader title="销售" sub={isMobile ? 'Historical reports' : `Sales · ${selectedStore?.name ?? ''} · pasted daily reports`} actions={headerActions} />
       <SalesTabs />
-      <p className="pc-hist-intro">Review pasted daily summaries for {selectedStore?.name}. Saved report prices estimate product value; payment totals and refunds are in 报表 Insights.</p>
+      <Explain>Review pasted daily summaries for {selectedStore?.name}. Saved report prices estimate product value; payment totals and refunds are in 报表 Insights.</Explain>
       {isMobile && <div className="pc-hist-phone-actions">{headerActions}</div>}
       {/* Alias Manager panel */}
       {aliasMode && (

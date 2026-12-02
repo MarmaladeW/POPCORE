@@ -8,6 +8,7 @@ import {
   type NameStatus, type PastedDay, type PastedName, type PickProduct, type RememberedPick,
 } from '../../api/namePicks'
 import Icon from '../../components/pc/Icon'
+import Explain from '../../components/pc/Explain'
 import PageHeader from '../../components/pc/PageHeader'
 import { Panel } from '../../components/pc/Panel'
 import { useIsPhone } from '../../components/pc/useIsPhone'
@@ -280,8 +281,8 @@ export default function NamePicksPage() {
       back={showDay ? { label: '日报 Pastes', to: '/sales/name-picks' } : { label: '历史日报', to: '/sales' }} />
     {!phone && <Link className="pc-hist-back" to="/sales"><Icon name="back" size={14} />历史日报 Historical reports</Link>}
     {!showDay && <>
-      <p className="pc-picks-intro">告诉 POPCORE 一次，日报里的名字是哪个产品。同一家店、同一个分区再出现时自动确认；换了店或分区，粘贴时先问一次，已经选好。
-        Tell POPCORE once which product a report name means. It confirms by itself at the same store and section; anywhere else the paste asks once, already picked.</p>
+      <Explain>告诉 POPCORE 一次，日报里的名字是哪个产品。同一家店、同一个分区再出现时自动确认；换了店或分区，粘贴时先问一次，已经选好。
+        Tell POPCORE once which product a report name means. It confirms by itself at the same store and section; anywhere else the paste asks once, already picked.</Explain>
       <nav className="pc-page-tabs" aria-label="Name picks views">
         <Link to="/sales/name-picks" aria-current={tab === 'days' ? 'page' : undefined}>按日报 <span>By report</span></Link>
         <Link to="/sales/name-picks?tab=all" aria-current={tab === 'all' ? 'page' : undefined}>记住的 <span>All picks</span>{data ? ` · ${data.picks.length}` : ''}</Link>

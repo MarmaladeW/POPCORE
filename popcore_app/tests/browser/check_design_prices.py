@@ -79,29 +79,35 @@ async def run(browser, width):
         await page.goto(BASE + '/products/design-prices')
         await expect(page.get_by_role('link', name='确认款价格 Design prices')).to_have_attribute('aria-current', 'page')
         await expect(page.get_by_text('Saved prices go to popcore.ca within a minute, big changes too', exact=False)).to_be_visible()
-        await expect(page.get_by_text('盒价 · Box price, not its own').first).to_be_visible()
+        # A phone shows one line a design (owner, 2026-12-02): the short words; the wide table keeps the long ones.
+        phone = width < 1100
+        await expect(page.get_by_text('盒价' if phone else '盒价 · Box price, not its own', exact=False).first).to_be_visible()
         def row(label):  # a design's row, found by its price input
-            return page.locator('tr', has=page.get_by_label(f'New price for {label}', exact=True))
+            return page.locator('.pc-dp-row', has=page.get_by_label(f'New price for {label}', exact=True))
         rain = row('PM0100-03 Rain')
-        await expect(rain.get_by_text('$95.00')).to_be_visible()
-        await expect(rain.get_by_text('在售 Live')).to_be_visible()
+        await expect(rain.get_by_text('$95.00', exact=False).first).to_be_visible()  # the website's own price
+        await expect(rain.get_by_text('在售' if phone else '在售 Live', exact=False)).to_be_visible()
+        if phone:  # a design's line stays one line tall, its price box a full tap target
+            line = await rain.bounding_box()
+            box = await page.get_by_label('New price for PM0100-03 Rain').bounding_box()
+            assert line['height'] <= 60 and box['height'] >= 36, (line, box)
         await fits(page, f'list-{width}.png')
 
         # Echo: Rain +4%, then a column pasted from Sun downward (Moon, then the secret).
         await page.get_by_label('New price for PM0100-03 Rain').fill('98.99')
-        await expect(rain.get_by_text('+4%')).to_be_visible()
+        await expect(rain.get_by_text('+4%', exact=False)).to_be_visible()
         await page.evaluate(PASTE, ['New price for PM0100-04 Sun', '60\n$30.00\n150'])
         await expect(page.get_by_text('3 prices pasted down the column', exact=False)).to_be_visible()
         await expect(page.get_by_label('New price for PM0100-05 Moon')).to_have_value('$30.00')
         star = row('PM0100-06 隐藏 Secret Star')
-        await expect(star.get_by_text('+36%', exact=True)).to_be_visible()
+        await expect(star.get_by_text('+36%', exact=False)).to_be_visible()
         await expect(page.get_by_text('需经理确认', exact=False)).to_have_count(0)
-        await expect(row('PM0100-04 Sun').get_by_text('首次定价 · First price')).to_be_visible()
+        await expect(row('PM0100-04 Sun').get_by_text('首次定价' if phone else '首次定价 · First price', exact=False)).to_be_visible()
 
         # The Little Prince: regular designs one price, then 10% more; its secret apart.
         await page.get_by_label('Search designs').fill('little prince')
         await expect(page.get_by_text('Rain')).to_have_count(0)
-        await page.get_by_role('button', name='选常规 Regular (4)').click()
+        await page.get_by_role('button', name='选常规 4' if phone else '选常规 Regular (4)').click()
         bulk = page.get_by_role('group', name='Change the selected designs')
         await expect(bulk.get_by_text('已选 4 款 · 4 selected')).to_be_visible()
         await bulk.get_by_label('Set the selected to').fill('25.99')
@@ -133,7 +139,7 @@ async def run(browser, width):
         assert {wc_id: fixture.woo.item(wc_id)['regular_price'] for wc_id in (30, 31, 32, 33, 90, 91, 94)} == {
             30: '98.99', 31: '60.00', 32: '30.00', 33: '150.00', 90: '28.59', 91: '28.59', 94: '99.99'}, fixture.woo.writes
         await page.get_by_role('button', name='今天改过 Changed today').click()
-        await expect(page.get_by_text('已定价 Set', exact=False)).to_have_count(9)
+        await expect(page.locator('.pc-dp-row').filter(has_text='已定价')).to_have_count(9)
         await fits(page, f'saved-{width}.png')
 
         # Nothing waits on 网站 Website: the secret's jump was written without an OK. The page is the admin's (owner,

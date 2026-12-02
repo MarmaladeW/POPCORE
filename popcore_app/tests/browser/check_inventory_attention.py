@@ -71,7 +71,7 @@ async def check(browser,width):
     await page.get_by_label('Find design in this series',exact=True).fill('')
     await page.get_by_role('heading',name='确认款 Confirmed designs',exact=True).scroll_into_view_if_needed()
     assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    assert await page.locator('.pc-series-filterbar > .ant-input-affix-wrapper').evaluate('element => Math.abs(element.getBoundingClientRect().height - 44) < 2')
+    assert await page.locator('.pc-series-filterbar > .ant-input-affix-wrapper').evaluate('element => Math.abs(element.getBoundingClientRect().height - 40) < 2')
     await page.screenshot(path=OUT/f'inventory-{width}.png',animations='disabled')
     await page.get_by_label('Operations store',exact=True).select_option('ALL')
     await page.get_by_label('Stock details for Moon',exact=True).click()

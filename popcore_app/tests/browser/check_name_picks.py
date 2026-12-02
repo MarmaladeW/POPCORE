@@ -273,7 +273,7 @@ async def phone_flow(browser):
         await expect(page).to_have_url(re.compile(r'store=DT&date=2026-11-02'))
         await expect(page.get_by_role('region', name='DT 2026-11-02 names')).to_be_visible()
         heights = await page.locator('.pc-pick-actions .ant-btn').evaluate_all('els => els.map(e => e.getBoundingClientRect().height)')
-        assert heights and min(heights) >= 44, heights
+        assert heights and min(heights) >= 40, heights  # 40 since the compact pass (owner, 2026-12-02); was 44
         await no_sideways_scroll(page)
         await capture(page, 'report-390.png', 2200)
         await page.goto(BASE + '/sales/name-picks?tab=all')

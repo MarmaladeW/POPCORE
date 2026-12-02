@@ -1,10 +1,10 @@
 /* 名称记忆 Name picks: a pasted report's names under its own section headings (approved redesign world). */
-.pc-picks { display: grid; gap: 16px; color: var(--text-primary); }
+.pc-picks { display: grid; gap: 12px; color: var(--text-primary); }
 .pc-picks > .pc-hist-back { margin: -8px 0 -4px; justify-self: start; }
 .pc-picks-intro { max-width: 82ch; margin: 0; color: var(--text-tertiary); font-size: 12px; line-height: 1.55; }
 .pc-picks > .pc-page-tabs { margin: 0; }
-.pc-picks-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
-.pc-picks-all { display: grid; gap: 16px; }
+.pc-picks-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.pc-picks-all { display: grid; gap: 12px; }
 .pc-picks-search { max-width: 420px; }
 .pc-picks-search .ant-input-affix-wrapper, .pc-picks-search .ant-input-search-button { min-height: 40px; }
 
@@ -20,7 +20,7 @@
 
 /* A row: status | the name as written | the product | its action. Every status label is one width. */
 .pc-pick-row { display: grid; grid-template-columns: 72px minmax(150px, 1fr) minmax(240px, 1.5fr) 232px; gap: 8px 16px;
-  align-items: start; padding: 12px 16px; }
+  align-items: start; padding: 8px 12px; }
 .pc-pick-row + .pc-pick-row { border-top: 1px solid var(--line-hair); }
 .pc-pick-status { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 72px; height: 26px; margin-top: 7px;
   border: 1px solid var(--line-hair); background: var(--surface-default); color: var(--text-secondary); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
@@ -63,17 +63,17 @@
   .pc-pick-add-body > label:nth-child(3), .pc-pick-add-body > .ant-btn { grid-column: 1 / -1; }
 }
 @media (max-width: 767.98px) {
-  .pc-picks { gap: 14px; }
+  .pc-picks { gap: 10px; }
   .pc-pick-day .pc-panel-head { align-items: flex-start; }
   .pc-pick-day .pc-panel-head h2 { flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; }
   .pc-pick-day .pc-panel-head h2 small { white-space: normal; }
   .pc-pick-day .pc-panel-count { padding-top: 2px; }
-  .pc-pick-row { grid-template-columns: 72px minmax(0, 1fr); gap: 10px 12px; padding: 14px 16px; }
+  .pc-pick-row { grid-template-columns: 72px minmax(0, 1fr); gap: 10px 12px; padding: 10px 12px; }
   .pc-pick-status { margin-top: 0; }
   .pc-pick-written { padding-top: 2px; }
   .pc-pick-decision, .pc-pick-actions { grid-column: 1 / -1; }
-  .pc-pick-actions .ant-btn { flex: 1 1 0; min-height: 44px; }
-  .pc-pick-chooser .ant-select-selector, .pc-pick-add-body .ant-input, .pc-pick-add-body > .ant-btn { min-height: 44px; }
+  .pc-pick-actions .ant-btn { flex: 1 1 0; min-height: 40px; }
+  .pc-pick-chooser .ant-select-selector, .pc-pick-add-body .ant-input, .pc-pick-add-body > .ant-btn { min-height: 40px; }
   .pc-pick-add-body { grid-template-columns: minmax(0, 1fr); }
   .pc-picks-search { max-width: none; }
 }

@@ -2,7 +2,7 @@
    own page on phone. The container query also fits the narrower column inside Settings. */
 .pc-users { container-type: inline-size; }
 .pc-users-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.pc-users-layout { display: grid; gap: 20px; align-items: start; }
+.pc-users-layout { display: grid; gap: 14px; align-items: start; }
 @container (min-width: 760px) {
   .pc-users-layout { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
   .pc-users-list { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
@@ -15,11 +15,11 @@
 .pc-users-list, .pc-users-detail { border: 1px solid var(--line-hair); background: var(--surface-default); }
 .pc-users-list ul { margin: 0; padding: 0; list-style: none; }
 .pc-users-list li + li { border-top: 1px solid var(--line-hair); }
-.pc-users-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line-hair); color: var(--text-tertiary); }
+.pc-users-search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line-hair); color: var(--text-tertiary); }
 .pc-users-search:focus-within { outline: 2px solid var(--text-primary); outline-offset: -2px; }
 .pc-users-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: 13px; }
 .pc-users-search input::placeholder { color: var(--text-tertiary); }
-.pc-person { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 10px 14px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms ease-out; }
+.pc-person { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color 150ms ease-out; }
 .pc-person:hover { background: var(--surface-subtle); }
 .pc-person[aria-current='true'] { background: var(--surface-soft); }
 .pc-person:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
@@ -33,7 +33,7 @@
 .pc-users-me { flex: none; padding: 0 4px; border: 1px solid #cfe3d7; color: var(--status-ok-ink); font-size: 10px; font-weight: 500; line-height: 15px; }
 .pc-users-empty { margin: 0; padding: 20px 14px; color: var(--text-tertiary); font-size: 12px; line-height: 18px; }
 .pc-person-skeleton { margin: 0; padding: 0; list-style: none; }
-.pc-person-skeleton li { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 14px; }
+.pc-person-skeleton li { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 12px; }
 .pc-person-skeleton i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface-soft); }
 .pc-person-skeleton span { display: grid; gap: 6px; }
 .pc-person-skeleton b { width: 96px; height: 12px; background: var(--surface-soft); }
@@ -64,7 +64,7 @@
 .pc-ud-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text-primary); font-size: 12.5px; }
 .pc-ud-state { display: inline-flex; align-items: center; gap: 6px; color: var(--status-ok-ink); font-size: 12.5px; }
 .pc-ud-stores { width: 100%; margin-top: 8px; border-collapse: collapse; }
-.pc-ud-stores th, .pc-ud-stores td { height: 48px; padding: 0 8px; border-top: 1px solid var(--line-hair); font-weight: 400; text-align: center; }
+.pc-ud-stores th, .pc-ud-stores td { height: 44px; padding: 0 8px; border-top: 1px solid var(--line-hair); font-weight: 400; text-align: center; }
 .pc-ud-stores thead th { height: auto; padding: 0 8px 8px; border-top: 0; color: var(--text-secondary); font-size: 12px; line-height: 16px; vertical-align: bottom; }
 .pc-ud-stores small { display: block; color: var(--text-tertiary); font-size: 10.5px; line-height: 14px; }
 .pc-ud-stores thead th:first-child, .pc-ud-stores tbody th { padding-left: 0; text-align: left; }
@@ -76,11 +76,11 @@
 .pc-ud-foot .pc-ud-hint { margin: 0; }
 .pc-users-delete { border-color: var(--status-out-line); color: var(--status-out-ink); }
 .pc-users-delete:hover:not(:disabled) { background: var(--status-out-tint); color: var(--status-out-ink); }
-.pc-users-back { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-bottom: 8px; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.pc-users-back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin-bottom: 8px; padding: 0; border: 0; background: none; color: var(--text-secondary); font: inherit; cursor: pointer; }
 
 @media (max-width: 767px) {
   .pc-person { min-height: 64px; }
-  .pc-ud-head { padding: 14px; }
+  .pc-ud-head { padding: 10px; }
   .pc-ud-group { padding: 14px 14px 16px; }
   .pc-ud-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .pc-ud-label { display: flex; align-items: baseline; gap: 6px; padding-top: 0; }
@@ -88,6 +88,6 @@
   .pc-ud-inline > .ant-input, .pc-ud-inline > .ant-input-affix-wrapper, .pc-ud-inline > .ant-picker { flex: 1; width: auto; min-width: 0; }
   .pc-ud-stores th, .pc-ud-stores td { padding: 0 4px; }
   .pc-ud-stores .ant-checkbox-wrapper { padding: 13px; }
-  .pc-ud-foot { padding: 14px; }
+  .pc-ud-foot { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .pc-person { transition: none; } }

@@ -69,7 +69,8 @@ async def flow(browser, viewport):
         await expect(page.get_by_text('Unknown', exact=True)).to_be_visible()
         sync = page.get_by_role('button', name='Sync from Google Sheet', exact=True)
         await expect(sync).to_be_visible()
-        assert await sync.inner_text() == '同步表格 Sync sheet'
+        # On a phone the English is kept for screen readers only (compact pass, 2026-12-02).
+        assert ' '.join((await sync.inner_text()).split()) == '同步表格 Sync sheet'
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2')
         await page.screenshot(path=OUT / f'catalog-{viewport["width"]}.png')
         await page.get_by_text('DT Foundation Item', exact=True).first.click()

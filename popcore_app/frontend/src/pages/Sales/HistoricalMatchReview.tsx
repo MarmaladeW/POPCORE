@@ -1,4 +1,5 @@
 import { Alert, AutoComplete, Button, Drawer, Skeleton } from 'antd'
+import Explain from '../../components/pc/Explain'
 import PageHeader from '../../components/pc/PageHeader'
 import InsightsTabs from '../Reports/InsightsTabs'
 import { useEffect, useRef, useState } from 'react'
@@ -44,7 +45,7 @@ function ReviewScope({storeCode,storeName}:{storeCode:string;storeName:string}) 
     <PageHeader title="报表" sub={`Insights · ${storeName} · 核对旧名称`} />
     <InsightsTabs dates={new URLSearchParams({from,to}).toString()} />
     <header><Link to={`/reports?${new URLSearchParams({from,to})}`}>Insights &amp; reports</Link><h1>Review past sales names</h1><p>{storeName} · Match saved daily-report names to exact products.</p></header>
-    <p className="pc-match-intro">Suggestions need your review. Corrections change the product linked to a whole saved row; original names, quantities and saved prices stay intact.</p>
+    <Explain>Suggestions need your review. Corrections change the product linked to a whole saved row; original names, quantities and saved prices stay intact.</Explain>
     <form className="pc-match-filters" onSubmit={event=>{event.preventDefault();update({q:search.trim(),page:'1'})}}>
       <label>From date<input type="date" value={from} onChange={event=>update({from:event.target.value,page:'1'})}/></label>
       <label>Through date<input type="date" value={to} onChange={event=>update({to:event.target.value,page:'1'})}/></label>

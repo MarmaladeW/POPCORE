@@ -1,11 +1,11 @@
 /* Restock (Figma Restock page): floor suggestions beside today's sheets on desktop. */
-.pc-restock-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.pc-restock-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .pc-restock-page-tabs .ant-tabs-nav { margin-bottom: 12px; }
 .pc-restock-page-tabs .ant-tabs-tab small, .pc-restock-tabs .pc-step-tab small { color: var(--text-tertiary); font-size: 11px; }
-.pc-restock-new.ant-btn { width: 100%; min-height: 48px; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+.pc-restock-new.ant-btn { width: 100%; min-height: 44px; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
 .pc-restock .pc-section-head { padding: 0 0 8px; }
 .pc-restock-list { display: grid; }
-.pc-restock-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.pc-restock-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .pc-restock-row + .pc-restock-row { border-top: 1px solid var(--line-hair); }
 .pc-restock-open { display: grid; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pc-restock-open strong { font-size: 13px; font-weight: 500; line-height: 19.5px; }
@@ -25,7 +25,7 @@
 /* Styled here: the Home page's status style is not loaded on 补货. */
 .pc-restock-status { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; color: var(--text-secondary); font-size: 12px; font-weight: 400; line-height: 18px; white-space: nowrap; }
 .pc-restock-steps { padding: 12px 24px 4px; border-bottom: 1px solid var(--line-hair); }
-.pc-restock-tabs { padding: 0 16px; }
+.pc-restock-tabs { padding: 0 12px; }
 .pc-step-tab b { font-weight: 500; }
 
 @media (max-width: 1100px) {
@@ -38,7 +38,7 @@
   .pc-restock-actions { width: 100%; justify-content: flex-end; }
 }
 .pc-restock-fold { border: 1px solid var(--line-hair); background: var(--surface-default); }
-.pc-restock-fold > summary { display: flex; align-items: center; gap: 12px; padding: 14px; list-style: none; cursor: pointer; color: var(--text-secondary); }
+.pc-restock-fold > summary { display: flex; align-items: center; gap: 12px; padding: 10px; list-style: none; cursor: pointer; color: var(--text-secondary); }
 .pc-restock-fold > summary::-webkit-details-marker { display: none; }
 .pc-restock-fold > summary .pc-nav-text { display: grid; flex: 1; }
 .pc-restock-fold > summary strong { color: var(--text-primary); font-size: 13.5px; font-weight: 500; }
@@ -49,15 +49,15 @@
 
 /* 录入 by series (owner, 2026-11-03): search → the series card → whole sets, single boxes, designs.
    Phone first; on desktop the card sits beside the sheet. */
-.pc-rq { display: grid; gap: 16px; padding-top: 16px; }
+.pc-rq { display: grid; gap: 12px; padding-top: 16px; }
 .pc-rq-find, .pc-rq-side { display: grid; align-content: start; gap: 12px; min-width: 0; }
 .pc-rq-results, .pc-rq-groups, .pc-rq-lines, .pc-rq-group-lines, .pc-pick-lines { margin: 0; padding: 0; list-style: none; }
 .pc-rq-sub { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.45; }
 .pc-rq-sub small { color: var(--text-tertiary); font-size: 12px; font-weight: 400; }
-.pc-rq-empty { margin: 0; padding: 16px; border: 1px dashed var(--line-dashed); color: var(--text-tertiary); font-size: 12px; line-height: 1.5; }
+.pc-rq-empty { margin: 0; padding: 12px; border: 1px dashed var(--line-dashed); color: var(--text-tertiary); font-size: 12px; line-height: 1.5; }
 .pc-rq-empty strong { display: block; color: var(--text-secondary); font-size: 13px; font-weight: 500; }
 
-.pc-rq-search.ant-input-affix-wrapper { min-height: 48px; padding: 0 12px; border-color: var(--line-control); border-radius: 0; }
+.pc-rq-search.ant-input-affix-wrapper { min-height: 44px; padding: 0 12px; border-color: var(--line-control); border-radius: 0; }
 .pc-rq-search .ant-input { font-size: 16px; }
 .pc-rq-search .ant-input-prefix { margin-inline-end: 8px; color: var(--text-tertiary); }
 
@@ -78,7 +78,7 @@
 }
 
 /* The sheet: one block per series, its parts with numbers on one right edge. */
-.pc-rq-group { display: grid; gap: 6px; width: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.pc-rq-group { display: grid; gap: 6px; width: 100%; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 button.pc-rq-group { cursor: pointer; }
 .pc-rq-group-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .pc-rq-group-head strong { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
@@ -91,7 +91,7 @@ button.pc-rq-group { cursor: pointer; }
 /* The series card */
 .pc-rq-card { display: grid; gap: 12px; scroll-margin-top: 64px; }
 .pc-rq-card-head { display: grid; gap: 4px; }
-.pc-rq-back { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px 0 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
+.pc-rq-back { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px 0 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .pc-rq-card-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pc-rq-card-title .pc-series-thumbnail, .pc-rq-card-title .pc-series-photo-placeholder { width: 52px; height: 52px; flex-basis: 52px; }
 .pc-rq-card-title > span { display: grid; min-width: 0; }
@@ -117,7 +117,7 @@ button.pc-rq-group { cursor: pointer; }
 .pc-qty-step { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-control); background: var(--surface-default); color: var(--text-primary); cursor: pointer; transition: background-color .12s ease-out; }
 .pc-qty-step:active:not(:disabled) { background: var(--surface-soft); }
 .pc-qty-step:disabled { border-color: var(--line-soft); color: var(--text-disabled); cursor: default; }
-.pc-qty-input { position: relative; width: 50px; height: 44px; margin: 0 -1px; padding: 0; border: 1px solid var(--line-control); border-radius: 0; background: var(--surface-default); color: var(--text-tertiary); font: inherit; font-size: 18px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; caret-color: var(--surface-ink); appearance: none; }
+.pc-qty-input { position: relative; width: 50px; height: 40px; margin: 0 -1px; padding: 0; border: 1px solid var(--line-control); border-radius: 0; background: var(--surface-default); color: var(--text-tertiary); font: inherit; font-size: 18px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; caret-color: var(--surface-ink); appearance: none; }
 .pc-qty.is-set .pc-qty-input { color: var(--text-primary); }
 .pc-qty-input:focus { z-index: 1; border-color: var(--surface-ink); outline: none; }
 .pc-qty-input:disabled { background: var(--surface-subtle); color: var(--text-disabled); }
@@ -130,7 +130,7 @@ button.pc-rq-group { cursor: pointer; }
 .pc-rq-bar-text { display: grid; min-width: 0; }
 .pc-rq-bar-text strong { font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .pc-rq-bar-text small { color: var(--text-tertiary); font-size: 11.5px; line-height: 1.45; }
-.pc-rq-bar .ant-btn { flex: none; min-width: 112px; min-height: 48px; border-radius: 0; font-weight: 600; }
+.pc-rq-bar .ant-btn { flex: none; min-width: 112px; min-height: 44px; border-radius: 0; font-weight: 600; }
 
 /* 拣货 and 收货 on a phone */
 .pc-pick-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; color: var(--text-secondary); font-size: 12.5px; }
@@ -144,13 +144,13 @@ button.pc-rq-group { cursor: pointer; }
 .pc-pick-line-text small b { color: var(--text-primary); font-weight: 500; }
 .pc-pick-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .pc-pick-choice { display: inline-flex; }
-.pc-pick-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; height: 44px; padding: 0 12px; border: 1px solid var(--line-control); background: var(--surface-default); color: var(--text-secondary); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color .12s ease-out, color .12s ease-out; }
+.pc-pick-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 68px; height: 40px; padding: 0 12px; border: 1px solid var(--line-control); background: var(--surface-default); color: var(--text-secondary); font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background-color .12s ease-out, color .12s ease-out; }
 .pc-pick-btn + .pc-pick-btn { margin-left: -1px; }
 .pc-pick-btn[aria-pressed="true"] { position: relative; z-index: 1; color: var(--text-on-ink); }
 .pc-pick-btn.is-found[aria-pressed="true"] { border-color: var(--status-ok-ink); background: var(--status-ok-ink); }
 .pc-pick-btn.is-out[aria-pressed="true"] { border-color: var(--status-out-ink); background: var(--status-out-ink); }
 .pc-pick-btn:focus-visible { z-index: 2; outline: 2px solid var(--surface-ink); outline-offset: 1px; }
-.pc-recv-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 14px; }
+.pc-recv-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; }
 .pc-recv-transit { color: var(--status-restock-ink); font-weight: 500; }
 /* What a line's quantity means: a whole set lands as boxes; a quantity above what was asked or picked. */
 .pc-set-lands, .pc-pick-line-text > small.pc-set-lands { display: block; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
@@ -159,7 +159,7 @@ button.pc-rq-group { cursor: pointer; }
 .pc-restock-time { margin-left: 10px; color: var(--text-tertiary); font-size: 13px; font-weight: 400; }
 
 @media (min-width: 768px) {
-  .pc-rq:not(.is-read) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 20px; }
+  .pc-rq:not(.is-read) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; gap: 14px; }
 }
 
 /* A restock sheet fills a phone: header with its close stays on top, the steps are the tabs. */
@@ -167,10 +167,10 @@ button.pc-rq-group { cursor: pointer; }
   .pc-rq.is-card .pc-rq-side { display: none; }
   .pc-rq-bar { margin: 0 -16px; padding-right: 16px; padding-left: 16px; }
   .ant-modal.pc-restock-modal { top: 0; width: 100% !important; max-width: 100% !important; margin: 0 !important; padding-bottom: 0; }
-  .ant-modal.pc-restock-modal .ant-modal-content { min-height: 100vh; min-height: 100dvh; padding: 0 16px; border-radius: 0; box-shadow: none; }
+  .ant-modal.pc-restock-modal .ant-modal-content { min-height: 100vh; min-height: 100dvh; padding: 0 12px; border-radius: 0; box-shadow: none; }
   .ant-modal.pc-restock-modal .ant-modal-header { position: sticky; top: 0; z-index: 3; margin: 0 -16px; padding: env(safe-area-inset-top) 4px 0 16px; border-bottom: 1px solid var(--line-hair); background: var(--surface-default); }
   .ant-modal.pc-restock-modal .ant-modal-body { padding: 0 !important; }
-  .pc-restock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; }
+  .pc-restock-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
   .pc-restock-head > span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 15px; font-weight: 600; line-height: 1.35; }
   .pc-restock-head .pc-restock-time, .pc-restock-head .pc-restock-status { margin-left: 0; }
   .pc-restock-close { display: inline-grid; flex: none; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--text-primary); cursor: pointer; }
@@ -182,15 +182,16 @@ button.pc-rq-group { cursor: pointer; }
   .pc-restock-tabs .ant-tabs-nav-list { flex: 1; }
   .pc-restock-tabs .ant-tabs-tab { flex: 1; justify-content: center; margin: 0 !important; }
   .pc-recv-actions.ant-space { display: grid; width: 100%; }
-  .pc-recv-actions .ant-btn, .pc-recv .ant-btn { width: 100%; min-height: 48px; }
+  .pc-recv-actions .ant-btn, .pc-recv .ant-btn { width: 100%; min-height: 44px; }
 }
 .pc-rq-kraft.is-empty { background: var(--status-out-tint); color: var(--status-out-ink); }
 .pc-evening-list { display: grid; border: 1px solid var(--line-hair); background: var(--surface-default); }
-.pc-evening-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--line-hair); }
+.pc-evening-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; min-height: 52px; padding: 6px 12px; border-top: 1px solid var(--line-hair); }
 .pc-evening-row:first-child { border-top: 0; }
-.pc-evening-name { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.pc-evening-name { display: grid; gap: 0; min-width: 0; flex: 1 1 150px; }
 .pc-evening-name strong { overflow-wrap: anywhere; }
-.pc-evening-name small { color: var(--text-tertiary); font-size: 12px; overflow-wrap: anywhere; }
-.pc-evening-inputs { display: flex; gap: 10px; }
+.pc-evening-name small { color: var(--text-tertiary); font-size: 11.5px; line-height: 16px; overflow-wrap: anywhere; }
+.pc-evening-inputs { display: flex; flex: none; gap: 8px; }
+.pc-evening-inputs .ant-input-number { width: 60px !important; }
 .pc-evening-inputs label { display: flex; align-items: center; gap: 4px; font-size: 13px; }
 .pc-evening-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

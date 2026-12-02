@@ -1,5 +1,7 @@
-import { Alert, Button, InputNumber, Tag, message } from 'antd'
+import { Button, InputNumber, Tag, message } from 'antd'
 import { useState } from 'react'
+
+import Explain from '../../components/pc/Explain'
 
 import client from '../../api/client'
 import { eveningAmount, eveningText } from '../../lib/eveningText'
@@ -59,10 +61,8 @@ export default function LiveEveningCount({ data, onSaved }: { data: LiveEveningD
     }
   }
 
-  return <div className="pc-evening" style={{ paddingTop: 16 }}>
-    <Alert type="info" showIcon style={{ marginBottom: 12 }}
-      message="只数楼下（店内）· Floor only"
-      description="每个畅销品填楼下的 端（整端）和 散（散盒）。保存后对上是 ✅，不一样是 🥲。不会改库存；要改用 盘点。Type the floor's whole sets and loose boxes; saving marks each ✅ or 🥲. It changes no stock (盘点 does)." />
+  return <div className="pc-evening">
+    <Explain><strong>只数楼下（店内）· Floor only</strong> 每个畅销品填楼下的 端（整端）和 散（散盒）。保存后对上是 ✅，不一样是 🥲。不会改库存；要改用 盘点。Type the floor's whole sets and loose boxes; saving marks each ✅ or 🥲. It changes no stock (盘点 does).</Explain>
     <div role="list" aria-label="Evening count" className="pc-evening-list">
       {data.items.map(item => {
         const value = counts[item.product_id]

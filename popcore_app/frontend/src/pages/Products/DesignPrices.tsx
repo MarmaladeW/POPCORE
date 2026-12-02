@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react'
-import { Alert, Button, Checkbox, Input, Modal, Segmented, Select, Skeleton, message } from 'antd'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type CSSProperties } from 'react'
+import { Alert, Button, Input, Modal, Segmented, Select, Skeleton, message } from 'antd'
 
 import {
   checkDesignPrices, getDesignPrices, saveDesignPrices, type DesignBox, type DesignPriceChange,
   type DesignPriceList, type DesignPriceRow, type DesignPriceSummary, type PriceLink,
 } from '../../api/designPrices'
+import Explain from '../../components/pc/Explain'
 import Icon from '../../components/pc/Icon'
 import PageHeader from '../../components/pc/PageHeader'
 import { ProductsTabs } from './ProductsNav'
@@ -15,6 +16,7 @@ import './designPrices.css'
 type Filter = 'all' | 'unset' | 'today' | 'live' | 'edited'
 type Kind = 'all' | 'regular' | 'secret'
 const PAGE = 40 // boxes shown at once; "Show more" adds the next ones
+const SEARCH_PAUSE = 200 // ms without a key before the list follows the search box
 const filters: Array<{ value: Filter; zh: string; en: string }> = [
   { value: 'all', zh: '全部', en: 'All' },
   { value: 'unset', zh: '未定价', en: 'No price set yet' },
@@ -31,6 +33,17 @@ const day = (utc: string | null) => {
 const failure = (cause: unknown) => (cause as { _serverMessage?: string })?._serverMessage
 
 type Edit = { cents: number | null; invalid: boolean }
+const editOf = (text: string): Edit => { const cents = parseMoney(text); return { cents, invalid: cents === null } }
+
+// Below this width a design is one compact line (name over a small line, the price box on the right); wider
+// screens get the columns. Phones are the first case (owner, 2026-12-02: he prices designs on his phone).
+const compactQuery = '(max-width: 1099.98px)'
+const watchCompact = (notify: () => void) => {
+  const list = window.matchMedia(compactQuery)
+  list.addEventListener('change', notify)
+  return () => list.removeEventListener('change', notify)
+}
+const useCompact = () => useSyncExternalStore(watchCompact, () => window.matchMedia(compactQuery).matches, () => false)
 // A typed price counts once it is a price, and it is new, or it is the design's first set price (a design that
 // was never set carries its box's price: typing that same price makes it the design's own).
 const changeOf = (design: DesignPriceRow, edit?: Edit) =>
@@ -38,23 +51,38 @@ const changeOf = (design: DesignPriceRow, edit?: Edit) =>
 
 // What the website does with a typed price, as far as the page can tell; the summary before saving asks the
 // server, which judges it exactly as the website sync will.
-function hint(design: DesignPriceRow, edit: Edit | undefined): { text: string; tone?: 'warn' | 'out' } | null {
+// `zh` alone is what the compact line shows; the columns add `en`.
+function hint(design: DesignPriceRow, edit: Edit | undefined): { zh: string; en?: string; tone?: 'warn' | 'out' } | null {
   if (!edit) return null
-  if (edit.invalid) return { text: '不是价格 · Not a price', tone: 'out' }
-  if (!changeOf(design, edit)) return { text: '没有变化 · No change' }
-  if (!design.web.length) return { text: '只改 POPCORE · Not on the website' }
+  if (edit.invalid) return { zh: '不是价格', en: 'Not a price', tone: 'out' }
+  if (!changeOf(design, edit)) return { zh: '没有变化', en: 'No change' }
+  if (!design.web.length) return { zh: '只改 POPCORE', en: 'Not on the website' }
   const item = design.web[0], cents = edit.cents!
-  if (item.regular_cents === cents) return { text: '网站已是此价 · The website has it' }
-  if (item.base_cents === null) return { text: '首次定价 · First price' }
+  if (item.regular_cents === cents) return { zh: '网站已是此价', en: 'The website has it' }
+  if (item.base_cents === null) return { zh: '首次定价', en: 'First price' }
   const change = percent(item.base_cents, cents)
-  return { text: `${change > 0 ? '+' : ''}${change}%` }
+  return { zh: `${change > 0 ? '+' : ''}${change}%` }
 }
 
-function popcoreNote(design: DesignPriceRow, box: DesignBox) {
+function popcoreNote(design: DesignPriceRow, boxCents: number | null) {
   if (design.state === 'set') return `已定价 Set ${day(design.set_at)}`
   if (design.state === 'elsewhere') return '他处改过 · Changed elsewhere: not sent'
-  return design.price_cents !== null && design.price_cents === box.price_cents ? '盒价 · Box price, not its own' : '未定价 · Not set'
+  return design.price_cents !== null && design.price_cents === boxCents ? '盒价 · Box price, not its own' : '未定价 · Not set'
 }
+
+// The compact line's small text: where POPCORE's price comes from, then the website: 在售 when it is live there,
+// with its price only when that differs from POPCORE's. POPCORE's own price is the price box's grey text, so it
+// is spelled out only once something is typed over it.
+function shortNote(design: DesignPriceRow, boxCents: number | null, typed: boolean) {
+  const price = typed && design.price_cents !== null ? ` ${money(design.price_cents)}` : ''
+  if (design.state === 'set') return `已定价${price || ` ${day(design.set_at)}`}`
+  if (design.state === 'elsewhere') return `他处改过${price}`
+  return `${design.price_cents !== null && design.price_cents === boxCents ? '盒价' : '未定价'}${price}`
+}
+const shortWeb = (design: DesignPriceRow) => design.web
+  .filter(item => item.published || item.regular_cents !== design.price_cents)
+  .map(item => (item.published ? '在售' : '草稿') + (item.regular_cents === design.price_cents ? '' : ` ${money(item.regular_cents) || '无价'}`)
+    + (item.sale_cents !== null ? ` sale ${money(item.sale_cents)}` : ''))
 
 function linkText(link: PriceLink) {
   if (!link.configured) return 'The website link is not set up on the server yet. Saved prices stay in POPCORE and go to popcore.ca once it is.'
@@ -73,6 +101,7 @@ export default function DesignPrices() {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set())
   const [query, setQuery] = useState('')
+  const [needle, setNeedle] = useState('')
   const [ip, setIp] = useState<string>()
   const [filter, setFilter] = useState<Filter>('all')
   const [kind, setKind] = useState<Kind>('all')
@@ -81,6 +110,7 @@ export default function DesignPrices() {
   const [by, setBy] = useState('')
   const [unit, setUnit] = useState<'%' | '$'>('%')
   const [review, setReview] = useState<{ key: string; summary?: DesignPriceSummary; error?: string; saving?: boolean }>()
+  const compact = useCompact()
 
   useEffect(() => {
     let live = true
@@ -99,12 +129,15 @@ export default function DesignPrices() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  // The list follows the search box once the typing pauses; clearing it is immediate.
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setNeedle(fold(query.trim())); setShown(PAGE) }, query ? SEARCH_PAUSE : 0)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
   const edits = useMemo(() => {
     const next: Record<number, Edit> = {}
-    for (const [id, text] of Object.entries(drafts)) {
-      const cents = parseMoney(text)
-      next[Number(id)] = { cents, invalid: cents === null }
-    }
+    for (const [id, text] of Object.entries(drafts)) next[Number(id)] = editOf(text)
     return next
   }, [drafts])
   const byId = useMemo(() => new Map((data?.designs || []).map(design => [design.id, design])), [data])
@@ -114,27 +147,41 @@ export default function DesignPrices() {
   }) as DesignPriceChange[], [edits, byId])
   const invalid = Object.values(edits).filter(edit => edit.invalid).length
 
-  // Boxes, each with the designs this filter shows.
+  const byBox = useMemo(() => {
+    const designs = new Map<number | null, DesignPriceRow[]>()
+    for (const design of data?.designs || []) {
+      const list = designs.get(design.box_id)
+      if (list) list.push(design)
+      else designs.set(design.box_id, [design])
+    }
+    return designs
+  }, [data])
+  const counts = useMemo(() => {
+    const designs = data?.designs || []
+    return { all: designs.length, unset: designs.filter(design => design.state !== 'set').length,
+      today: designs.filter(design => design.changed_today).length,
+      live: designs.filter(design => design.web.some(item => item.published)).length }
+  }, [data])
+  // Boxes, each with the designs this filter shows. Typing a price leaves this list as it is (so one keystroke
+  // draws one design again), except under 已改未存, which lists what has been typed.
+  const typed = filter === 'edited' ? drafts : undefined
   const groups = useMemo(() => {
     if (!data) return []
-    const needle = fold(query.trim())
-    const designs = new Map<number | null, DesignPriceRow[]>()
-    for (const design of data.designs) designs.set(design.box_id, [...(designs.get(design.box_id) || []), design])
     return data.boxes.flatMap(box => {
       if (ip && box.ip !== ip) return []
       const boxHit = !needle || [box.name, box.full_name, box.sku, box.ip, box.brand].some(text => fold(text).includes(needle))
-      const rows = (designs.get(box.id) || []).filter(design =>
+      const rows = (byBox.get(box.id) || []).filter(design =>
         (boxHit || fold(design.name).includes(needle) || fold(design.sku).includes(needle))
         && (kind === 'all' || design.secret === (kind === 'secret'))
         && (filter === 'all' || (filter === 'unset' && design.state !== 'set') || (filter === 'today' && design.changed_today)
-          || (filter === 'live' && design.web.some(item => item.published)) || (filter === 'edited' && design.id in drafts)))
+          || (filter === 'live' && design.web.some(item => item.published)) || (!!typed && design.id in typed)))
       return rows.length ? [{ box, rows }] : []
     })
-  }, [data, query, ip, kind, filter, drafts])
+  }, [data, byBox, needle, ip, kind, filter, typed])
   const visible = useMemo(() => groups.slice(0, shown), [groups, shown])
   const order = useMemo(() => visible.flatMap(group => group.rows), [visible])
   const ids = useMemo(() => new Set((data?.designs || []).map(design => design.sku.toUpperCase())), [data])
-  // The rows keep the same callbacks while typing, so only the edited box draws again.
+  // The rows keep the same callbacks while typing, so only the edited design draws again.
   const shownRef = useRef({ order, ids })
   shownRef.current = { order, ids }
   const ips = useMemo(() => {
@@ -229,31 +276,27 @@ export default function DesignPrices() {
   </div>
   if (!data) return <div className="pc-dp">{header}<Skeleton active /></div>
 
-  const set = data.designs.filter(design => design.state === 'set').length
   const link = linkText(data.website)
   const allShown = order.length > 0 && order.every(row => selected.has(row.id))
+  const someShown = !allShown && order.some(row => selected.has(row.id))
+  const chipCounts: Record<Filter, number> = { ...counts, edited: Object.keys(drafts).length }
   return <div className="pc-dp">
     {header}
-    {link ? <p className="pc-notice">{link}</p>
-      : <p className="pc-dp-lead">保存后一分钟内同步到网站 · Saved prices go to popcore.ca within a minute, big changes too: a design’s price needs no manager’s OK. Only a change that would end or restart a website sale waits for one on 网站 Website.</p>}
-    <div className="pc-figures pc-figures-4">
-      <div><span>确认款 Confirmed designs</span><strong>{data.designs.length}</strong><small>{data.boxes.length} 个产品 products</small></div>
-      <div><span>已定价 Price set</span><strong>{set}</strong><small>These go to the website</small></div>
-      <div><span>未定价 No price set yet</span><strong>{data.designs.length - set}</strong><small>The website keeps its price</small></div>
-      <div><span>今天改过 Changed today</span><strong>{data.designs.filter(design => design.changed_today).length}</strong><small>{data.today}</small></div>
-    </div>
+    {link ? <Explain tone="notice">{link}</Explain>
+      : <Explain>保存后一分钟内同步到网站 · Saved prices go to popcore.ca within a minute, big changes too: a design’s price needs no manager’s OK. Only a change that would end or restart a website sale waits for one on 网站 Website.</Explain>}
 
     <div className="pc-dp-tools">
       <Input allowClear prefix={<Icon name="search" size={16} />} placeholder="搜索产品或款式 Search boxes, designs, IDs" aria-label="Search designs"
-        value={query} onChange={event => { setQuery(event.target.value); setShown(PAGE) }} />
+        value={query} onChange={event => setQuery(event.target.value)} />
       <Select allowClear showSearch placeholder="全部 IP · All IPs" aria-label="IP" value={ip} options={ips}
         onChange={value => { setIp(value); setShown(PAGE) }} popupMatchSelectWidth={false} />
       <Segmented<Kind> aria-label="款式 Kind" value={kind} onChange={value => { setKind(value); setShown(PAGE) }}
         options={[{ value: 'all', label: '全部款' }, { value: 'regular', label: '常规 Regular' }, { value: 'secret', label: '隐藏 Secret' }]} />
     </div>
+    {/* The filters carry the counts the four number cards used to show. */}
     <div className="pc-dp-chips" role="group" aria-label="Show">
       {filters.map(item => <button key={item.value} type="button" className="pc-chip" aria-pressed={filter === item.value}
-        onClick={() => { setFilter(item.value); setShown(PAGE) }}>{item.zh} <span>{item.en}</span></button>)}
+        onClick={() => { setFilter(item.value); setShown(PAGE) }}>{item.zh} <span className="pc-desk-only">{item.en}</span> <b>{chipCounts[item.value]}</b></button>)}
     </div>
 
     {selected.size > 0 && <div className="pc-prod-selection pc-dp-bulk" role="group" aria-label="Change the selected designs">
@@ -269,25 +312,26 @@ export default function DesignPrices() {
     </div>}
 
     <div className="pc-panel pc-dp-list">
-      <table className="pc-dp-table">
-        <thead><tr>
-          <th className="pc-dp-pick"><Checkbox aria-label="Select every design shown" checked={allShown}
-            indeterminate={!allShown && order.some(row => selected.has(row.id))} onChange={event => toggle(order, event.target.checked)} /></th>
-          <th>款式 Design</th><th className="pc-dp-num">现价 POPCORE</th><th className="pc-dp-num">网站 Website</th>
-          <th>新价 New price</th><th>变化 Change</th>
-        </tr></thead>
-        {visible.map(group => <BoxGroup key={group.box.id ?? 'none'} box={group.box} rows={group.rows} drafts={drafts} edits={edits}
-          selected={selected} onType={type} onPaste={paste} onToggle={toggle} />)}
-      </table>
+      <div className={compact ? 'pc-dp-rows pc-dp-compact' : 'pc-dp-rows'} role={compact ? undefined : 'table'} aria-label="确认款价格 Design prices">
+        {!compact && <div className="pc-dp-head" role="row">
+          <label className="pc-dp-pick" role="columnheader"><Tick label="Select every design shown" checked={allShown} some={someShown}
+            onChange={on => toggle(order, on)} /></label>
+          <span role="columnheader">款式 Design</span><span className="pc-dp-num" role="columnheader">现价 POPCORE</span>
+          <span className="pc-dp-num" role="columnheader">网站 Website</span><span role="columnheader">新价 New price</span>
+          <span role="columnheader">变化 Change</span>
+        </div>}
+        {visible.map(group => <BoxGroup key={group.box.id ?? 'none'} box={group.box} rows={group.rows} drafts={drafts}
+          selected={selected} compact={compact} onType={type} onPaste={paste} onToggle={toggle} />)}
+      </div>
       {!groups.length && <p className="pc-quiet">没有 · No designs match.</p>}
       {groups.length > shown && <Button type="link" onClick={() => setShown(value => value + PAGE)}>
         显示更多 Show {Math.min(PAGE, groups.length - shown)} more products ({groups.length - shown} not shown)</Button>}
     </div>
 
     <div className="pc-dp-save" role="region" aria-label="Unsaved prices">
-      <span><strong>{changes.length} 处改动 · {changes.length} changes</strong>
-        {invalid > 0 && <small className="pc-dp-out">{invalid} 不是价格 · {invalid} are not prices: fix or clear them</small>}
-        {!invalid && changes.length > 0 && <small>Nothing is saved until you review and save.</small>}</span>
+      <span><strong>{changes.length} 处改动<span className="pc-desk-only"> · {changes.length} changes</span></strong>
+        {invalid > 0 && <small className="pc-dp-out">{invalid} 不是价格<span className="pc-desk-only"> · {invalid} are not prices: fix or clear them</span></small>}
+        {!invalid && changes.length > 0 && <small className="pc-desk-only">Nothing is saved until you review and save.</small>}</span>
       <Button disabled={!dirty} onClick={() => setDrafts({})}>清除 Clear</Button>
       <Button type="primary" disabled={!changes.length || invalid > 0} onClick={openReview}>检查并保存 Review &amp; save</Button>
     </div>
@@ -303,46 +347,83 @@ export default function DesignPrices() {
   </div>
 }
 
-const BoxGroup = memo(function BoxGroup({ box, rows, drafts, edits, selected, onType, onPaste, onToggle }: {
-  box: DesignBox; rows: DesignPriceRow[]; drafts: Record<number, string>; edits: Record<number, Edit>
-  selected: ReadonlySet<number>; onType: (id: number, text: string) => void
-  onPaste: (event: ClipboardEvent<HTMLInputElement>, id: number) => void; onToggle: (rows: DesignPriceRow[], on: boolean) => void
-}) {
+// A plain checkbox (antd's costs too much across hundreds of designs); `some` draws the dash.
+function Tick({ label, checked, some, onChange }: { label: string; checked: boolean; some?: boolean; onChange: (on: boolean) => void }) {
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (box.current) box.current.indeterminate = !!some && !checked }, [some, checked])
+  return <input ref={box} type="checkbox" aria-label={label} checked={checked} onChange={event => onChange(event.target.checked)} />
+}
+
+type RowActions = {
+  onType: (id: number, text: string) => void
+  onPaste: (event: ClipboardEvent<HTMLInputElement>, id: number) => void
+  onToggle: (rows: DesignPriceRow[], on: boolean) => void
+}
+
+// One box and its designs. Boxes away from the screen are not laid out or painted (content-visibility, with the
+// height they will have), and a box draws again only when one of its own designs was typed in or ticked.
+const BoxGroup = memo(function BoxGroup({ box, rows, drafts, selected, compact, onType, onPaste, onToggle }: {
+  box: DesignBox; rows: DesignPriceRow[]; drafts: Record<number, string>; selected: ReadonlySet<number>; compact: boolean
+} & RowActions) {
   const all = rows.every(row => selected.has(row.id)), some = rows.some(row => selected.has(row.id))
   const secrets = rows.filter(row => row.secret), regular = rows.filter(row => !row.secret)
-  return <tbody>
-    <tr className="pc-dp-box">
-      <th className="pc-dp-pick"><Checkbox aria-label={`Select every design of ${box.name}`} checked={all} indeterminate={!all && some}
-        onChange={event => onToggle(rows, event.target.checked)} /></th>
-      <th colSpan={5} scope="rowgroup"><span className="pc-dp-box-name"><strong>{box.name}</strong>
-        <small>{[box.sku, box.ip, box.price_cents !== null ? `盒价 Box ${money(box.price_cents)}` : null, `${rows.length} 款`].filter(Boolean).join(' · ')}</small></span>
-        {secrets.length > 0 && regular.length > 0 && <span className="pc-dp-box-picks">
-          <Button size="small" type="text" onClick={() => { onToggle(rows, false); onToggle(regular, true) }}>选常规 Regular ({regular.length})</Button>
-          <Button size="small" type="text" onClick={() => { onToggle(rows, false); onToggle(secrets, true) }}>选隐藏 Secret ({secrets.length})</Button>
-        </span>}
-      </th>
-    </tr>
-    {rows.map(row => {
-      const edit = edits[row.id], note = hint(row, edit)
-      return <tr key={row.id} className={row.id in drafts ? 'pc-dp-edited' : undefined}>
-        <td className="pc-dp-pick"><Checkbox aria-label={`Select ${row.name}`} checked={selected.has(row.id)} onChange={event => onToggle([row], event.target.checked)} /></td>
-        <td className="pc-dp-design"><strong>{row.name}{row.secret && <span className="pc-prod-secret">隐藏</span>}</strong><small>{row.sku}</small></td>
-        <td className="pc-dp-num pc-dp-popcore"><strong>{money(row.price_cents) || '—'}</strong>
-          <small className={row.state === 'elsewhere' ? 'pc-dp-warn' : undefined}>{popcoreNote(row, box)}</small></td>
-        <td className="pc-dp-num pc-dp-web">{row.web.length ? row.web.map(item => <span key={item.wc_id}>
-          <strong>{money(item.regular_cents) || '无价 No price'}</strong>
-          <small>{item.published ? '在售 Live' : '草稿 Draft'}{item.sale_cents !== null ? ` · sale ${money(item.sale_cents)}` : ''}</small></span>)
-          : <small>不在网站 · Not on the website</small>}</td>
-        <td className="pc-dp-input"><Input aria-label={`New price for ${row.sku} ${row.name}`} inputMode="decimal" placeholder={money(row.price_cents) || '$'}
-          status={edit?.invalid ? 'error' : undefined} value={drafts[row.id] ?? ''} onChange={event => onType(row.id, event.target.value)}
-          onPaste={event => onPaste(event, row.id)} /></td>
-        <td className="pc-dp-hint">{note && <small className={note.tone ? `pc-dp-${note.tone}` : undefined}>{note.text}</small>}</td>
-      </tr>
-    })}
-  </tbody>
-}, (before, after) => before.box === after.box && before.rows === after.rows
+  const meta = [box.sku, compact ? null : box.ip, box.price_cents !== null ? `盒价 ${compact ? '' : 'Box '}${money(box.price_cents)}` : null,
+    `${rows.length} 款`].filter(Boolean).join(' · ')
+  return <div className="pc-dp-group" role={compact ? 'group' : 'rowgroup'} aria-label={compact ? box.name : undefined}
+    style={{ '--pc-dp-n': rows.length } as CSSProperties}>
+    <div className="pc-dp-box" role={compact ? undefined : 'row'}>
+      <label className="pc-dp-pick" role={compact ? undefined : 'cell'}><Tick label={`Select every design of ${box.name}`} checked={all} some={some}
+        onChange={on => onToggle(rows, on)} /></label>
+      <div className="pc-dp-box-name" role={compact ? undefined : 'rowheader'}><strong>{box.name}</strong><small>{meta}</small></div>
+      {secrets.length > 0 && regular.length > 0 && <div className="pc-dp-box-picks" role={compact ? undefined : 'cell'}>
+        <button type="button" onClick={() => { onToggle(rows, false); onToggle(regular, true) }}>
+          {compact ? `选常规 ${regular.length}` : `选常规 Regular (${regular.length})`}</button>
+        <button type="button" onClick={() => { onToggle(rows, false); onToggle(secrets, true) }}>
+          {compact ? `选隐藏 ${secrets.length}` : `选隐藏 Secret (${secrets.length})`}</button>
+      </div>}
+    </div>
+    {rows.map(row => <DesignRow key={row.id} row={row} boxCents={box.price_cents} draft={drafts[row.id]} picked={selected.has(row.id)}
+      compact={compact} onType={onType} onPaste={onPaste} onToggle={onToggle} />)}
+  </div>
+}, (before, after) => before.box === after.box && before.compact === after.compact && before.rows.length === after.rows.length
   && before.onType === after.onType && before.onPaste === after.onPaste && before.onToggle === after.onToggle
-  && before.rows.every(row => before.drafts[row.id] === after.drafts[row.id] && before.selected.has(row.id) === after.selected.has(row.id)))
+  && before.rows.every((row, index) => row === after.rows[index] && before.drafts[row.id] === after.drafts[row.id]
+    && before.selected.has(row.id) === after.selected.has(row.id)))
+
+// One design. Compact (phones first): tick · name over one small line · the price box with its hint under it.
+// Wide: the same facts in columns, one line tall.
+const DesignRow = memo(function DesignRow({ row, boxCents, draft, picked, compact, onType, onPaste, onToggle }: {
+  row: DesignPriceRow; boxCents: number | null; draft: string | undefined; picked: boolean; compact: boolean
+} & RowActions) {
+  const edit = draft === undefined ? undefined : editOf(draft), note = hint(row, edit)
+  const cell = compact ? undefined : 'cell'
+  const tick = <label className="pc-dp-pick" role={cell}><Tick label={`Select ${row.name}`} checked={picked} onChange={on => onToggle([row], on)} /></label>
+  const name = <strong>{row.name}{row.secret && <span className="pc-prod-secret">隐藏</span>}</strong>
+  const price = <input className="pc-dp-price" type="text" inputMode="decimal" autoComplete="off" aria-label={`New price for ${row.sku} ${row.name}`}
+    placeholder={money(row.price_cents) || '$'} aria-invalid={edit?.invalid || undefined} value={draft ?? ''}
+    onChange={event => onType(row.id, event.target.value)} onPaste={event => onPaste(event, row.id)} />
+  const tone = note?.tone ? `pc-dp-${note.tone}` : undefined
+  const className = draft === undefined ? 'pc-dp-row' : 'pc-dp-row pc-dp-edited'
+  if (compact) return <div className={className}>
+    {tick}
+    <div className="pc-dp-design">{name}
+      <small>{row.sku} · <span className={row.state === 'elsewhere' ? 'pc-dp-warn' : undefined}>{shortNote(row, boxCents, !!edit)}</span>
+        {shortWeb(row).map(text => ` · ${text}`)}</small></div>
+    <div className="pc-dp-input">{price}<small className={tone} aria-live="polite">{note?.zh}</small></div>
+  </div>
+  return <div className={className} role="row">
+    {tick}
+    <div className="pc-dp-design" role="cell">{name}<small>{row.sku}</small></div>
+    <div className="pc-dp-num pc-dp-popcore" role="cell"><small className={row.state === 'elsewhere' ? 'pc-dp-warn' : undefined}>{popcoreNote(row, boxCents)}</small>
+      <strong>{money(row.price_cents) || '—'}</strong></div>
+    <div className="pc-dp-num pc-dp-web" role="cell">{row.web.length ? row.web.map(item => <span key={item.wc_id}>
+      <small>{item.published ? '在售 Live' : '草稿 Draft'}{item.sale_cents !== null ? ` · sale ${money(item.sale_cents)}` : ''}</small>
+      <strong>{money(item.regular_cents) || '无价 No price'}</strong></span>)
+      : <small>不在网站 · Not on the website</small>}</div>
+    <div className="pc-dp-input" role="cell">{price}</div>
+    <div className="pc-dp-hint" role="cell">{note && <small className={tone}>{note.en ? `${note.zh} · ${note.en}` : note.zh}</small>}</div>
+  </div>
+})
 
 // The summary before saving: the server applies the change, judges it as the website sync will, and undoes it.
 function Summary({ summary }: { summary: DesignPriceSummary }) {
