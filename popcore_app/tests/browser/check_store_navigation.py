@@ -39,9 +39,10 @@ async def checks(browser):
         await page.get_by_role('link', name='待处理', exact=False).first.click()
         await expect(page).to_have_url(BASE + '/today')
         await page.goto(BASE + '/stock')
-        tools = page.get_by_role('navigation', name='Inventory tools')
-        for label, path in [('Trades', '/trades'), ('Products', '/products')]:
-            await expect(tools.get_by_role('link', name=label, exact=True)).to_have_attribute('href', path)
+        # 库存 no longer links to the pages that left the menus (owner, 2026-12-01): Trades and the old stock list.
+        await expect(page.get_by_role('navigation', name='Inventory sections')).to_be_visible()
+        for path in ('/trades', '/stock/products'):
+            await expect(page.locator(f'a[href="{path}"]')).to_have_count(0)
         await page.goto(BASE + '/summary')
         # 收工 left the summary (owner, 2026-11-27: "Drop 收工 instead"): no Closing panel, no link to it.
         await expect(page.get_by_role('region', name='Closing')).to_have_count(0)

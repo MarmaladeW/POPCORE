@@ -16,7 +16,7 @@ const checkoutFor = (access: NavAccess): NavItem[] => access.checkout === false 
 // is ticked for it.
 const counterItems = (access: NavAccess): NavItem[] =>
   [...(access.operations ? [item.webOrders] : [item.home]), ...(access.inventory ? [item.stock] : [])]
-export type NavIcon = 'home' | 'pay' | 'in' | 'box' | 'swap' | 'doc' | 'chart' | 'cal' | 'grid' | 'user' | 'gear' | 'gift' | 'count' | 'web' | 'eye' | 'clock' | 'check'
+export type NavIcon = 'home' | 'pay' | 'in' | 'box' | 'swap' | 'doc' | 'chart' | 'cal' | 'grid' | 'user' | 'gear' | 'gift' | 'count' | 'web' | 'eye' | 'clock' | 'check' | 'alert'
 export type NavItem = { key: string; zh: string; en: string; icon: NavIcon; note?: string }
 export type NavGroup = { label: string; items: NavItem[] }
 
@@ -27,7 +27,7 @@ const item = {
   // whose pages keep their routes and their records.
   move: { key: '/move', zh: '移货', en: 'Move stock', icon: 'swap' },
   summary: { key: '/summary', zh: '汇总', en: 'Summary', icon: 'doc' },
-  stock: { key: '/stock', zh: '库存', en: 'Inventory', icon: 'box', note: '晚盘、娃娃机' },
+  stock: { key: '/stock', zh: '库存', en: 'Inventory', icon: 'box', note: '盘点、晚盘' },
   // 收工 Close out (owner, 2026-11-28: "补货, 晚盘, and some other feature all belong to the closeout"): the night's jobs
   // on one page, 晚盘, 夜间补货 and, for a 店长, the 审核 in 记一笔. Without 库存查看 it is the way to 晚盘 (owner, 2026-11-01:
   // the 库存 entry opened 晚盘 only).
@@ -48,7 +48,7 @@ const item = {
   staffDiscounts: { key: '/staff-discounts', zh: '员工折扣', en: 'Staff discounts', icon: 'user' },
   // What POPCORE noticed by itself (losses, count gaps, cash gaps), and the phone notification switch for it: 店长
   // and admins (owner, 2026-11-27: "fix the small issues"; before, a 店长 needed the address).
-  alerts: { key: '/watch', zh: '异常提醒', en: 'Alerts', icon: 'eye', note: '店长' },
+  alerts: { key: '/watch', zh: '异常提醒', en: 'Alerts', icon: 'alert', note: '店长' },
   reports: { key: '/reports', zh: '报表', en: 'Insights', icon: 'chart', note: '管理员' },
   // popcore.ca stock sync and web orders (owner, 2026-11-01). Admins only (owner, 2026-11-26).
   website: { key: '/website', zh: '网站', en: 'Website', icon: 'web', note: '管理员' },
@@ -106,7 +106,7 @@ export function bottomItems(access: NavAccess, active: string): NavItem[] {
   return [item.home, ...checkoutFor(access), ...(promoted ? [promoted] : []), item.schedule]
 }
 
-// Pages reached from inside Inventory: 晚盘 and the claw machine location.
+// Pages reached from inside Inventory: 晚盘 and the claw machine location. 盘点 (/count) has its own address.
 export const inventorySections = ['/stock/count', '/stock/claw', '/claw']
 
 // Pages reached from inside Checkout (a row on phone, a tab on desktop).
@@ -115,6 +115,8 @@ export const checkoutSections = ['/sales/quick', '/special-orders', '/checkout/c
 export function activeSection(pathname: string, manager: boolean, inventory = true): string {
   if (!inventory && (pathname === '/stock/count' || pathname === '/goods/counts')) return '/closeout'
   if (pathname === '/restock') return '/closeout'
+  // 盘点 Stocktake and its 分区盘点 are 库存's (owner, 2026-12-01: one 盘点, opened from 库存).
+  if (pathname === '/count' || pathname.startsWith('/count/')) return '/stock'
   if (pathname === '/checkout/history' || pathname === '/sales/entry' || pathname === '/sales/quick' || pathname === '/special-orders' || pathname === '/checkout/cash-exchange') return '/checkout'
   if (pathname === '/closing' || pathname === '/sales' || pathname.startsWith('/sales/day/') || pathname === '/sales/report-stock' || pathname === '/sales/name-picks' || pathname === '/sales/web-orders') return '/summary'
   if (pathname === '/sales/matching') return '/reports'

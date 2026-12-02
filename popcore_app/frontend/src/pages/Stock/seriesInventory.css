@@ -51,8 +51,7 @@
 .pc-series-list-count { color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
 .pc-series-list .anticon { color: var(--text-tertiary); }
 .pc-series-footer { display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-hair); font-size: 12px; }
-.pc-series-footer .pc-inventory-tools { margin: 0 0 0 auto; gap: 8px 20px; }
-.pc-series-footer a, .pc-series-footer .pc-inventory-tools a { color: var(--text-secondary); font-weight: 400; }
+.pc-series-footer a { color: var(--text-secondary); font-weight: 400; }
 .pc-series-footer > a { display: inline-flex; align-items: center; min-height: 40px; }
 .pc-inventory-drawer .ant-drawer-body { padding: 16px; }
 .pc-inventory-drawer .ant-drawer-header { padding: 12px 16px; }
@@ -110,7 +109,6 @@
   .pc-series-list-name { font-size: 16px; }
   .pc-series-list-count { font-size: 12px; }
   .pc-series-list .anticon { display: none; }
-  .pc-series-footer .pc-inventory-tools { margin-left: 0; }
   .pc-inventory-drawer .ant-drawer-body, .pc-inventory-drawer .ant-drawer-header, .pc-inventory-drawer .ant-drawer-footer { padding: 12px; }
   .pc-series-identify-fields { display: block; }
   .pc-series-form input, .pc-series-form select, .pc-series-form textarea { font-size: 16px; }
