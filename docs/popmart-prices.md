@@ -101,17 +101,36 @@ item that POPCORE sells for less than POP MART Canada on sale at popcore.ca: POP
 POPCORE's price as the sale price. How, and when a sale ends, is in
 [website-sync.md](website-sync.md#pop-mart-sales-owner-2026-11-30).
 
-There is no minimum: any item POPCORE sells for less goes on sale, even by 4¢. The theme then shows a bare "Sale"
-tag, since the percentage rounds to 0. Daily Shop products take part and stay out of the Daily Shop while on sale. The
-owner, 2026-11-30: "keep the ones that are in sales out of daily shop".
+**At least 5% off, and never at the same price** (owner, 2026-12-02, after the first day: "for the ones that are $0.04
+lower than POPMART, dont list it, and there are prices that are the same that are being listed too"; then, asked whether
+$4.91 off a $334.90 MEGA, 1%, is a sale: "No, need 5% off"). A box, item or Whole Set goes on sale only when POPCORE's
+price is at least 5% under POP MART's (`website_sync.POPMART_SALE_MIN_PCT`), so the tag always says "Sale -5%" or more.
+POPCORE's .95 against POP MART's .99 had shown a bare "Sale". A Whole Set also goes on sale only while its box does,
+since the shop shows the box's price: on 2 Dec the CRYBABY Plush Card Holder was on /sales at its box price, $26.99
+against POP MART's $26.99, because only its Whole Set was under POP MART's set price. From 30 Nov to 2 Dec there was no
+minimum.
+
+Daily Shop products take part and stay out of the Daily Shop while on sale. The owner, 2026-11-30: "keep the ones that
+are in sales out of daily shop".
 
 `sale_prices()` gives the website sync POP MART Canada's price for each POPCORE product, by the same match as the
 screen (a box with the Single box option, a Whole Set with Whole Set, a link first). It gives nothing while the switch is
 off, or when the newest good Canada read finished more than 8 days ago (`SALE_MAX_AGE`): a Monday read that fails ends
 every POP MART sale on Tuesday, until a read works. The panel says so.
 
-The screen's "we are lower" count compares the Whole Set record's own price; the website compares the Whole Set's
-website price (boxes per set × the box), so the number of website sales can differ a little.
+**The "we are lower" list is longer than the website's sales.** It lists every product under POP MART, by any amount.
+On 2 Dec 2026 it had 51 rows, and popcore.ca showed 7 products on sale. A row is not on the website's /sales when:
+
+- it is less than 5% under POP MART (most are 4¢), or a Whole Set whose box is not on sale (above);
+- it is a Daily Shop product: its sale starts only in the hour after the 20:00 reset, like any price change (the
+  sales were switched on at 23:08 on 1 Dec, so those waited for 20:00 on 2 Dec);
+- the change waits for a manager's OK on the Website page (on 2 Dec two MEGA 400%s, for a POPCORE product with no
+  Clover name);
+- the website item is a draft or private;
+- it is a website Whole Set with no Whole Set record in POPCORE (website-sync.md, *What is not covered*).
+
+The screen compares the Whole Set record's own price; the website compares the Whole Set's website price (boxes per set
+× the box), which can differ a little.
 
 ## Not done (owner's decisions in #91)
 
@@ -135,4 +154,5 @@ What to do with "we are higher" products (match, or a list to approve). Nothing 
 `test_website_popmart_sales.py` covers the website sales: off until an admin turns them on; the box and its Whole Set
 on sale with POP MART's price as the regular price; nothing again once there; a new POPCORE price; the end when POP MART
 is no dearer, when switched off, and when the list is over 8 days old; never over a sale set on the website; a sale
-cleared on the website set again.
+cleared on the website set again; no sale for 4¢, under 5% or the same price (4.97% none, 5.01% one), a 4¢ sale from
+before ending, and a Whole Set going on and off sale with its box but never under 5% itself.
