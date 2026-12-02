@@ -100,12 +100,6 @@ export async function actOnTransfer(
 
 export async function updateCount(id:number,body:object,key:string){return (await client.patch(`/goods/counts/${id}`,body,{headers:{'Idempotency-Key':key}})).data as CountResult}
 
-export async function createCount(body: object, key: string) {
-  return (await client.post('/goods/counts', body, {
-    headers: { 'Idempotency-Key': key },
-  })).data as WorkflowResult
-}
-
 export async function actOnCount(
   id: number, action: 'submit' | 'approve' | 'return', body: object, key: string,
 ) {

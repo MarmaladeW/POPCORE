@@ -30,6 +30,7 @@ export default function IncomingPage() {
   return <div className="pc-incoming">
     <PageHeader title="入店" sub={phone ? undefined : `Receive goods${store?.name ? ` · ${store.name}` : ''}`} back={phone ? { label: '首页', to: '/' } : undefined} />
     {!store || store.code === 'ALL' ? <Alert type="info" showIcon message="Choose one store before receiving goods." /> : <>
+      <p className="pc-notice">旧页面：新到货、调拨和入 display 现在用 <Link to="/move">移货 Move stock</Link>，一步记好。</p>
       <p className="pc-incoming-ask">货从哪里来 · Where did the goods come from?</p>
       <nav className="pc-incoming-choices" aria-label="Receiving options">
         {choices.map(choice => <Link key={choice.to} to={choice.to}>

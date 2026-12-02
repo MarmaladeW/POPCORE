@@ -1,8 +1,8 @@
-import { Alert, Spin, Tabs } from 'antd'
+import { Alert, Spin } from 'antd'
 import PageHeader from '../../components/pc/PageHeader'
 import { useIsPhone } from '../../components/pc/useIsPhone'
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import client from '../../api/client'
 import { useAppStore } from '../../store'
 import type { GoodsProduct, InventoryLocation } from '../../api/goods'
@@ -11,12 +11,10 @@ import Transfers from './Transfers'
 import Counts from './Counts'
 import './goods.css'
 
-// embedded: only the tab's content, for the 晚盘 page's 其他盘点 tab.
-export default function GoodsPage({ initialTab, embedded = false }: {
-  initialTab: 'receiving' | 'transfers' | 'counts'
-  embedded?: boolean
-}) {
-  const navigate = useNavigate()
+// The pages from before 移货 and the one 盘点 (owner, 2026-11-24 and 2026-12-01). They keep their addresses for the
+// records made on them: a receipt, a transfer or a count opens by its number. Nothing in the menus starts a new one
+// here: a new count goes to 盘点 Stocktake, and the old 收货 and 调拨 forms say that 移货 took their place.
+export default function GoodsPage({ initialTab }: { initialTab: 'receiving' | 'transfers' | 'counts' }) {
   const phone = useIsPhone()
   const [params] = useSearchParams()
   const selectedStore = useAppStore(state => state.selectedStore)
@@ -25,8 +23,11 @@ export default function GoodsPage({ initialTab, embedded = false }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const resumed = params.has('receipt_id') || params.has('transfer_id') || params.has('count_id')
+  // 盘点 is one page now: a count with no number is a new count, and that is 盘点 Stocktake.
+  const newCount = initialTab === 'counts' && !params.has('count_id')
 
   useEffect(() => {
+    if (newCount) return
     if (!selectedStore || (selectedStore.code === 'ALL' && !resumed)) {
       setLoading(false)
       return
@@ -51,8 +52,12 @@ export default function GoodsPage({ initialTab, embedded = false }: {
       if (current) setLoading(false)
     })
     return () => { current = false }
-  }, [resumed, selectedStore])
+  }, [newCount, resumed, selectedStore])
 
+  if (newCount) {
+    const product = params.get('product_id')
+    return <Navigate replace to={product && /^\d+$/.test(product) ? `/count?product=${product}` : '/count'} />
+  }
   if (!selectedStore || (selectedStore.code === 'ALL' && !resumed)) {
     return <Alert type="info" showIcon message="Select one store before handling goods." />
   }
@@ -60,30 +65,16 @@ export default function GoodsPage({ initialTab, embedded = false }: {
   if (error) return <Alert type="error" showIcon message={error} />
 
   const localLocations = locations.filter(item => item.store_id === selectedStore.id)
-  const counts = initialTab === 'counts'
-  if (embedded) return <Counts products={products} locations={resumed ? locations : localLocations} />
+  const shown = resumed ? locations : localLocations
+  const name = { receiving: ['收货', 'Receiving'], transfers: ['调拨', 'Transfers'], counts: ['盘点记录', 'Count record'] }[initialTab]
   return (
     <div className="pc-goods">
-      <PageHeader
-        title={phone ? { receiving: '收货', transfers: '调入', counts: '盘点' }[initialTab] : counts ? '盘点' : '入店'}
-        sub={phone ? undefined : `${counts ? 'Counts' : 'Receive goods'} · ${selectedStore.name}`}
-        back={phone ? (counts ? { label: '库存', to: '/stock' } : { label: '入店', to: '/incoming' }) : undefined} />
-      <Tabs
-        className="pc-goods-tabs"
-        activeKey={initialTab}
-        onChange={key => navigate(`/goods/${key}`)}
-        items={[
-          { key: 'receiving', label: <>收货 <span>Receiving</span></>, children: (
-            <Receiving products={products} locations={resumed ? locations : localLocations} storeId={selectedStore.id} />
-          ) },
-          { key: 'transfers', label: <>调拨 <span>Transfers</span></>, children: (
-            <Transfers products={products} locations={locations} />
-          ) },
-          { key: 'counts', label: <>盘点 <span>Counts</span></>, children: (
-            <Counts products={products} locations={resumed ? locations : localLocations} />
-          ) },
-        ]}
-      />
+      <PageHeader title={name[0]} sub={phone ? undefined : `${name[1]} · ${selectedStore.name}`}
+        back={phone ? (initialTab === 'counts' ? { label: '库存', to: '/stock' } : { label: '移货', to: '/move' }) : undefined} />
+      {!resumed && <p className="pc-notice">旧页面：新到货和调拨现在用 <Link to="/move">移货 Move stock</Link>，一步记好。</p>}
+      {initialTab === 'receiving' ? <Receiving products={products} locations={shown} storeId={selectedStore.id} />
+        : initialTab === 'transfers' ? <Transfers products={products} locations={locations} />
+        : <Counts products={products} locations={shown} />}
     </div>
   )
 }

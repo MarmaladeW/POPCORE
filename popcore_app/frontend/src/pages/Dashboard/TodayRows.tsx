@@ -45,7 +45,8 @@ const statusZh: Record<string, string> = {
 
 function rowTitle(row: TodayRow) {
   if (row.label) return row.label
-  return `${typeLabels[row.type] || row.type.replaceAll('_', ' ')} #${row.source_id}`
+  // 盘点 #76, not Count #76: staff read Chinese (owner, 2026-11-20); the English kind stays in the button's label.
+  return `${typeZh[row.type] || typeLabels[row.type] || row.type.replaceAll('_', ' ')} #${row.source_id}`
 }
 
 // Full English action keeps its meaning for screen readers; the button shows the short Figma label.
