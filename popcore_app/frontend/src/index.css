@@ -410,14 +410,20 @@ a,
   .ant-btn {
     min-height: 36px;
   }
-  /* Phone controls stay 44px tall (Figma phone frames, touch targets). */
+  /* Phone controls are 40px tall (owner, 2026-12-02: "a bit chubby"; was 44); the main button keeps 40, others 36. */
+  .ant-btn-primary:not(.ant-btn-sm) {
+    min-height: 40px;
+  }
   .ant-input-affix-wrapper,
   .ant-select-single:not(.ant-select-sm) .ant-select-selector,
   .ant-picker {
-    min-height: 44px !important;
+    min-height: 40px !important;
+  }
+  .ant-select-single:not(.ant-select-sm) {
+    height: 40px;
   }
   .ant-input:not(.ant-input-affix-wrapper .ant-input):not(textarea) {
-    min-height: 44px !important;
+    min-height: 40px !important;
   }
   .ant-input-number-input {
     min-height: 34px;
@@ -431,19 +437,19 @@ a,
     margin: 16px auto !important;
   }
   .ant-tabs-tab {
-    min-height: 44px !important;
+    min-height: 40px !important;
     display: flex !important;
     align-items: center !important;
   }
-  /* shadcn/ui tap targets — 44px minimum on mobile */
+  /* shadcn/ui tap targets: 40px on phones */
   [data-slot="button"] {
-    min-height: 44px;
+    min-height: 40px;
   }
   [data-slot="select-trigger"] {
-    min-height: 44px;
+    min-height: 40px;
   }
   [data-slot="tabs-trigger"] {
-    min-height: 44px;
+    min-height: 40px;
   }
 }
 

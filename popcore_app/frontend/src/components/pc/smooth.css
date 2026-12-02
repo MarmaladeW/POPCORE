@@ -6,7 +6,8 @@
 .pc-page-wait-panel { display: grid; gap: 0; border: 1px solid var(--line-hair); background: var(--surface-default); }
 .pc-page-wait i { display: block; height: 14px; background: var(--surface-soft); }
 .pc-page-wait > i { width: 38%; height: 18px; }
-.pc-page-wait-panel > div { display: grid; gap: 8px; padding: 14px 16px; }
+/* 10 + 14 + 8 + 10 + 10 = 52 px, the height of a .pc-row since the compact pass (popcore-work#196). */
+.pc-page-wait-panel > div { display: grid; gap: 8px; padding: 10px 12px; }
 .pc-page-wait-panel > div + div { border-top: 1px solid var(--line-hair); }
 .pc-page-wait-panel i:nth-child(1) { width: 62%; }
 .pc-page-wait-panel i:nth-child(2) { width: 34%; height: 10px; }

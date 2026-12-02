@@ -501,15 +501,15 @@ export default function ProductsPage() {
     <Button aria-label="Refresh" onClick={load}><Icon name="refresh" size={16} />刷新</Button>
     <RoleGuard minRole="manager">
       <div className="pc-prod-sync">
-        <Button aria-label="Sync from Google Sheet" onClick={handleSyncSheet} loading={syncLoading}>{!syncLoading && <Icon name="refresh" size={16} />}同步表格 Sync sheet</Button>
+        <Button aria-label="Sync from Google Sheet" onClick={handleSyncSheet} loading={syncLoading}>{!syncLoading && <Icon name="refresh" size={16} />}同步表格<span className="pc-desk-only"> Sync sheet</span></Button>
         {lastSync.last_sync_at && <small>上次 {lastSync.last_sync_at}{lastSync.last_sync_count != null && ` · ${lastSync.last_sync_count} 条更新`}</small>}
       </div>
     </RoleGuard>
     <RoleGuard minRole="manager">
-      <Dropdown menu={tools} trigger={['click']}><Button>工具 Tools <DownOutlined /></Button></Dropdown>
+      <Dropdown menu={tools} trigger={['click']}><Button>工具<span className="pc-desk-only"> Tools</span> <DownOutlined /></Button></Dropdown>
     </RoleGuard>
     <RoleGuard minRole="manager">
-      <Button type="primary" aria-label="Add Product" onClick={openNew}><Icon name="plus" size={16} />新增产品 Add product</Button>
+      <Button type="primary" aria-label="Add Product" onClick={openNew}><Icon name="plus" size={16} />新增产品<span className="pc-desk-only"> Add product</span></Button>
     </RoleGuard>
   </>
   const showPane = !isMobile && detailId != null

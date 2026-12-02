@@ -67,7 +67,7 @@ async def flow(browser, viewport):
         await expect(punch).to_be_visible()
         await expect(panel).to_contain_text('Downtown')
         box = await punch.bounding_box()
-        assert box['height'] >= 44
+        assert box['height'] >= 40  # a main button's height since the compact pass (owner, 2026-12-02)
         shifts_box = await page.get_by_text('我的班次', exact=True).bounding_box()
         assert box['y'] < shifts_box['y']
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2')

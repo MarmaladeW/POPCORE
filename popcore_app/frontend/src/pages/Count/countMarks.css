@@ -17,13 +17,13 @@
 .pc-mark-form legend, .pc-mark-form > label { margin-bottom: 2px; font-size: 13px; color: var(--text-secondary); }
 .pc-mark-form .ant-checkbox-group { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .pc-mark-form .ant-checkbox-wrapper { min-height: 40px; align-items: center; }
-.pc-mark-form .ant-input { min-height: 44px; font-size: 16px; }
+.pc-mark-form .ant-input { min-height: 40px; font-size: 16px; }
 .pc-mark-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
-.pc-mark-form-actions .ant-btn { min-height: 44px; }
+.pc-mark-form-actions .ant-btn { min-height: 40px; }
 .pc-product-marks { display: grid; gap: 8px; justify-items: start; }
 .pc-product-marks > .pc-marked, .pc-product-marks > .pc-mark-form { justify-self: stretch; }
 .pc-product-marks > .ant-btn { min-height: 40px; }
 @media (pointer: coarse) {
   .pc-marked-place .ant-btn { width: 40px; min-width: 40px; height: 40px; }
-  .pc-mark-form .ant-checkbox-wrapper { min-height: 44px; }
+  .pc-mark-form .ant-checkbox-wrapper { min-height: 40px; }
 }

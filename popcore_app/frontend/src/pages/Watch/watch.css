@@ -1,5 +1,5 @@
 /* 异常提醒: panels stack with the page gap; a row's buttons wrap under its text on a phone. */
-.pc-watch { display: grid; gap: 16px; }
+.pc-watch { display: grid; gap: 12px; }
 .pc-watch-alert + .pc-watch-alert { border-top: 1px solid var(--line-hair); }
 .pc-watch-actions { display: flex; flex: none; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .pc-watch-urgent { margin-right: 8px; padding: 1px 6px; border: 1px solid var(--status-out-ink); color: var(--status-out-ink); font-size: 11px; font-weight: 600; }
@@ -12,7 +12,7 @@
 .pc-watch-sent summary, .pc-watch-fold > summary { cursor: pointer; color: var(--text-secondary); }
 .pc-watch-sent p { margin: 6px 0; color: var(--text-tertiary); }
 .pc-watch-sent pre { max-height: 320px; margin: 0; padding: 8px; overflow: auto; border: 1px solid var(--line-hair); font-size: 11px; }
-.pc-watch-fold > summary { padding: 12px 16px; font-size: 13px; }
+.pc-watch-fold > summary { padding: 8px 12px; font-size: 13px; }
 @media (max-width: 600px) {
   .pc-watch .pc-row { flex-wrap: wrap; }
   .pc-watch-actions { width: 100%; justify-content: flex-start; }

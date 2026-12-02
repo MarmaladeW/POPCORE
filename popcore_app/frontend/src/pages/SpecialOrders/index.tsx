@@ -8,6 +8,7 @@ import { useAppStore } from '../../store'
 import type { SpecialOrder } from './specialOrders'
 import { paymentState } from './specialOrders'
 import Icon from '../../components/pc/Icon'
+import Explain from '../../components/pc/Explain'
 import PageHeader from '../../components/pc/PageHeader'
 import { useIsPhone } from '../../components/pc/useIsPhone'
 import { CheckoutTabs } from '../Sales/CheckoutNav'
@@ -185,7 +186,7 @@ export default function SpecialOrdersPage() {
     <PageHeader title={phone ? '特殊订单' : '买单'} sub={phone ? undefined : `Checkout${selectedStore?.code && selectedStore.code !== 'ALL' ? ` · ${selectedStore.name}` : ''}`}
       back={phone ? { label: '买单', to: '/checkout' } : undefined} actions={toggle(false)} phoneAction={toggle(true)} />
     {!phone && <CheckoutTabs specialCount={status === 'open' && !loading ? orders.length : undefined} />}
-    <p className="so-lead">不在产品列表里的预订 · Unique requests, separate payments and customer pickup.</p>
+    <Explain>不在产品列表里的预订 · Unique requests, separate payments and customer pickup.</Explain>
 
     {(error || unconfirmed) && <Alert role="alert" type="error" showIcon message={error || 'Unable to confirm this request. Retry to check its result.'}
       description={unconfirmed && `Unconfirmed: ${describeRequest(unconfirmed)}. Other changes are disabled until you retry or discard it.`}

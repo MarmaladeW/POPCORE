@@ -7,6 +7,7 @@ import {
 } from '../../api/popmartPrices'
 import { useHasRole } from '../../auth/useRole'
 import Icon from '../../components/pc/Icon'
+import Explain from '../../components/pc/Explain'
 import PageHeader from '../../components/pc/PageHeader'
 import { ProductsTabs } from './ProductsNav'
 import './products.css'
@@ -157,17 +158,17 @@ export default function PopmartPrices() {
   const never = !reads.ca.good_at && !reads.us.good_at
   return <div className="pc-dp pc-pm">
     {header}
-    <p className="pc-dp-lead">每周一早上 6:00 读取 POP MART 加拿大和美国 · POPCORE reads POP MART Canada and US every Monday at 6:00 AM
+    <Explain>每周一早上 6:00 读取 POP MART 加拿大和美国 · POPCORE reads POP MART Canada and US every Monday at 6:00 AM
       (next: {when(data.next_read)}). Nothing here changes a price, apart from the website sales below.
-      {(['ca', 'us'] as const).map(region => reads[region].good_at && <span key={region}> · {region.toUpperCase()}: {reads[region].products.toLocaleString('en-CA')} products, read {when(reads[region].good_at)}</span>)}</p>
+      {(['ca', 'us'] as const).map(region => reads[region].good_at && <span key={region}> · {region.toUpperCase()}: {reads[region].products.toLocaleString('en-CA')} products, read {when(reads[region].good_at)}</span>)}</Explain>
     {failed.map(region => <p key={region} className="pc-notice" role="status">{region.toUpperCase()} 读取失败 · The last {region.toUpperCase()} read failed
       ({when(reads[region].last!.started_at)}): {reads[region].last!.error} {reads[region].good_at ? 'The earlier list is kept.' : ''}</p>)}
     {never && !waiting && <p className="pc-notice">还没有读取 · POP MART has not been read yet. Press Read now, or wait for Monday.</p>}
     <div className="pc-panel pc-pm-sales">
-      <p><strong>网站促销 Website sales: {data.sales.on ? '开 On' : '关 Off'}</strong> · While on, popcore.ca shows each product we sell
+      <Explain><strong>网站促销 Website sales: {data.sales.on ? '开 On' : '关 Off'}</strong> · While on, popcore.ca shows each product we sell
         for less than POP MART Canada as on sale: POP MART’s price crossed out, our price as the sale price, in Sales with the
         Sale tag. A sale ends by itself when POP MART is no dearer, and every one ends when this is off or the last good
-        Canada read is over {data.sales.max_age_days} days old.</p>
+        Canada read is over {data.sales.max_age_days} days old.</Explain>
       {data.sales.on && !data.sales.fresh && <p className="pc-notice" role="status">加拿大列表太旧 · The last good Canada read is over
         {' '}{data.sales.max_age_days} days old, so no POP MART sale shows until a read works.</p>}
       {admin ? <Popconfirm title={data.sales.on ? 'End every POP MART sale on popcore.ca?' : 'Put the products we sell for less on sale at popcore.ca?'}

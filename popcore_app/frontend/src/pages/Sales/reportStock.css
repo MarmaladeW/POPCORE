@@ -1,5 +1,5 @@
 /* 日报库存核对: panels stack with the page gap; row actions wrap under the text on a phone. */
-.pc-report-stock { display: grid; gap: 16px; }
+.pc-report-stock { display: grid; gap: 12px; }
 .pc-report-stock .pc-row-actions { display: flex; flex: none; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 /* 待盘点 under a notice: the marks, what a count closed, the mark form; lined up with the notice's text. */
 .pc-report-stock .pc-stock-notice + .pc-stock-notice { border-top: 1px solid var(--line-hair); }

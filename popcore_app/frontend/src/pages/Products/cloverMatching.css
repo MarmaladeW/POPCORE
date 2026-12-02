@@ -26,6 +26,6 @@
   .pc-figures-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pc-figures-5 > div:nth-child(4) { border-left: 0; }
   .pc-figures-5 > div:nth-child(n + 4) { border-top: 1px solid var(--line-hair); }
-  .pc-clover-matching .ant-btn { min-height: 44px; }
+  .pc-clover-matching .ant-btn { min-height: 40px; }
   .pc-clover-toolbar > .ant-select, .pc-clover-toolbar > .ant-btn { width: 100%; }
 }
