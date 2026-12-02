@@ -39,7 +39,7 @@ async def open_fixture(browser,width,kind='move',product=13,inventory=None,extra
     await context.add_init_script('window.__STOCK_ACTION_DATA='+json.dumps(inventory or data()))
     await page.route('**/stock-action-fixture.html*',lambda route:route.fulfill(content_type='text/html',body='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/.local/series-stock-actions.tsx"></script></body></html>'))
     await page.goto(f'{BASE}/stock-action-fixture.html?kind={kind}&product={product}')
-    await expect(page.get_by_role('dialog',name='Move stock' if kind=='move' else 'Open a sealed set',exact=True)).to_be_visible(timeout=5000)
+    await expect(page.get_by_role('dialog',name='Move stock' if kind=='move' else '拆整端 Open a sealed set',exact=True)).to_be_visible(timeout=5000)
     return context,page,state
 
 
@@ -205,7 +205,7 @@ async def mounted_flask_checks(browser):
         await page.keyboard.press('Escape')
         await page.set_viewport_size({'width':1440,'height':1000})
         await page.get_by_label('Stock details for Reviewed set',exact=True).click()
-        await page.get_by_role('button',name='Open sealed set',exact=True).click()
+        await page.get_by_role('button',name='拆整端 Open sealed set',exact=True).click()
         await expect(page.get_by_role('dialog',name='Stock details',exact=True)).not_to_be_visible()
         await page.get_by_label('Reviewed conversion',exact=True).select_option(str(conversion))
         await page.get_by_label('Location',exact=True).select_option(str(fixture.floor))

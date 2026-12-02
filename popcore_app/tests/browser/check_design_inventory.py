@@ -78,11 +78,17 @@ async def checks(browser, width, role):
     await folded.click()
     await expect(folded).to_have_attribute('aria-expanded','true')
     await expect(page.get_by_text('0 pieces',exact=True)).to_be_visible()
+    # The series' own buttons: 盘点 is the Stocktake card, 新到货 is 移货 with new goods picked (owner, 2026-12-01).
+    await expect(page.get_by_role('link',name='盘点 Count',exact=True)).to_have_attribute('href','/count?product=11')
+    await expect(page.get_by_role('link',name='新到货 New arrival',exact=True)).to_have_attribute('href','/move?from=new&product=11')
+    for name in ('按系列晚盘 Count series','整系列入库 Receive series'):
+        await expect(page.get_by_role('button',name=name,exact=True)).to_have_count(0)
     # Moving or counting one design starts from its stock details (移货, owner 2026-11-24, in place of 入库).
     await expect(page.get_by_role('link',name='Move Sun',exact=True)).to_have_count(0)
     await page.get_by_label('Stock details for Sun',exact=True).click()
     await expect(page.get_by_role('link',name='Move Sun',exact=True)).to_have_attribute('href','/move?product=14')
-    await expect(page.get_by_role('link',name='Count Sun',exact=True)).to_have_attribute('href','/goods/counts?product_id=14')
+    # One 盘点 (owner, 2026-12-01): a live store's count is the Stocktake card too, never the old count with its approval.
+    await expect(page.get_by_role('link',name='盘点 Count Sun',exact=True)).to_have_attribute('href','/count?product=14')
     # The 入库 screen keeps its address.
     await page.goto(BASE+'/goods/receiving?product_id=14')
     await expect(page.get_by_text('Night Garden · Sun · Confirmed',exact=True)).to_be_visible()
@@ -102,7 +108,7 @@ async def checks(browser, width, role):
     await page.get_by_role('button',name='识别盲盒 Identify boxes',exact=True).click()
     await close_drawer(page)
     await page.get_by_role('button',name='识别盲盒 Identify boxes',exact=True).click()
-    await expect(page.get_by_role('dialog',name='Identify boxes',exact=True)).to_be_visible()
+    await expect(page.get_by_role('dialog',name='识别盲盒 Identify boxes',exact=True)).to_be_visible()
     await page.get_by_label('Source boxes',exact=True).select_option('12')
     await page.get_by_label('Named design',exact=True).select_option('14')
     await page.get_by_label('Location',exact=True).select_option('1')
@@ -229,7 +235,7 @@ async def prelive_checks(browser,width):
     await expect(page.get_by_role('link',name='盘点 Count',exact=True)).to_have_attribute('href','/count?product=11')
     await page.get_by_label('Stock details for Moon',exact=True).click()
     await expect(page.get_by_role('link',name='盘点 Count Moon',exact=True)).to_have_attribute('href','/count?product=13')
-    for name in ('Move Sun','Count Sun'):
+    for name in ('Move Sun','盘点 Count Sun'):
         await expect(page.get_by_role('link',name=name,exact=True)).to_have_count(0)
     for name in ('按系列晚盘 Count series','整系列入库 Receive series'):
         await expect(page.get_by_role('button',name=name,exact=True)).to_have_count(0)
@@ -256,7 +262,7 @@ async def mixed_quantities_checks(browser):
     await expect(available.get_by_text('Unknown',exact=True)).to_be_visible()
     await moon.scroll_into_view_if_needed()  # designs sit below sealed sets and single boxes
     await moon.get_by_label('Stock details for Moon',exact=True).click()
-    await expect(page.get_by_role('link',name='Count Moon',exact=True)).to_be_in_viewport()
+    await expect(page.get_by_role('link',name='盘点 Count Moon',exact=True)).to_be_in_viewport()
     await no_overflow(page)
     await page.screenshot(animations='disabled',path=OUT/'mixed-quantities-768.png')
     await context.close()

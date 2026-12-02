@@ -122,6 +122,9 @@ test('晚盘 and the claw machine open from Inventory, not the menus', () => {
 
 test('nested pages light up their section', () => {
   assert.equal(activeSection('/goods/counts', false), '/stock')
+  // 盘点 Stocktake and 分区盘点 are opened from 库存 (owner, 2026-12-01: one 盘点).
+  assert.equal(activeSection('/count', false), '/stock')
+  assert.equal(activeSection('/count/sections/3', true), '/stock')
   assert.equal(activeSection('/goods/receiving', false), '/move')
   assert.equal(activeSection('/restock', false), '/closeout')
   assert.equal(activeSection('/sales/day/2026-10-22', true), '/summary')

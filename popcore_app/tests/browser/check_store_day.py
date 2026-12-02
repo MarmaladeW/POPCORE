@@ -864,18 +864,10 @@ async def closing_target_checks(browser):
         await expect(page.get_by_role('link').filter(has_text=target['label'])).to_have_attribute('href', target['href'])
     await expect(page.locator('a[href="/goods/transfers?transfer_id=99"]')).to_have_count(0)
     await page.get_by_role('link').filter(has_text='Required Product').click()
-    await expect(page.get_by_text('Business date: 2026-09-08', exact=True)).to_be_visible()
-    await expect(page.get_by_text('Required Product', exact=True)).to_be_visible()
-    await page.locator('.ant-form-item').filter(has_text='Location').get_by_role('combobox').click()
-    await page.get_by_text('Shop floor', exact=True).last.click()
-    await page.get_by_role('button', name='Save observation').click()
-    await expect(page.get_by_text('Count #101', exact=True)).to_be_visible()
-    posted = [item for item in state['requests'] if item['path'] == '/api/goods/counts' and item['method'] == 'POST']
-    assert len(posted) == 1 and posted[0]['post_data']['business_date'] == '2026-09-08'
-    assert posted[0]['post_data']['lines'][0]['product_id'] == 19
-    await expect(page).to_have_url(BASE + '/goods/counts?count_id=101')
-    await page.reload()
-    await expect(page.get_by_text('Count #101', exact=True)).to_be_visible()
+    # One 盘点 (owner, 2026-12-01): a count the old 收工 asks for opens 盘点 Stocktake, and no old count is started.
+    await expect(page).to_have_url(BASE + '/count?product=19')
+    assert not [item for item in state['requests'] if item['path'] == '/api/goods/counts' and item['method'] == 'POST']
+    # Counts the old page left behind still open by their number, and can be finished.
     await page.goto(BASE + '/goods/counts?count_id=102')
     await page.get_by_role('link', name='Open recount #101', exact=True).click()
     await expect(page).to_have_url(BASE + '/goods/counts?count_id=101')
@@ -894,11 +886,8 @@ async def closing_target_checks(browser):
     assert updates[0]['idempotency_key'] == updates[1]['idempotency_key']
     assert updates[0]['post_data'] == {'expected_version': 1, 'lines': [{'line_no': 1, 'observed_quantity': 6}]}
     await page.get_by_role('button', name='Submit for review', exact=True).click()
-    await expect(page.get_by_text('Submitted for review', exact=True)).to_be_visible()
+    await expect(page.get_by_text('待审核 Submitted for review', exact=True)).to_be_visible()
     await expect(page.get_by_label('Line 1 observed quantity')).to_have_count(0)
-    await page.goto(BASE + '/goods/counts?product_id=19&business_date=2026-02-30')
-    await expect(page.get_by_role('button', name='Save observation', exact=True)).to_be_disabled()
-    await expect(page.get_by_text('Business date is invalid. Open this count from the closing session again.', exact=True)).to_be_visible()
     await context.close()
 
 

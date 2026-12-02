@@ -162,7 +162,8 @@ async def checks(browser, viewport):
     await context.add_init_script("""localStorage.setItem('popcore_selected_store',
       JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
     await page.goto(BASE + '/goods/receiving')
-    await expect(page.get_by_role('tab', name='收货 Receiving', exact=True)).to_be_visible()
+    # The old 收货 form keeps its address and says where new goods go now.
+    await expect(page.get_by_role('link', name='移货 Move stock', exact=True)).to_have_attribute('href', '/move')
     await select_option(page, 0, 'Downtown Floor')
     scan = page.get_by_label('Scan barcode')
     await scan.fill('OUTSIDE')
@@ -199,8 +200,11 @@ async def checks(browser, viewport):
 
     await page.goto(BASE + '/goods/transfers')
     await expect(page.get_by_text('Incoming transfers', exact=True)).to_be_visible()
+    # One 盘点 (owner, 2026-12-01): the old count page starts no new count, it opens 盘点 Stocktake.
     await page.goto(BASE + '/goods/counts')
-    await expect(page.get_by_text('Physical count', exact=True)).to_be_visible()
+    await expect(page).to_have_url(BASE + '/count')
+    await page.goto(BASE + '/goods/counts?product_id=14')
+    await expect(page).to_have_url(BASE + '/count?product=14')
     await context.close()
 
 
@@ -294,7 +298,7 @@ async def resume_checks(browser):
 
     await page.goto(BASE + '/goods/counts?count_id=71')
     await expect(page.get_by_text('Count #71', exact=True)).to_be_visible()
-    await expect(page.get_by_text('Submitted for review', exact=True)).to_be_visible()
+    await expect(page.get_by_text('待审核 Submitted for review', exact=True)).to_be_visible()
     assert not [request for request in state['requests'] if request['path'].startswith('/api/goods/counts/71/')]
     await page.get_by_label('Count review reason').fill('Shelf recounted')
     state['status_for_path'] = {'/api/goods/counts/71/approve': (409, {'error': 'Counted balance changed; recount required'})}
@@ -360,13 +364,6 @@ async def scan_race_checks(browser):
     assert patch['post_data']['lines'][0]['saleable_quantity'] == 6, patch
     assert patch['post_data']['lines'][0]['damaged_quantity'] == 2, patch
 
-    await page.goto(BASE + '/goods/counts')
-    await expect(page.get_by_text('Physical count', exact=True)).to_be_visible()
-    for _ in range(2):
-        await scan.fill('00123')
-        await scan.press('Enter')
-    observed = page.locator('.ant-form-item').filter(has_text='Observed quantity').locator('input')
-    await expect(observed).to_have_value('2')
     await context.close()
 
 
