@@ -352,6 +352,8 @@ def get_all_stock():
     When the 'page' param is provided, returns {items, total, page, page_size}.
     Without 'page', returns a plain array (backward-compatible).
     include_all=1 returns all products even those without a stock row.
+    totals=1 returns only each product's id and its quantities (the 产品 catalog's stock figure): the same rows and
+    the same hiding, a tenth of the size.
     """
     include_all = request.args.get('include_all', '0') == '1'
     series = request.args.get('series', '').strip()
@@ -462,6 +464,9 @@ def get_all_stock():
         items = [hide_quantities({**item, 'last_updated': None, 'stock_notes': None},
                                  'upstairs_qty', 'instore_qty') for item in items]
     con.close()
+    if request.args.get('totals') == '1':
+        keep = ('id', 'upstairs_qty', 'instore_qty', 'stock_hidden', 'out_of_stock')
+        items = [{field: item[field] for field in keep if field in item} for item in items]
     if paginated:
         return jsonify({'items': items, 'total': total, 'page': page, 'page_size': page_size})
     return jsonify(items)

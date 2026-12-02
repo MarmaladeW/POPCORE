@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Button, Space, Tag, Popconfirm, Select, Dropdown,
   message, Typography, Table, Badge, Spin, Modal, Tabs, Alert,
@@ -28,10 +28,14 @@ import { ProductDetailPane, StockFigure } from './ProductDetail'
 import { useInventoryVisible } from '../../auth/useInventoryVisible'
 import { stockFigureValue, type StockFigureValue } from '../../lib/inventoryView'
 import { ProductsTabs } from './ProductsNav'
+import Refreshing from '../../components/pc/Refreshing'
+import WindowedRows from '../../components/pc/WindowedRows'
+import { keepRead, keepWrite } from '../../lib/keep'
 import './products.css'
 
 const { Title, Text }  = Typography
 
+// A catalog row: what the list shows (the server's fields=list). Edit and the detail read the whole product by id.
 interface Product {
   id: number
   sku: string
@@ -40,11 +44,9 @@ interface Product {
   price: number | null
   ip_series: string
   product_type: string
-  brand: string
-  release_date: string
-  hidden_count: string
-  hidden_has_small: number
-  hidden_has_large: number
+  hidden_count?: string
+  hidden_has_small?: number
+  hidden_has_large?: number
   stock_form?: 'sealed_set' | 'random_box' | 'confirmed_design' | 'piece' | null
   stock_unit?: 'set' | 'box' | 'piece' | null
   identity_status?: 'unverified' | 'verified'
@@ -187,12 +189,14 @@ export default function ProductsPage() {
   const isMobile = useIsMobile()
   const manager = useHasRole('manager')
   const { series, productTypes, selectedStore } = useAppStore()
-  const [products,  setProducts]  = useState<Product[]>([])
+  // The catalog shows the list it had last time at once and reads it again quietly (lib/keep.ts). Stock figures are
+  // never kept: they are read fresh on every visit and show as loading until then.
+  const [products,  setProducts]  = useState<Product[]>(() => keepRead<Product[]>('products|||')?.data ?? [])
   const [stockMap,  setStockMap]  = useState<Map<number, StockFigureValue> | null>(null)
   // A product without a stock row has none: 0, or 缺货 where only that is shown.
   const noStock: StockFigureValue = useInventoryVisible() ? 0 : 'out'
   const [stockError, setStockError] = useState(false)
-  const [loading,   setLoading]   = useState(false)
+  const [loading,   setLoading]   = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [lastSuccess, setLastSuccess] = useState<Date | null>(null)
   const requestRef = useRef(0)
@@ -210,7 +214,8 @@ export default function ProductsPage() {
     setOrder(next)
     try { localStorage.setItem('pc-products-order', next) } catch { /* private mode */ }
   }
-  const shown = order === 'id' || searchQ ? products : [...products].sort((a, b) => order === 'newest' ? b.id - a.id : a.id - b.id)
+  const shown = useMemo(() => order === 'id' || searchQ ? products : [...products].sort((a, b) => order === 'newest' ? b.id - a.id : a.id - b.id),
+    [order, searchQ, products])
 
   const [exporting,      setExporting]      = useState(false)
   const [editProduct,    setEditProduct]    = useState<Product | null>(null)
@@ -236,24 +241,28 @@ export default function ProductsPage() {
     const sc = selectedStore?.code
     const requestId = ++requestRef.current
     const scope = `${sc ?? ''}:${searchQ}:${searchSeries}:${searchType}`
+    const catalogKey = `products|${searchQ}|${searchSeries}|${searchType}`  // the catalog is the same at every store
     if (scopeRef.current !== scope) {
       scopeRef.current = scope
-      setProducts([])
+      const kept = keepRead<Product[]>(catalogKey)
+      setProducts(kept?.data ?? [])
       setStockMap(null)
-      setLastSuccess(null)
+      setLastSuccess(kept ? new Date(kept.at) : null)
     }
     setLoading(true)
     setLoadError(null)
-    const params: Record<string, string> = { top_level: '1' }  // sub-items show in their product's detail
+    // sub-items show in their product's detail; a row carries only what the list shows
+    const params: Record<string, string> = { top_level: '1', fields: 'list' }
     if (searchQ)      params.q = searchQ
     if (searchSeries) params.series = searchSeries
     if (searchType)   params.product_type = searchType
-    const stockParams = sc ? { store_code: sc } : {}
+    const stockParams = { ...(sc ? { store_code: sc } : {}), totals: '1' }  // ids and quantities only
     setStockMap(null)
     setStockError(false)
     client.get('/products/search', { params }).then(prodR => {
       if (requestId !== requestRef.current) return
       setProducts(prodR.data)
+      keepWrite(catalogKey, prodR.data)
       setLastSuccess(new Date())
     }).catch(() => {
       if (requestId === requestRef.current) setLoadError('Unable to load products.')
@@ -341,6 +350,14 @@ export default function ProductsPage() {
 
   function openNew()         { setEditProduct(null); setModalOpen(true) }
   function openEdit(p: Product) { setEditProduct(p); setModalOpen(true) }
+  // A list row carries only what the list shows, so Edit reads the whole product first.
+  async function editRow(row: Product) {
+    try {
+      openEdit((await client.get(`/products/${row.id}`)).data)
+    } catch {
+      message.error('无法打开这个产品，请重试 / Unable to open this product. Try again.')
+    }
+  }
 
   async function handleBulkDelete() {
     if (!selected.length) return
@@ -438,7 +455,7 @@ export default function ProductsPage() {
         <span className="pc-prod-actions">
           <Button type="text" size="small" aria-label={`View images for ${label(r)}`} icon={<PictureOutlined />} onClick={e => { e.stopPropagation(); setImagesProduct(r) }} />
           <RoleGuard minRole="manager">
-            <Button type="text" size="small" aria-label={`Edit ${label(r)}`} icon={<EditOutlined />} onClick={e => { e.stopPropagation(); openEdit(r) }} />
+            <Button type="text" size="small" aria-label={`Edit ${label(r)}`} icon={<EditOutlined />} onClick={e => { e.stopPropagation(); void editRow(r) }} />
           </RoleGuard>
           <RoleGuard minRole="manager">
             <Popconfirm
@@ -496,11 +513,14 @@ export default function ProductsPage() {
     </RoleGuard>
   </>
   const showPane = !isMobile && detailId != null
+  // With rows already on screen a re-read is quiet: no spinner over the list, only the 正在更新 mark if it takes long.
+  const firstLoad = loading && products.length === 0
 
   return (
     <div className="pc-prod">
       <PageHeader title="产品" sub={`Products · ${products.length} 个产品`} actions={headerActions} />
       <ProductsTabs />
+      {loading && !firstLoad && <Refreshing />}
       {isMobile && manager && <div className="pc-prod-toolbar pc-prod-phone-actions">{headerActions}</div>}
 
       {stockError && <Alert role="alert" type="warning" showIcon
@@ -553,10 +573,11 @@ export default function ProductsPage() {
             </div>
           )}
           {isMobile ? (
-            <Spin spinning={loading}>
+            <Spin spinning={firstLoad}>
               {!loading && !loadError && products.length === 0 && <p className="pc-quiet">No products found</p>}
-              <ul className="pc-prod-rows">
-                {shown.map(p => (
+              {/* 950 products: only the blocks of rows near the screen are drawn (WindowedRows). */}
+              <WindowedRows items={shown} rowHeight={81} renderBlock={rows => <ul className="pc-prod-rows">
+                {rows.map(p => (
                   <li key={p.id}>
                     <button type="button" className="pc-prod-open" onClick={() => setDetailId(p.id)}>
                       <span className="pc-prod-name">
@@ -569,12 +590,12 @@ export default function ProductsPage() {
                     </button>
                   </li>
                 ))}
-              </ul>
+              </ul>} />
             </Spin>
           ) : (
             <Table
               rowKey="id"
-              loading={loading}
+              loading={firstLoad}
               dataSource={shown}
               columns={columns}
               size="middle"

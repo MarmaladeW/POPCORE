@@ -20,6 +20,25 @@ Uploads (product images, payment and condition evidence) are not in Litestream. 
 
 `GET /api/health` needs no login. It reads the database once and answers `200 {"ok": true, "release": "<commit>"}`, or `503 {"ok": false, ...}` when the database cannot be read. `release` is the git commit the app started from (else `APP_RELEASE`). It exposes nothing else. Through nginx it is `https://popcore.store/api/health`.
 
+## Page files and nginx
+
+The live nginx site file is `/etc/nginx/sites-available/popcore` on the droplet. It is edited by hand from the template `popcore_app/nginx.conf` (the live file also carries the `/clover-sandbox/` block and Certbot's lines), and the app lives in `/root/POPCORE`.
+
+- **Page files** (`/assets/…`: scripts, styles, fonts; every name carries a content hash). nginx's user cannot read `/root`, so nginx asks the app for each file once and keeps the copy in `/var/lib/nginx/popcore_assets` (at most 300 MB; a file nobody asks for is dropped after 7 days). After that the two Python workers are not asked for page files at all, and a phone keeps each file for a year (`Cache-Control: public, max-age=31536000, immutable`). The app sets the same header itself (`app.py`) for a server without this block.
+- **`index.html`, `sw.js`, `manifest.json`** stay `no-cache`: a release is picked up the next time the site is opened. A release needs no nginx step: its new file names are simply not in nginx's copy yet.
+- **HTTP/2** is on for the 443 listener (`listen 443 ssl http2;`); it applies to every site on that port, staging included.
+
+Check from outside:
+
+```bash
+curl -sI --http2 https://popcore.store/ | head -1                      # HTTP/2 200
+A=$(curl -s https://popcore.store/ | grep -oE '/assets/index-[^"]+\.js' | head -1)
+curl -sI "https://popcore.store$A" | grep -iE 'cache-control|x-asset-cache'   # immutable; HIT on the second ask
+curl -sI https://popcore.store/ | grep -i cache-control                # no-cache
+```
+
+To change the live file: copy it first (`cp popcore popcore.bak-$(date +%Y%m%d-%H%M%S)`), edit, `nginx -t`, then `systemctl reload nginx` (a reload drops no connection). To undo, copy the backup back and reload. To empty nginx's copy of the page files: `rm -rf /var/lib/nginx/popcore_assets/*` (safe at any time; it fills again).
+
 ## Deploying
 
 The scripts live in `scripts/` and run as commands installed in `/usr/local/sbin`, so they keep working after a rollback to a commit that predates them. Install them by hand once:

@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Alert, Button, Skeleton } from 'antd'
 import { Link, useNavigate } from 'react-router-dom'
 
-import { dexSyncStatus, topEntries, unlinkedItems, type DexDetail, type DexEntry, type DexSyncStatus } from '../../api/dex'
+import { dexSyncStatus, topEntries, unlinkedItems, type DexDetail, type DexEntry } from '../../api/dex'
 import { useHasRole } from '../../auth/useRole'
 import PageHeader from '../../components/pc/PageHeader'
 import { Panel } from '../../components/pc/Panel'
+import Refreshing from '../../components/pc/Refreshing'
+import { keepDrop } from '../../lib/keep'
+import { useKept } from '../../lib/useKept'
 import DexEditor, { type DexEditing } from './DexEditor'
 import { DexRows, DexSearch, errorText } from './DexParts'
 import './dex.css'
@@ -15,35 +18,27 @@ import './dex.css'
 export default function DexHome() {
   const manager = useHasRole('manager')
   const navigate = useNavigate()
-  const [companies, setCompanies] = useState<DexEntry[]>()
-  const [partners, setPartners] = useState<DexEntry[]>()
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<DexEditing | null>(null)
-  const [unlinked, setUnlinked] = useState<number>()
-  const [sync, setSync] = useState<DexSyncStatus>()
-
-  useEffect(() => {
-    let live = true
-    Promise.all([topEntries('company'), topEntries('partner')]).then(([nextCompanies, nextPartners]) => {
-      if (!live) return
-      setCompanies(nextCompanies); setPartners(nextPartners); setError('')
-    }).catch(cause => { if (live) setError(errorText(cause, 'Unable to load the book.')) })
-    unlinkedItems('', 1, 1).then(page => { if (live) setUnlinked(page.total) }).catch(() => {})
-    if (manager) dexSyncStatus().then(next => { if (live) setSync(next) }).catch(() => {})
-    return () => { live = false }
-  }, [attempt, manager])
+  // Coming back to the book shows what it held last time at once, and reads it again quietly (lib/useKept.ts).
+  const book = useKept('dex|home', () => Promise.all([topEntries('company'), topEntries('partner')])
+    .then(([companies, partners]) => ({ companies, partners })))
+  const unlinked = useKept('dex|unlinked', () => unlinkedItems('', 1, 1).then(page => page.total)).data
+  const sync = useKept(`dex|sync|${manager}`, () => manager ? dexSyncStatus() : Promise.resolve(undefined)).data
 
   const header = <PageHeader title="图鉴" sub="Dex · the book" />
-  if (error) return <div className="pc-dex">{header}
-    <Alert role="alert" type="error" showIcon message={error} action={<Button onClick={() => setAttempt(n => n + 1)}>Retry</Button>} />
+  if (book.error) return <div className="pc-dex">{header}
+    <Alert role="alert" type="error" showIcon message={errorText(book.error, 'Unable to load the book.')} action={<Button onClick={() => book.reload()}>Retry</Button>} />
   </div>
-  if (!companies || !partners) return <div className="pc-dex">{header}<div className="pc-panel"><div className="pc-quiet"><Skeleton active /></div></div></div>
+  if (!book.data) return <div className="pc-dex">{header}<div className="pc-panel"><div className="pc-quiet"><Skeleton active /></div></div></div>
+  const { companies, partners } = book.data
+  const setCompanies = (next: DexEntry[]) => book.set({ companies: next, partners })
+  const setPartners = (next: DexEntry[]) => book.set({ companies, partners: next })
 
   const add = (kind: 'company' | 'partner') => setEditing({ mode: 'create', kind, parent: null })
   const empty = companies.length === 0 && partners.length === 0
   return <div className="pc-dex">
     {header}
+    {book.refreshing && <Refreshing />}
     {!empty && <DexSearch />}
     <Link className="pc-panel pc-dex-unlinked" to="/dex/unlinked" aria-label="Not in the book yet">
       <span><strong>不在图鉴里 Not in the book yet</strong>
@@ -79,6 +74,6 @@ export default function DexHome() {
     </Panel>
     </>}
     <DexEditor editing={editing} onClose={() => setEditing(null)}
-      onSaved={(entry: DexDetail) => { setEditing(null); navigate(`/dex/${entry.id}`) }} />
+      onSaved={(entry: DexDetail) => { setEditing(null); keepDrop('dex|'); navigate(`/dex/${entry.id}`) }} />
   </div>
 }

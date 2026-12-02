@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useState, type ComponentProps, type ComponentType } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth0 } from '@auth0/auth0-react'
 import { Button, ConfigProvider, Modal, Result } from 'antd'
@@ -17,62 +17,73 @@ import client from './api/client'
 import { operationsTheme } from './theme/operations'
 import './styles/operations.css'
 import { hereState } from './lib/returnTo'
+import { keepDrop } from './lib/keep'
+import PagePlaceholder from './components/pc/PagePlaceholder'
 
-const SchedulePage=lazyPage(()=>import('./pages/Schedule'))
-const HomePage=lazyPage(()=>import('./pages/Home'))
-const DashboardPage=lazyPage(()=>import('./pages/Dashboard'))
-const CheckoutPage=lazyPage(()=>import('./pages/Sales/Checkout'))
-const QuickSalePage=lazyPage(()=>import('./pages/Sales/QuickSale'))
-const MoveStockPage=lazyPage(()=>import('./pages/Stock/Move'))
-const SpecialOrdersPage=lazyPage(()=>import('./pages/SpecialOrders'))
-const IncomingPage=lazyPage(()=>import('./pages/Home/Incoming'))
-const EventEntry=lazyPage(()=>import('./pages/Home/EventEntry'))
-const StoreSummary=lazyPage(()=>import('./pages/Home/StoreSummary'))
-const ProductsPage=lazyPage(()=>import('./pages/Products'))
-const CloverMatchingPage=lazyPage(()=>import('./pages/Products/CloverMatching'))
-const SeriesCatalogPage=lazyPage(()=>import('./pages/Products/SeriesCatalog'))
-const DesignPricesPage=lazyPage(()=>import('./pages/Products/DesignPrices'))
-const PopmartPricesPage=lazyPage(()=>import('./pages/Products/PopmartPrices'))
-const StockPage=lazyPage(()=>import('./pages/Stock'))
-const SeriesInventory=lazyPage(()=>import('./pages/Stock/SeriesInventory'))
-const GoodsPage=lazyPage(()=>import('./pages/Stock/Goods'))
-const RestockPage=lazyPage(()=>import('./pages/Restock'))
-const CountHub=lazyPage(()=>import('./pages/Stock/CountHub'))
-const CountPage=lazyPage(()=>import('./pages/Count'))
-const SectionsPage=lazyPage(()=>import('./pages/Count/Sections'))
-const SectionCountPage=lazyPage(()=>import('./pages/Count/SectionCount'))
-const ClawPage=lazyPage(()=>import('./pages/Stock/ClawPage'))
-const LossPage=lazyPage(()=>import('./pages/Stock/LossPage'))
-const ValuePage=lazyPage(()=>import('./pages/Stock/ValuePage'))
-const HistoricalMatchReview=lazyPage(()=>import('./pages/Sales/HistoricalMatchReview'))
-const SalesPage=lazyPage(()=>import('./pages/Sales'))
-const DayDetailPage=lazyPage(()=>import('./pages/Sales/DayDetail'))
-const ReportStockPage=lazyPage(()=>import('./pages/Sales/ReportStock'))
-const NamePicksPage=lazyPage(()=>import('./pages/Sales/NamePicks'))
-const WebsitePage=lazyPage(()=>import('./pages/Website'))
-const WebOrderRecordsPage=lazyPage(()=>import('./pages/Sales/WebOrderRecords'))
-const WebOrdersPage=lazyPage(()=>import('./pages/WebOrders'))
-const WatchListPage=lazyPage(()=>import('./pages/WatchList'))
-const ActivityPage=lazyPage(()=>import('./pages/Activity'))
-const WatchPage=lazyPage(()=>import('./pages/Watch'))
-const StaffDiscountsPage=lazyPage(()=>import('./pages/StaffDiscounts'))
-const DexHome=lazyPage(()=>import('./pages/Dex'))
-const DexEntryPage=lazyPage(()=>import('./pages/Dex/DexEntry'))
-const DexUnlinkedPage=lazyPage(()=>import('./pages/Dex/DexUnlinked'))
-const DexSyncPage=lazyPage(()=>import('./pages/Dex/DexSync'))
-const SaleEntryPage=lazyPage(()=>import('./pages/Sales/Entry'))
-const SaleDocumentPage=lazyPage(()=>import('./pages/Sales/SaleDocument'))
-const PaymentEvidencePage=lazyPage(()=>import('./pages/Sales/PaymentEvidence'))
-const ClosingPage=lazyPage(()=>import('./pages/Closing'))
-const CloseoutPage=lazyPage(()=>import('./pages/Closeout'))
-const UsersPage=lazyPage(()=>import('./pages/Users'))
-const SettingsPage=lazyPage(()=>import('./pages/Settings'))
-const NotFound=lazyPage(()=>import('./pages/NotFound'))
-const Unauthorized=lazyPage(()=>import('./pages/Unauthorized'))
-const InventoryHidden=lazyPage(()=>import('./pages/InventoryHidden'))
-const TradesPage=lazyPage(()=>import('./pages/Trades'))
-const TradeCasePage=lazyPage(()=>import('./pages/Trades/TradeCase'))
-const ReportsPage=lazyPage(()=>import('./pages/Reports'))
+// Each page sits in its own Suspense. A section switch then draws the frame (top bar, the tapped tab) and the
+// placeholder at once; with one shared Suspense React held the old page, unchanged, until the new page file arrived.
+function lazyScreen<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+  const Page = lazyPage(load) as ComponentType<any>
+  return function Screen(props: ComponentProps<T>) {
+    return <Suspense fallback={<PagePlaceholder />}><Page {...props} /></Suspense>
+  }
+}
+
+const SchedulePage=lazyScreen(()=>import('./pages/Schedule'))
+const HomePage=lazyScreen(()=>import('./pages/Home'))
+const DashboardPage=lazyScreen(()=>import('./pages/Dashboard'))
+const CheckoutPage=lazyScreen(()=>import('./pages/Sales/Checkout'))
+const QuickSalePage=lazyScreen(()=>import('./pages/Sales/QuickSale'))
+const MoveStockPage=lazyScreen(()=>import('./pages/Stock/Move'))
+const SpecialOrdersPage=lazyScreen(()=>import('./pages/SpecialOrders'))
+const IncomingPage=lazyScreen(()=>import('./pages/Home/Incoming'))
+const EventEntry=lazyScreen(()=>import('./pages/Home/EventEntry'))
+const StoreSummary=lazyScreen(()=>import('./pages/Home/StoreSummary'))
+const ProductsPage=lazyScreen(()=>import('./pages/Products'))
+const CloverMatchingPage=lazyScreen(()=>import('./pages/Products/CloverMatching'))
+const SeriesCatalogPage=lazyScreen(()=>import('./pages/Products/SeriesCatalog'))
+const DesignPricesPage=lazyScreen(()=>import('./pages/Products/DesignPrices'))
+const PopmartPricesPage=lazyScreen(()=>import('./pages/Products/PopmartPrices'))
+const StockPage=lazyScreen(()=>import('./pages/Stock'))
+const SeriesInventory=lazyScreen(()=>import('./pages/Stock/SeriesInventory'))
+const GoodsPage=lazyScreen(()=>import('./pages/Stock/Goods'))
+const RestockPage=lazyScreen(()=>import('./pages/Restock'))
+const CountHub=lazyScreen(()=>import('./pages/Stock/CountHub'))
+const CountPage=lazyScreen(()=>import('./pages/Count'))
+const SectionsPage=lazyScreen(()=>import('./pages/Count/Sections'))
+const SectionCountPage=lazyScreen(()=>import('./pages/Count/SectionCount'))
+const ClawPage=lazyScreen(()=>import('./pages/Stock/ClawPage'))
+const LossPage=lazyScreen(()=>import('./pages/Stock/LossPage'))
+const ValuePage=lazyScreen(()=>import('./pages/Stock/ValuePage'))
+const HistoricalMatchReview=lazyScreen(()=>import('./pages/Sales/HistoricalMatchReview'))
+const SalesPage=lazyScreen(()=>import('./pages/Sales'))
+const DayDetailPage=lazyScreen(()=>import('./pages/Sales/DayDetail'))
+const ReportStockPage=lazyScreen(()=>import('./pages/Sales/ReportStock'))
+const NamePicksPage=lazyScreen(()=>import('./pages/Sales/NamePicks'))
+const WebsitePage=lazyScreen(()=>import('./pages/Website'))
+const WebOrderRecordsPage=lazyScreen(()=>import('./pages/Sales/WebOrderRecords'))
+const WebOrdersPage=lazyScreen(()=>import('./pages/WebOrders'))
+const WatchListPage=lazyScreen(()=>import('./pages/WatchList'))
+const ActivityPage=lazyScreen(()=>import('./pages/Activity'))
+const WatchPage=lazyScreen(()=>import('./pages/Watch'))
+const StaffDiscountsPage=lazyScreen(()=>import('./pages/StaffDiscounts'))
+const DexHome=lazyScreen(()=>import('./pages/Dex'))
+const DexEntryPage=lazyScreen(()=>import('./pages/Dex/DexEntry'))
+const DexUnlinkedPage=lazyScreen(()=>import('./pages/Dex/DexUnlinked'))
+const DexSyncPage=lazyScreen(()=>import('./pages/Dex/DexSync'))
+const SaleEntryPage=lazyScreen(()=>import('./pages/Sales/Entry'))
+const SaleDocumentPage=lazyScreen(()=>import('./pages/Sales/SaleDocument'))
+const PaymentEvidencePage=lazyScreen(()=>import('./pages/Sales/PaymentEvidence'))
+const ClosingPage=lazyScreen(()=>import('./pages/Closing'))
+const CloseoutPage=lazyScreen(()=>import('./pages/Closeout'))
+const UsersPage=lazyScreen(()=>import('./pages/Users'))
+const SettingsPage=lazyScreen(()=>import('./pages/Settings'))
+const NotFound=lazyScreen(()=>import('./pages/NotFound'))
+const Unauthorized=lazyScreen(()=>import('./pages/Unauthorized'))
+const InventoryHidden=lazyScreen(()=>import('./pages/InventoryHidden'))
+const TradesPage=lazyScreen(()=>import('./pages/Trades'))
+const TradeCasePage=lazyScreen(()=>import('./pages/Trades/TradeCase'))
+const ReportsPage=lazyScreen(()=>import('./pages/Reports'))
 
 function RoleRoute({ minRole, element }: { minRole: Role; element: React.ReactNode }) {
   return useHasRole(minRole) ? <>{element}</> : <Unauthorized closedFor={minRole} />
@@ -92,7 +103,7 @@ function InventoryRoute({ element, readOnly = false }: { element: React.ReactNod
   const storesLoaded = useAppStore(state => state.stores.length > 0)
   if (!staff && !readOnly) return <Unauthorized closedFor="staff" />
   if (visible) return <>{element}</>
-  return storesLoaded ? <InventoryHidden /> : <div role="status" aria-live="polite">Loading page…</div>
+  return storesLoaded ? <InventoryHidden /> : <PagePlaceholder />
 }
 
 function AppInner() {
@@ -133,6 +144,7 @@ function AppInner() {
 
   useEffect(() => {
     resetAuthWarnings()
+    keepDrop()  // the last answers each screen kept belong to the person who was signed in
     clearAvailabilityDrafts()
     setSeries([])
     setProductTypes([])
@@ -184,7 +196,7 @@ function AppInner() {
   const routedApp = (
     <AppLayout key={user?.sub}>
       <ErrorBoundary resetKey={location.pathname}>
-        <Suspense fallback={<div role="status" aria-live="polite">Loading page…</div>}><Routes>
+        <Suspense fallback={<PagePlaceholder />}><Routes>
           <Route path="/"               element={<RoleRoute minRole="viewer"  element={<HomePage />} />} />
           <Route path="/today" element={<RoleRoute minRole="viewer" element={<DashboardPage />} />} />
           <Route path="/checkout" element={<RoleRoute minRole="staff" element={<CheckoutPage />} />} />
