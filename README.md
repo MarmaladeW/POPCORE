@@ -121,7 +121,7 @@ The included `nginx.conf` already has:
 - HTTP → HTTPS redirect
 - Security headers (HSTS, X-Content-Type-Options, X-Frame-Options)
 - Gzip compression (2.3 MB JS bundle → ~700 KB)
-- Long-term caching for content-hashed static assets
+- HTTP/2, and page files (`/assets/`) kept by nginx and by the browser for a year (their names carry a content hash)
 
 ---
 

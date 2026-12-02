@@ -256,6 +256,17 @@ if not os.environ.get('DISABLE_SCHEDULER'):
     _popmart_scheduler.start()
     atexit.register(lambda: _popmart_scheduler.shutdown(wait=False))
 
+# ─── Page files ───────────────────────────────────────────────────────────────
+# /assets/ names carry a content hash (Vite), so a phone may keep them for a year without asking again. nginx sets
+# the same header in front (popcore_app/nginx.conf); this covers a server whose nginx does not. index.html, sw.js and
+# manifest.json keep Flask's no-cache, so a release is picked up on the next open.
+@app.after_request
+def cache_page_files(response):
+    if request.path.startswith('/assets/') and response.status_code in (200, 206, 304):
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return response
+
+
 # ─── SPA fallback (React Router) ─────────────────────────────────────────────
 @app.errorhandler(404)
 def not_found(e):
