@@ -154,6 +154,9 @@ VAULT_META, KIND_META = '_popcore_is_vault', '_popcore_kind'
 # POP MART's price as its regular price and POPCORE's price as its sale price, and marked with that POP MART price in
 # cents. Only an item with this mark has a sale POPCORE may change or end.
 POPMART_META = '_popcore_popmart_cents'
+# Owner, 2026-12-02 (popcore-work#91): "for the ones that are $0.04 lower than POPMART, dont list it". POPCORE's prices
+# end in .95 where POP MART's end in .99, so a box or item at most this many cents under POP MART's price is no sale.
+POPMART_SALE_GAP_CENTS = 4
 PRICED_FORMS = ('random_box', 'ordinary', 'sealed_set')
 # A price change of more than this percentage waits for a manager's OK (not a confirmed design's: _design_reasons).
 PRICE_LOOK_PCT = 30
@@ -712,17 +715,35 @@ def _own_price(item):
     return item['regular_cents']
 
 
-def _popmart_plan(item, popmart):
+def _popmart_cheaper(ours, theirs):
+    """Whether POP MART's price is far enough above ours to be a sale: by more than POPMART_SALE_GAP_CENTS (owner,
+    2026-12-02). The same price, or our .95 against POP MART's .99, is never one."""
+    return ours is not None and theirs is not None and theirs - ours > POPMART_SALE_GAP_CENTS
+
+
+def _popmart_box(product, products, set_box, popmart):
+    """For a Whole Set: (its Single Box's POPCORE price, POP MART Canada's price for that box), in cents."""
+    box = products.get(set_box.get(product['id']))
+    return (_cents(box['price']), popmart.get(box['id'])) if box else (None, None)
+
+
+def _popmart_plan(item, popmart, box=None):
     """A POP MART sale for the item (owner, 2026-11-30, popcore-work#91: "find the things that we sell cheaper than
     POPMART, and put them in sales, and mark the original price as POPMART's price"). When POP MART Canada sells the
     same box, whole set or item for more than POPCORE's price, the website shows POP MART's price as the regular price
     and POPCORE's price as the sale price. Sets item['popmart_cents'] (POP MART's price to write, or None) and
     item['popmart_end'] (a POP MART sale POPCORE set before ends: POP MART is no dearer, the sales were switched off,
-    or POP MART's list is too old). Never on a design or a Vault product, and never over a sale set on the website."""
+    or POP MART's list is too old). Never on a design or a Vault product, and never over a sale set on the website.
+
+    Owner, 2026-12-02: "for the ones that are $0.04 lower than POPMART, dont list it, and there are prices that are
+    the same that are being listed too". So a box or item needs more than POPMART_SALE_GAP_CENTS off, and a Whole Set
+    (box: its Single Box's prices, from _popmart_box) is on sale only while its box is: the shop shows the box's price,
+    and a set alone on sale put the product on /sales at a box price no lower than POP MART's."""
     ours, mark = item['price'], item.get('popmart_sale')
     theirs = popmart.get(item['product_id']) if ours is not None and not item['design'] and not item['vault'] else None
     hand_sale = item['sale_cents'] is not None and mark is None
-    item['popmart_cents'] = theirs if theirs and theirs > ours and not hand_sale else None
+    cheaper = theirs is not None and theirs > ours and _popmart_cheaper(*(box or (ours, theirs)))
+    item['popmart_cents'] = theirs if cheaper and not hand_sale else None
     item['popmart_end'] = item['popmart_cents'] is None and mark is not None and ours is not None
 
 
@@ -822,7 +843,8 @@ def _plan_prices(con, cfg, items):
             item['design_base'] = _design_base(item, context) if design else None
             item['price'], item['price_left'] = (_wanted_price(item, product, products, set_box, set_prices) if product
                                                  else (None, None))
-            _popmart_plan(item, popmart)
+            whole_set = product is not None and product['stock_form'] == 'sealed_set'
+            _popmart_plan(item, popmart, _popmart_box(product, products, set_box, popmart) if whole_set else None)
             item['price_change'] = _price_changes(item)
             item['price_reasons'] = (_price_reasons(_judged(item), product, products, set_box, own_options, before)
                                      if item['price_change'] else [])

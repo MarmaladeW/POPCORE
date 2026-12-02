@@ -4,6 +4,7 @@ to our price". The website sync writes POP MART Canada's price as the regular pr
 price, only while an admin has the POP MART sales on and the newest Canada list is at most eight days old."""
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 from test_website_sync import WebsiteCase
 
@@ -83,19 +84,75 @@ class PopmartSaleTests(WebsiteCase):
         self.assertEqual(self.held_reasons(), {})
         self.assertEqual(self.written(), {11: ('22.99', '21.99', '2299'), 12: ('275.88', '263.88', '27588')})
 
-        # POP MART comes down to our price: that sale ends, the regular price is ours again.
+        # POP MART's box comes down to our price: that sale ends, the regular price is ours again, and the Whole Set's
+        # sale ends with its box's (owner, 2026-12-02), though POP MART's set is still dearer.
         self.woo.writes.clear()
         self.popmart({('Echo', 'Single box'): 2199, ('Echo', 'Whole Set'): 27588, ('Bear', ''): 1400})
         self.run_sync()
-        self.assertEqual(self.written(), {11: ('21.99', '', '')})
+        self.assertEqual(self.written(), {11: ('21.99', '', ''), 12: ('263.88', '', '')})
         self.assertEqual(self.woo.item(11)['sale_price'], '')
 
         # Switched off: every POP MART sale ends at the next write.
+        self.popmart({('Echo', 'Single box'): 2299, ('Echo', 'Whole Set'): 27588, ('Bear', ''): 1400})
+        self.run_sync()
         self.woo.writes.clear()
         self.assertEqual(self.sales(False).status_code, 200)
         self.run_sync()
-        self.assertEqual(self.written(), {12: ('263.88', '', '')})
+        self.assertEqual(self.written(), {11: ('21.99', '', ''), 12: ('263.88', '', '')})
         self.assertEqual(self.preview()['popmart_sales'], {'on': False, 'items': 0, 'changes': 0, 'ending': 0})
+
+    def test_four_cents_under_popmart_is_no_sale(self):
+        """Owner, 2026-12-02: "for the ones that are $0.04 lower than POPMART, dont list it". Our .95 against POP MART's
+        .99 is no sale; a sale made that way before ends; one cent more off is a sale."""
+        self.popcore_price(self.box, 22.95, 'Echo Clover', boxes=12)
+        self.woo.set_price(11, '22.95')
+        self.woo.set_price(12, '275.40')  # 12 x 22.95, against POP MART's 275.88: 48 cents, 4 a box
+        self.turn_on()
+        self.sales(True)
+        # As the release of 1 Dec 2026 did, with no gap: the box and its set went on sale for 4 cents.
+        with mock.patch.object(website_sync, 'POPMART_SALE_GAP_CENTS', 0):
+            self.run_sync()
+        self.assertEqual(self.written(), {11: ('22.99', '22.95', '2299'), 12: ('275.88', '275.40', '27588')})
+
+        # Now both end at the next write: the regular price is ours again, the sale and the mark are emptied.
+        self.woo.writes.clear()
+        self.assertEqual(self.preview()['popmart_sales'], {'on': True, 'items': 0, 'changes': 0, 'ending': 2})
+        self.run_sync()
+        self.assertEqual(self.held_reasons(), {})
+        self.assertEqual(self.written(), {11: ('22.95', '', ''), 12: ('275.40', '', '')})
+        self.woo.writes.clear()
+        self.run_sync()
+        self.assertEqual(self.woo.writes, [])
+
+        # POP MART at 23.00: 5 cents off the box is a sale, and its Whole Set goes with it.
+        self.popmart({('Echo', 'Single box'): 2300, ('Echo', 'Whole Set'): 27588, ('Bear', ''): 1400})
+        self.run_sync()
+        self.assertEqual(self.written(), {11: ('23.00', '22.95', '2300'), 12: ('275.88', '275.40', '27588')})
+
+    def test_the_same_price_is_no_sale_and_a_whole_set_goes_with_its_box(self):
+        """Owner, 2026-12-02: "there are prices that are the same that are being listed too". On 2 Dec the CRYBABY
+        Plush Card Holder was on /sales at $26.99 against $26.99: its box was POP MART's price and only its Whole Set
+        (6 x $26.99) was under POP MART's set ($167.88). The shop shows the box's price, so the set waits for its box."""
+        self.popcore_price(self.item, 14.00, 'Bear Clover')
+        self.woo.set_price(20, '14.00')
+        # The box at POP MART's price, the set $8.12 under POP MART's set, Bear at POP MART's price.
+        self.popmart({('Echo', 'Single box'): 2099, ('Echo', 'Whole Set'): 26000, ('Bear', ''): 1400})
+        self.turn_on()
+        self.sales(True)
+        self.run_sync()
+        self.assertEqual(self.written(), {})
+        self.assertEqual(self.preview()['popmart_sales']['items'], 0)
+
+        # The box cheaper too: now both go on sale.
+        self.popmart({('Echo', 'Single box'): 2299, ('Echo', 'Whole Set'): 26000, ('Bear', ''): 1400})
+        self.run_sync()
+        self.assertEqual(self.written(), {11: ('22.99', '20.99', '2299'), 12: ('260.00', '251.88', '26000')})
+
+        # The box back at POP MART's price: the set's sale ends with the box's.
+        self.woo.writes.clear()
+        self.popmart({('Echo', 'Single box'): 2099, ('Echo', 'Whole Set'): 26000, ('Bear', ''): 1400})
+        self.run_sync()
+        self.assertEqual(self.written(), {11: ('20.99', '', ''), 12: ('251.88', '', '')})
 
     def test_never_over_a_sale_set_on_the_website_and_never_on_an_old_list(self):
         self.woo.set_price(11, '20.99', '18.99')  # someone's own sale on the box
