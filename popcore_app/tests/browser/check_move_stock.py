@@ -104,6 +104,12 @@ async def run(browser, width):
         assert fixture.at(fixture.item, 'floor') == 2
         await expect(today.get_by_role('listitem').first).to_contain_text('坏了')
         await fits(page, f'today-{width}.png')
+
+        # 库存's 新到货 (owner, 2026-12-01) opens 移货 with new goods picked, going to the back room, the product listed.
+        await page.goto(BASE + f'/move?from=new&product={fixture.item}')
+        await expect(source.get_by_role('radio', name='新到货')).to_be_checked()
+        await expect(target.get_by_role('radio', name='楼上')).to_be_checked()
+        await expect(page.get_by_label('Bear 吊卡 pieces')).to_be_visible()
     finally:
         await context.close()
         fixture.doCleanups()

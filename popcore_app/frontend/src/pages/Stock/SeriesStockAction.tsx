@@ -93,12 +93,12 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
     })
   }
   const close = ()=>{if(!locked)onClose()}
-  return <Drawer rootClassName="pc-inventory-drawer" title={opening?'Open a sealed set':'Move stock'} width="min(100%, 560px)" open
+  return <Drawer rootClassName="pc-inventory-drawer" title={opening?'拆整端 Open a sealed set':'Move stock'} width="min(100%, 560px)" open
     onClose={close} keyboard={!locked} maskClosable={!locked} closable={!locked}
-    footer={<Space wrap><Button type="primary" aria-label={opening?'Confirm opening':'Confirm move'} disabled={locked||!ready} loading={mutation.saving} onClick={save}>{opening?'Confirm opening':'Confirm move'}</Button><Button disabled={locked} onClick={close}>Cancel</Button></Space>}>
+    footer={<Space wrap><Button type="primary" aria-label={opening?'Confirm opening':'Confirm move'} disabled={locked||!ready} loading={mutation.saving} onClick={save}>{opening?'确认拆开 Confirm':'Confirm move'}</Button><Button aria-label="Cancel" disabled={locked} onClick={close}>取消 Cancel</Button></Space>}>
     <div className="pc-series-form">
       <div ref={feedback} tabIndex={-1}>{mutation.notice}</div>
-      <p><strong>{product.name}</strong><br/>{opening?'Open the selected sealed sets into unidentified boxes using their reviewed conversion.':'Move saleable stock between reviewed locations in this store.'}</p>
+      <p><strong>{product.name}</strong><br/>{opening?'把整端拆成散盒，留在同一个位置。':'Move saleable stock between reviewed locations in this store.'}</p>
       {(data.mode!=='authoritative'||!singleStore||!validIdentity)&&<Alert type="warning" showIcon message="Select one store with verified product identity and reviewed opening stock before continuing."/>}
       {denied&&<p>Access was denied. Close this drawer and check your store access before continuing.</p>}
       {mutation.error&&!mutation.pending&&!denied&&<p>Close this drawer and refresh inventory if stock has changed before trying again.</p>}
@@ -106,20 +106,20 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
       {opening&&!identity&&!loadError&&<Skeleton active paragraph={{rows:2}}/>}
       {opening&&identity&&!conversions.length&&<Alert type="warning" message="No reviewed conversion is available for a verified unidentified-box product in this series. Ask a manager to review the product conversion."/>}
       <fieldset disabled={locked||denied}>
-        {opening&&<label>Reviewed conversion<select aria-label="Reviewed conversion" value={conversionId||''} onChange={event=>setConversionId(Number(event.target.value)||undefined)} disabled={!conversions.length}>
-          <option value="">Choose the reviewed pack conversion</option>{conversions.map(item=><option key={item.id} value={item.id}>1 set → {units(item.output_per_input,'box')} · {products.find(candidate=>candidate.id===item.target_product_id)?.name} · Review {item.version}</option>)}
+        {opening&&<label>每端几盒 Set size<select aria-label="Reviewed conversion" value={conversionId||''} onChange={event=>setConversionId(Number(event.target.value)||undefined)} disabled={!conversions.length}>
+          <option value="">选每端几盒</option>{conversions.map(item=><option key={item.id} value={item.id}>1 set → {units(item.output_per_input,'box')} · {products.find(candidate=>candidate.id===item.target_product_id)?.name} · Review {item.version}</option>)}
         </select></label>}
-        <label>{opening?'Location':'From location'}<select aria-label={opening?'Location':'From location'} value={fromId||''} onChange={event=>setFromId(Number(event.target.value)||undefined)}>
+        <label>{opening?'在哪里 Place':'From location'}<select aria-label={opening?'Location':'From location'} value={fromId||''} onChange={event=>setFromId(Number(event.target.value)||undefined)}>
           <option value="">Choose a reviewed location</option>{locations.map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
         </select></label>
         {!opening&&<label>To location<select aria-label="To location" value={toId||''} onChange={event=>setToId(Number(event.target.value)||undefined)}>
           <option value="">Choose the destination</option>{locations.filter(location=>location.id!==fromId).map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
         </select></label>}
-        {opening&&<label>Purpose<select aria-label="Purpose" value={purpose} onChange={event=>setPurpose(event.target.value)}>
-          <option value="">Choose why the set is being opened</option><option value="customer_tray">Customer tray</option><option value="replenishment">Replenish loose boxes</option>
+        {opening&&<label>为什么拆 Why<select aria-label="Purpose" value={purpose} onChange={event=>setPurpose(event.target.value)}>
+          <option value="">选原因</option><option value="customer_tray">给客人挑 Customer tray</option><option value="replenishment">补散盒 Replenish loose boxes</option>
         </select></label>}
-        <label>{opening?'Sets to open':'Quantity to move'}<input aria-label={opening?'Sets to open':'Quantity to move'} type="number" min="1" step="1" max={available??undefined} value={quantity} onChange={event=>setQuantity(event.target.value)}/></label>
-        <label>Reason<textarea aria-label="Reason" rows={3} value={reason} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label>
+        <label>{opening?'拆几端 Sets':'Quantity to move'}<input aria-label={opening?'Sets to open':'Quantity to move'} type="number" min="1" step="1" max={available??undefined} value={quantity} onChange={event=>setQuantity(event.target.value)}/></label>
+        <label>{opening?'备注 Note':'Reason'}<textarea aria-label="Reason" rows={3} value={reason} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label>
       </fieldset>
       {from&&<p>{available==null?'Quantity has not been verified.':`${units(available,unit)} ${!opening&&product.stock_form==='random_box'?'loose and ':''}available at ${from.name}.`}</p>}
       {!opening&&product.stock_form==='random_box'&&<p>Retained opened sets stay tracked separately. Use the goods transfer workflow to move those sets.</p>}

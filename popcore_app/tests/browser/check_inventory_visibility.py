@@ -137,7 +137,7 @@ async def picked(browser, fixture, width):
         await expect(actions.locator('a[href="/move"]')).to_be_visible()
         await page.goto(BASE + '/stock')
         await expect(page.get_by_text('库存查看未开启', exact=True)).to_have_count(0)
-        await expect(page.get_by_role('navigation', name='Inventory tools')).to_be_visible()
+        await expect(page.get_by_role('navigation', name='Inventory sections')).to_be_visible()
         await page.goto(BASE + '/products')
         await expect(await product_stock(page, phone, 'Test Product')).to_have_text('12')
         await expect(await product_stock(page, phone, 'Empty Product')).to_have_text('0')

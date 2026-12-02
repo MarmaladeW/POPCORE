@@ -41,7 +41,11 @@ export default function MoveStockPage() {
     if (!storeId) return
     const controller = new AbortController()
     client.get<Places>('/stock-moves/places', { params: { store_id: storeId }, signal: controller.signal, timeout: 15000 })
-      .then(({ data }) => { setPlaces(data); setFrom(data.usual.from ?? ''); setTo(data.usual.to ?? '') })
+      .then(({ data }) => {
+        // 库存's 新到货 opens with that answer picked (?from=new): new goods go to the back room first.
+        const wanted = params.get('from'), start = wanted && data.from.some(place => place.code === wanted) ? wanted : data.usual.from ?? ''
+        setPlaces(data); setFrom(start); setTo(start === 'new' ? data.usual.from ?? '' : data.usual.to ?? '')
+      })
       .catch(cause => { if (!controller.signal.aborted) setLoadError(errorMessage(cause)) })
     return () => controller.abort()
   }, [storeId])

@@ -25,7 +25,7 @@ const links: Array<{ to: string; zh: string; en: string; icon: IconName; claw?: 
   // 移货 (owner, 2026-11-24) is the one way to move goods: 入库, 调拨 and the claw buttons left this row; their pages
   // keep their routes and records.
   { to: '/move', zh: '移货', en: 'Move stock', icon: 'swap' },
-  { to: '/stock/count', zh: '晚盘', en: 'Count', icon: 'count' },
+  { to: '/stock/count', zh: '晚盘', en: 'Evening count', icon: 'count' },
   // Managers keep 损耗: the month's losses (移货 → 不在了 lands there too) and the damaged pile to deal with.
   { to: '/stock/loss', zh: '损耗', en: 'Loss', icon: 'loss', manager: true },
 ]

@@ -9,7 +9,6 @@ import { getInventorySeries, type InventorySeries, type SeriesInventoryResult, t
 import useCheckoutMutation from '../Sales/useCheckoutMutation'
 import { torontoDate } from '../Dashboard/todayPresentation'
 import SeriesHistory from './SeriesHistory'
-import SeriesWorksheet from './SeriesWorksheet'
 import SeriesStockAction from './SeriesStockAction'
 import InventoryPhoto from './InventoryPhoto'
 import { inventoryAttention, type InventoryAttention } from '../../lib/inventoryAttention'
@@ -51,7 +50,6 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
   const [sourceId,setSourceId] = useState<number>(), [designId,setDesignId] = useState<number>(), [locationId,setLocationId] = useState<number>()
   const [openSetId,setOpenSetId] = useState<number>()
   const [detailId,setDetailId] = useState<number>()
-  const [worksheet,setWorksheet] = useState<'count'|'receive'>()
   const [stockAction,setStockAction] = useState<{kind:'move'|'open_set';productId:number}>()
   const [stockFilter,setStockFilter] = useState<'all'|'attention'|InventoryAttention>('all')
   const [designQuery,setDesignQuery] = useState('')
@@ -91,7 +89,7 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
     return ()=>{window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:false}))}
   },[locked])
 
-  useEffect(()=>{setPanel(undefined);setHistoryOpen(false);setDetailId(undefined);setWorksheet(undefined);setStockAction(undefined);setDesignQuery('');setSourceId(undefined);setDesignId(undefined);setLocationId(undefined);setOpenSetId(undefined)},[selectedId,productId])
+  useEffect(()=>{setPanel(undefined);setHistoryOpen(false);setDetailId(undefined);setStockAction(undefined);setDesignQuery('');setSourceId(undefined);setDesignId(undefined);setLocationId(undefined);setOpenSetId(undefined)},[selectedId,productId])
 
   const source = selected?.products.find(product=>product.id===sourceId)
   const design = selected?.products.find(product=>product.id===designId)
@@ -183,9 +181,11 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
         {data.mode!=='authoritative'&&<Alert type="warning" showIcon message="Not live yet: quantities stay Unknown until the store goes live. Counts saved in 盘点 Stocktake are kept and show here from then."/>}
         {opened&&filterBar}
         {(rawId&&!selectedId)||(rawProductId&&!productId)?<Alert type="error" message="Invalid inventory reference."/>:opened&&!selected?<Alert type="warning" message="This product is unavailable in the selected scope."/>:selected?<>
-          {/* Before go-live, counting is 盘点 and there is no stock to receive into. */}
-          {canWork&&<div className="pc-series-batch pc-series-batch-top">{data.mode==='authoritative'?<><Button disabled={locked||!selected.products.length} onClick={()=>setWorksheet('count')}>{standalone?'晚盘 Count':'按系列晚盘 Count series'}</Button><Button type="primary" disabled={locked||!selected.products.length} onClick={()=>setWorksheet('receive')}>{standalone?'入库 Receive':'整系列入库 Receive series'}</Button></>
-            :(selected.product_id||selected.products[0])&&<Link className="pc-btn pc-btn-ink" to={`/count?product=${selected.product_id||selected.products[0].id}`}>盘点 Count</Link>}</div>}
+          {/* One 盘点 (owner, 2026-12-01): the Stocktake card, before and after go-live. New goods come in through 移货. */}
+          {canWork&&(selected.product_id||selected.products[0])&&<div className="pc-series-batch pc-series-batch-top">
+            <Link className="pc-btn pc-btn-ink" to={`/count?product=${selected.product_id||selected.products[0].id}`}>盘点 Count</Link>
+            {data.mode==='authoritative'&&<Link className="pc-btn" to={`/move?from=new&product=${selected.product_id||selected.products[0].id}`}>新到货 New arrival</Link>}
+          </div>}
           {sections.map(section=>{
             const products=section.products.filter(product=>matchesStock(product,selected.products))
             if(!section.products.length&&(section.key!=='confirmed_design'||standalone))return null
@@ -217,37 +217,35 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
           })}</ul>}
           </section>
         </>}
-        <footer className="pc-series-footer">
-          {selected?.product_id&&manager&&<Link to={`/products?product_id=${selected.product_id}`}>添加确认款或整端 Add designs or a sealed set</Link>}
-          {selected?.product_id&&manager&&!standalone&&<RemoveDesigns productId={selected.product_id} designCount={designs.length} onDone={()=>setParams({product_id:String(selected.product_id)})}/>}
-          <nav aria-label="Inventory tools" className="pc-inventory-tools"><Link to="/products">Products</Link>{staffRole&&<Link to="/trades">Trades</Link>}<Link to="/stock/products">All products</Link></nav>
-        </footer>
+        {selected?.product_id&&manager&&<footer className="pc-series-footer">
+          <Link to={`/products?product_id=${selected.product_id}`}>添加确认款或整端 Add designs or a sealed set</Link>
+          {!standalone&&<RemoveDesigns productId={selected.product_id} designCount={designs.length} onDone={()=>setParams({product_id:String(selected.product_id)})}/>}
+        </footer>}
       </>}
-    <Drawer rootClassName="pc-inventory-drawer" title="Identify boxes" width="min(100%, 560px)" open={panel==='identify'} onClose={()=>{if(!locked)setPanel(undefined)}} keyboard={!locked} maskClosable={!locked} closable={!locked} destroyOnClose
-      footer={<Space wrap><Button type="primary" disabled={locked||!identifyReady} loading={mutation.saving} onClick={identify}>Confirm identification</Button><Button disabled={locked} onClick={()=>setPanel(undefined)}>Cancel identification</Button></Space>}>
+    <Drawer rootClassName="pc-inventory-drawer" title="识别盲盒 Identify boxes" width="min(100%, 560px)" open={panel==='identify'} onClose={()=>{if(!locked)setPanel(undefined)}} keyboard={!locked} maskClosable={!locked} closable={!locked} destroyOnClose
+      footer={<Space wrap><Button type="primary" disabled={locked||!identifyReady} loading={mutation.saving} aria-label="Confirm identification" onClick={identify}>确认 Confirm</Button><Button disabled={locked} aria-label="Cancel identification" onClick={()=>setPanel(undefined)}>取消 Cancel</Button></Space>}>
       {panel==='identify'&&selected&&data&&<div className="pc-series-form">{mutation.notice}
-            <p>After physically confirming the design, move the box quantity into that exact named design at the same location. Sealed sets stay separate.</p>
+            <p>拆开确认是哪一款后，把盒数记到那一款名下，位置不变。整端不动。</p>
             <fieldset className="pc-series-identify-fields" disabled={locked}>
-              <label>Source boxes<select aria-label="Source boxes" value={sourceId||''} onChange={event=>{setSourceId(Number(event.target.value)||undefined);setOpenSetId(undefined)}}><option value="">Choose unidentified boxes</option>{selected.products.filter(product=>product.stock_form==='random_box'&&product.identity_status==='verified').map(product=><option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
-              <label>Named design<select aria-label="Named design" value={designId||''} onChange={event=>setDesignId(Number(event.target.value)||undefined)}><option value="">Choose the confirmed design</option>{selected.products.filter(product=>product.stock_form==='confirmed_design'&&product.identity_status==='verified').map(product=><option key={product.id} value={product.id}>{product.design_name||product.name}</option>)}</select></label>
-              <label>Location<select aria-label="Location" value={locationId||''} onChange={event=>{setLocationId(Number(event.target.value)||undefined);setOpenSetId(undefined)}}><option value="">Choose a reviewed location</option>{data.locations.map(item=><option key={item.id} value={item.id} disabled={!item.opening_verified}>{item.name}{item.opening_verified?'':' · Opening unreviewed'}</option>)}</select></label>
-              <label>Box source<select aria-label="Box source" value={openSetId||''} disabled={!source||!location} onChange={event=>setOpenSetId(Number(event.target.value)||undefined)}><option value="">Loose boxes</option>{openSets.map(item=><option key={item.id} value={item.id}>Opened set #{item.id} · {units(item.remaining_qty,'box')} remaining · {item.purpose.replaceAll('_',' ')}</option>)}</select></label>
-              <label>Identification quantity<input aria-label="Identification quantity" type="number" min="1" step="1" value={quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label>
-              <label>Identification reason<input aria-label="Identification reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={1000}/></label>
+              <label>哪个盲盒 Boxes<select aria-label="Source boxes" value={sourceId||''} onChange={event=>{setSourceId(Number(event.target.value)||undefined);setOpenSetId(undefined)}}><option value="">选盲盒</option>{selected.products.filter(product=>product.stock_form==='random_box'&&product.identity_status==='verified').map(product=><option key={product.id} value={product.id}>{product.name}</option>)}</select></label>
+              <label>是哪一款 Design<select aria-label="Named design" value={designId||''} onChange={event=>setDesignId(Number(event.target.value)||undefined)}><option value="">选确认款</option>{selected.products.filter(product=>product.stock_form==='confirmed_design'&&product.identity_status==='verified').map(product=><option key={product.id} value={product.id}>{product.design_name||product.name}</option>)}</select></label>
+              <label>在哪里 Place<select aria-label="Location" value={locationId||''} onChange={event=>{setLocationId(Number(event.target.value)||undefined);setOpenSetId(undefined)}}><option value="">Choose a reviewed location</option>{data.locations.map(item=><option key={item.id} value={item.id} disabled={!item.opening_verified}>{item.name}{item.opening_verified?'':' · Opening unreviewed'}</option>)}</select></label>
+              <label>从哪拆的 From<select aria-label="Box source" value={openSetId||''} disabled={!source||!location} onChange={event=>setOpenSetId(Number(event.target.value)||undefined)}><option value="">散盒 Loose boxes</option>{openSets.map(item=><option key={item.id} value={item.id}>Opened set #{item.id} · {units(item.remaining_qty,'box')} remaining · {item.purpose.replaceAll('_',' ')}</option>)}</select></label>
+              <label>几盒 Boxes<input aria-label="Identification quantity" type="number" min="1" step="1" value={quantity} onChange={event=>setQuantity(Number(event.target.value))}/></label>
+              <label>备注 Note<input aria-label="Identification reason" value={reason} onChange={event=>setReason(event.target.value)} maxLength={1000}/></label>
             </fieldset>
             <p className="pc-series-effect">−{quantity} {quantity===1?'box':'boxes'} → +{quantity} {design?.design_name||design?.name||'named design'} {quantity===1?'piece':'pieces'}</p>
             {sourceBalance?.quantity!=null&&<p>{units(availableSource,'box')} available from {selectedSet?`opened set #${selectedSet.id}`:'loose stock'} at {location?.name} before identification.</p>}
             {!mutation.pending&&/opened set|protected units/i.test(mutation.error)&&<Alert type="warning" showIcon message="This stock needs its retained opened-set record." description="Choose the correct opened set in Box source above. If it is missing, refresh inventory before continuing. The rejected identification did not change stock."/>}
       </div>}
     </Drawer>
-    {worksheet&&selected&&data&&canWork&&<SeriesWorksheet mode={worksheet} series={selected} locations={data.locations} onClose={()=>setWorksheet(undefined)}/>}
     {stockAction&&actionProduct&&data&&canWork&&<SeriesStockAction kind={stockAction.kind} product={actionProduct} data={data} onClose={()=>setStockAction(undefined)} onSaved={()=>{setStockAction(undefined);setSaved('stock');reload(true)}}/>}
     {historyOpen&&selected&&<SeriesHistory series={selected} storeCode={storeCode} onClose={()=>setHistoryOpen(false)}/>}
     <Drawer rootClassName="pc-inventory-drawer" title="Stock details" width="min(100%, 480px)" open={!!detail} onClose={()=>setDetailId(undefined)} destroyOnClose>
       {detail&&data&&<div className="pc-series-stock-details"><InventoryPhoto key={detail.image_filename} filename={detail.image_filename} name={detail.design_name||detail.name} large/><h2>{detail.design_name||detail.name}</h2><p>{detail.name_cn_en&&detail.name_cn_en!==(detail.design_name||detail.name)&&<>{detail.name_cn_en} · </>}{detail.sku} · {detail.identity_status==='verified'?'Reviewed identity':'Identity needs review'}</p>
         {canWork&&!locked&&(data.mode!=='authoritative'?(detail.stock_form!==null||isBox(detail))&&<Space wrap><Link className="pc-btn" aria-label={`盘点 Count ${detailName}`} to={`/count?product=${detail.id}`}>盘点 Count</Link></Space>
-          :detail.identity_status==='verified'&&<Space wrap>{detail.stock_unit&&<><Link className="pc-btn" aria-label={`Move ${detailName}`} to={`/move?product=${detail.id}`}>移货 Move stock</Link><Link className="pc-btn" aria-label={`Count ${detailName}`} to={`/goods/counts?product_id=${detail.id}`}>盘点 Count</Link></>}
-            {detail.stock_form==='sealed_set'&&<Button type="primary" onClick={()=>openStockAction('open_set',detail.id)}>Open sealed set</Button>}</Space>)}
+          :detail.identity_status==='verified'&&<Space wrap>{detail.stock_unit&&<><Link className="pc-btn" aria-label={`Move ${detailName}`} to={`/move?product=${detail.id}`}>移货 Move stock</Link><Link className="pc-btn" aria-label={`盘点 Count ${detailName}`} to={`/count?product=${detail.id}`}>盘点 Count</Link></>}
+            {detail.stock_form==='sealed_set'&&<Button type="primary" onClick={()=>openStockAction('open_set',detail.id)}>拆整端 Open sealed set</Button>}</Space>)}
         {manager&&<ProductCountMarks key={detail.id} storeCode={storeCode} productId={detail.id} productName={detailName||detail.sku} sealedSet={detail.stock_form==='sealed_set'}/>}
         {data.locations.map(location=><section key={location.id}><h3>{location.store_code} · {location.name}</h3>{!location.opening_verified&&<p className="pc-series-warning">Opening count needs review</p>}<dl>{detail.balances.filter(balance=>balance.location_id===location.id).map(balance=><div key={balance.disposition}><dt>{dispositionName(balance.disposition)}:</dt> <dd>{balance.quantity===null?'Unknown':units(balance.quantity,detail.stock_unit)}</dd></div>)}</dl></section>)}
       </div>}
