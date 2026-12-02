@@ -257,6 +257,27 @@ def _display_name(product):
     return (product['jizhanming'] or product['name_cn_en'] or product['sku'] or '').strip()
 
 
+def _design_names(parent, design):
+    """A confirmed design's 记账名 and official name, built from its product's names."""
+    parent_name = _display_name(parent) if parent else ''
+    full_name = (parent['name_cn_en'] or parent_name).strip() if parent else ''
+    label = official_design_label(design)
+    return f'{parent_name} {design}'.strip(), f'{full_name} · {label}' if full_name else label
+
+
+def _series_head(con, series_id):
+    return con.execute('SELECT p.* FROM product_series s JOIN products p ON p.id=s.product_id WHERE s.id=?',
+                       (series_id,)).fetchone()
+
+
+def _design_free(con, series_id, design_id, name):
+    """A design name another design of the series already has is refused."""
+    for other in con.execute("""SELECT design_name FROM products WHERE series_id=? AND id<>?
+                                AND stock_form='confirmed_design'""", (series_id, design_id)):
+        if other['design_name'] and normalize_design_name(other['design_name']) == normalize_design_name(name):
+            raise InventoryConflict(f"This series already has the design {other['design_name']}", 'design_conflict')
+
+
 def _parent_product(con, product_id):
     product = con.execute('SELECT * FROM products WHERE id=?', (product_id,)).fetchone()
     if product is None:
@@ -312,13 +333,11 @@ def add_designs(con, product_id, data, *, actor, request_key):
         used = [int(match.group(1)) for (other,) in con.execute('SELECT sku FROM products WHERE sku LIKE ?', (f'{sku}-%',))
                 if (match := pattern.match(other or ''))]
         number = max(used, default=0)
-        parent_name, full_name = _display_name(product), (product['name_cn_en'] or _display_name(product)).strip()
         brand = canonical_brand(product['brand'])
         product_ids = []
         for design in names:
             number += 1
-            design_sku, jizhanming = f'{sku}-{number:02d}', f'{parent_name} {design}'
-            name = f'{full_name} · {official_design_label(design)}'
+            design_sku, (jizhanming, name) = f'{sku}-{number:02d}', _design_names(product, design)
             search = ' '.join(value for value in (design_sku, jizhanming, name, brand, product['ip_series'])
                               if value).lower()
             product_ids.append(con.execute(
@@ -477,6 +496,72 @@ def save_set_size(con, product_id, boxes):
             'set_sku': link['set_sku'], 'boxes_per_set': boxes, 'was': was}
 
 
+_FOLLOWED = ('jizhanming', 'name_cn_en', 'ip_series', 'product_type', 'brand')
+
+
+def follow_product(con, before):
+    """What a product's designs and its 整端 took from it follows it (owner, 2026-12-02, popcore-work#207 A4:
+    renaming a box left its designs and its Whole Set on the old words).
+
+    `before` is the product's row before the save. A design's 记账名 and official name, the set's two names,
+    and the IP line, 类型 and brand of both were copied from the product when they were made. Each one still
+    follows while it reads exactly what the product gave it; one somebody changed by hand is left alone, and
+    so is every price. Returns the ids it changed."""
+    after = con.execute('SELECT * FROM products WHERE id=?', (before['id'],)).fetchone()
+    if after is None or all(after[key] == before[key] for key in _FOLLOWED):
+        return []
+    children = con.execute(
+        """SELECT p.* FROM products p JOIN product_series s ON s.id=p.series_id
+           WHERE s.product_id=? AND p.stock_form='confirmed_design' AND p.id<>?
+           UNION
+           SELECT p.* FROM products p JOIN product_conversions c ON c.source_product_id=p.id
+           WHERE c.target_product_id=? AND p.stock_form='sealed_set' AND p.id<>?""",
+        (after['id'],) * 4).fetchall()
+    changed = []
+    for child in children:
+        if child['stock_form'] == 'sealed_set':
+            was, now = ((item['set_jizhanming'], item['set_name'])
+                        for item in (sealed_set_item(before, 1), sealed_set_item(after, 1)))
+        elif child['design_name']:
+            was, now = _design_names(before, child['design_name']), _design_names(after, child['design_name'])
+        else:
+            was = now = (None, None)
+        updates = {key: new for key, old, new in zip(('jizhanming', 'name_cn_en'), was, now)
+                   if old is not None and child[key] == old and new != old}
+        updates.update({key: after[key] for key in ('ip_series', 'product_type')
+                        if child[key] == before[key] and after[key] != before[key]})
+        brand = canonical_brand(after['brand'])
+        if child['brand'] == canonical_brand(before['brand']) and brand != child['brand']:
+            updates['brand'] = brand
+        if not updates:
+            continue
+        row = {**dict(child), **updates}
+        updates['search_blob'] = ' '.join(
+            value for value in (row['sku'], row['jizhanming'], row['name_cn_en'], row['brand'], row['product_type'],
+                                row['ip_series'], '整端 sealed set' if row['stock_form'] == 'sealed_set' else None)
+            if value).lower()
+        con.execute(f"UPDATE products SET {', '.join(f'{key}=?' for key in updates)} WHERE id=?",
+                    (*updates.values(), child['id']))
+        changed.append(child['id'])
+    return changed
+
+
+def renamed_design_names(con, before):
+    """编辑 Edit renamed a confirmed design: its 记账名 and official name as the 子项 editor rebuilds them
+    (edit_design), so the three names never part. None when it was not a design being renamed, or its series
+    has no product to take the names from."""
+    design = con.execute('SELECT * FROM products WHERE id=?', (before['id'],)).fetchone()
+    name = design['design_name']
+    if (design['stock_form'] != 'confirmed_design' or before['stock_form'] != 'confirmed_design'
+            or not name or not before['design_name'] or name == before['design_name']):
+        return None
+    head = _series_head(con, design['series_id'])
+    if head is None or head['id'] == design['id']:
+        return None
+    _design_free(con, design['series_id'], design['id'], name)
+    return dict(zip(('jizhanming', 'name_cn_en'), _design_names(head, name)))
+
+
 def _product_references(con, product_id):
     """Rows in other tables that point at a product (its own aliases, counts saved before go-live and the
     prices set for a design don't count: they go with it; nor does a 图鉴 Dex link: the entry stays in the book,
@@ -521,17 +606,9 @@ def edit_design(con, design_id, data, *, actor):
                                      'design_editor', actor['sub'])
         if 'design_name' in data and name.strip() != design['design_name']:
             name = name.strip()
-            for other in con.execute("""SELECT design_name FROM products WHERE series_id=? AND id<>?
-                                        AND stock_form='confirmed_design'""", (design['series_id'], design_id)):
-                if other['design_name'] and normalize_design_name(other['design_name']) == normalize_design_name(name):
-                    raise InventoryConflict(f"This series already has the design {other['design_name']}", 'design_conflict')
-            head = con.execute('''SELECT p.* FROM product_series s JOIN products p ON p.id=s.product_id
-                                  WHERE s.id=?''', (design['series_id'],)).fetchone()
-            parent_name = _display_name(head) if head else ''
-            full_name = ((head['name_cn_en'] or _display_name(head)).strip() if head else '')
-            updates.update(design_name=name, jizhanming=f'{parent_name} {name}'.strip(),
-                           name_cn_en=f'{full_name} · {official_design_label(name)}' if full_name
-                           else official_design_label(name))
+            _design_free(con, design['series_id'], design_id, name)
+            jizhanming, full_name = _design_names(_series_head(con, design['series_id']), name)
+            updates.update(design_name=name, jizhanming=jizhanming, name_cn_en=full_name)
             updates['search_blob'] = ' '.join(value for value in (
                 design['sku'], updates['jizhanming'], updates['name_cn_en'], design['brand'], design['ip_series'])
                 if value).lower()

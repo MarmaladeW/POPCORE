@@ -657,7 +657,7 @@ def update_product(pid):
     identity_fields = {
         'series_id', 'stock_form', 'stock_unit', 'design_name', 'identity_status'
     }
-    from inventory_catalog import read_boxes_per_set, save_set_size
+    from inventory_catalog import follow_product, read_boxes_per_set, renamed_design_names, save_set_size
     from inventory_commands import InventoryError
     updates = {k: v for k, v in data.items() if k in allowed}
     if 'brand' in updates:
@@ -680,6 +680,10 @@ def update_product(pid):
             return jsonify({'error': 'Product not found'}), 404
         if identity_updates:
             update_product_identity(con, pid, identity_updates)
+            # A design renamed here takes its 记账名 and full name with it, unless this save typed them.
+            for key, value in (renamed_design_names(con, row) or {}).items():
+                if updates.get(key, row[key]) == row[key]:
+                    updates[key] = value
         if 'stock_counted' in updates:
             # 不计库存 (owner, 2026-11-21): an ordinary product sold at the counter whose stock nobody counts.
             if not isinstance(updates['stock_counted'], bool):
@@ -710,6 +714,7 @@ def update_product(pid):
                 f'UPDATE products SET {set_clause} WHERE id = ?',
                 [*updates.values(), pid],
             )
+            follow_product(con, row)  # its designs and 整端 keep the names, IP, brand and 类型 it gave them
         if set_size:
             sealed_set = save_set_size(con, pid, boxes)
         con.commit()
@@ -1266,7 +1271,7 @@ def catalog_import_confirm():
     created = updated = 0
     try:
         con.execute('BEGIN IMMEDIATE')
-        catalog, seen = _catalog_import_catalog(con), set()
+        catalog, seen, renamed = _catalog_import_catalog(con), set(), []
         for row in rows:
             if not isinstance(row, dict) or set(row) != {'sku', 'action', 'product_id', 'before', 'values'}:
                 raise ValueError('Expected an unchanged preview row structure')
@@ -1305,9 +1310,14 @@ def catalog_import_confirm():
                             + ', '.join('?' for _ in writes) + ')', list(writes.values()))
                 created += 1
             else:
+                renamed.append(con.execute('SELECT * FROM products WHERE id=?', (current['id'],)).fetchone())
                 con.execute('UPDATE products SET ' + ', '.join(field + '=?' for field in writes)
                             + ' WHERE id=?', [*writes.values(), current['id']])
                 updated += 1
+        # Once every pasted row is in: designs and 整端 the paste did not name follow their renamed product.
+        from inventory_catalog import follow_product
+        for before in renamed:
+            follow_product(con, before)
         con.commit()
     except (CatalogConflict, sqlite3.IntegrityError) as exc:
         con.rollback()

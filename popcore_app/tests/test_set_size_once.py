@@ -216,6 +216,24 @@ class UsedSetSizeTests(test_stock_moves.StockMoveTests):
         self.move('upstairs', 'floor', [{'product_id': self.box, 'sets': 1}], 'm-2')
         self.assertEqual((self.at(self.set, 'upstairs'), self.at(self.box, 'floor')), (0, 48))
 
+    def test_move_stock_offers_the_typed_number_for_a_box_that_has_no_set_yet(self):
+        with closing(self.connect()) as con:
+            fresh = con.execute(
+                """INSERT INTO products (sku, jizhanming, price, boxes_per_dan, stock_form, stock_unit, identity_status)
+                   VALUES ('PM0950', '新到盲盒', 15, 8, 'random_box', 'box', 'verified')""").lastrowid
+            con.commit()
+
+        def asked(product):
+            answer = self.client.get(f'/api/stock-moves/products/{product}?store_id={self.dt}', headers=self.headers())
+            self.assertEqual(answer.status_code, 200, answer.get_json())
+            return answer.get_json()
+
+        # 移货 → 新到的货: 每端 starts at the 盒/端 already typed, so nobody types it twice.
+        self.assertEqual((asked(fresh)['can_have_set'], asked(fresh)['set_size']), (True, 8))
+        # A box that has its set is asked nothing: the set's own number is used.
+        echo = asked(self.box)
+        self.assertEqual((echo['can_have_set'], echo['set_size'], echo['per_set']), (False, None, 12))
+
 
 if __name__ == '__main__':
     unittest.main()

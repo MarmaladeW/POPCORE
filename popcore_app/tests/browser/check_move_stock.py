@@ -3,6 +3,7 @@ one easy way to move goods): the home tile opens it with 楼上 → 楼下 picke
 one Save; 撤销 puts it back; a move POPCORE is short for says so before saving; 不在了 asks why; nothing scrolls
 sideways, at 390 and 1440 px."""
 import asyncio
+from contextlib import closing
 import subprocess
 import sys
 from urllib.parse import urlsplit
@@ -110,6 +111,17 @@ async def run(browser, width):
         await expect(source.get_by_role('radio', name='新到货')).to_be_checked()
         await expect(target.get_by_role('radio', name='楼上')).to_be_checked()
         await expect(page.get_by_label('Bear 吊卡 pieces')).to_be_visible()
+
+        # A blind box with no whole set yet: 每端 starts at the 盒/端 already typed in 产品, not empty.
+        with closing(fixture.connect()) as con:
+            fresh = con.execute(
+                """INSERT INTO products (sku, jizhanming, price, boxes_per_dan, stock_form, stock_unit, identity_status)
+                   VALUES ('PM0950', 'Fresh box', 15, 8, 'random_box', 'box', 'verified')""").lastrowid
+            con.commit()
+        await page.goto(BASE + f'/move?from=new&product={fresh}')
+        await page.get_by_label('Fresh box sets').fill('2')
+        await expect(page.get_by_label('Fresh box boxes per set')).to_have_value('8')
+        await fits(page, f'set-size-{width}.png')
     finally:
         await context.close()
         fixture.doCleanups()
@@ -147,4 +159,4 @@ async def main():
 if __name__ == '__main__':
     asyncio.run(main())
     print('PASS: 移货 Move stock: the home tile opens it on 楼上 → 楼下, a set comes down as boxes in one Save, 撤销 puts it '
-          'back, a short move says so and still arrives, 不在了 asks why; at 390 and 1440 px')
+          'back, a short move says so and still arrives, 不在了 asks why, 每端 starts at the typed 盒/端; at 390 and 1440 px')
