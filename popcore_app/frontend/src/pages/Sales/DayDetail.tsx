@@ -16,8 +16,10 @@ import PageHeader from '../../components/pc/PageHeader'
 import { SalesTabs } from './SalesNav'
 import './historicalReports.css'
 
-// Chart.js is loaded from CDN — declare as ambient global
-declare const Chart: any
+// The chart script ships with this screen only (it used to be fetched from a CDN before the app started).
+import { BarController, BarElement, CategoryScale, Chart, LinearScale, Tooltip, type TooltipItem } from 'chart.js'
+
+Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip)
 
 const { Text } = Typography
 
@@ -55,7 +57,7 @@ function DayDetail({date,storeCode,storeName}:{date:string;storeCode:string;stor
   const [refresh, setRefresh] = useState(0)
 
   const canvasRef      = useRef<HTMLCanvasElement>(null)
-  const chartInstance  = useRef<any>(null)
+  const chartInstance  = useRef<Chart | null>(null)
 
   // Fetch sales for this date
   useEffect(() => {
@@ -70,7 +72,7 @@ function DayDetail({date,storeCode,storeName}:{date:string;storeCode:string;stor
 
   // Build / rebuild Chart.js bar chart whenever rows change
   useEffect(() => {
-    if (!canvasRef.current || typeof Chart === 'undefined') return
+    if (!canvasRef.current) return
 
     // Destroy previous chart if any
     if (chartInstance.current) {
@@ -106,7 +108,7 @@ function DayDetail({date,storeCode,storeName}:{date:string;storeCode:string;stor
           legend: { display: false },
           tooltip: {
             callbacks: {
-              title: (items: any[]) => {
+              title: (items: TooltipItem<'bar'>[]) => {
                 const idx = items[0]?.dataIndex ?? 0
                 return top10[idx]?.jizhanming || top10[idx]?.sku || '—'
               },

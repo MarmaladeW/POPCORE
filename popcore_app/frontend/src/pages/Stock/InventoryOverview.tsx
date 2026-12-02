@@ -1,5 +1,5 @@
 import { Button, Skeleton } from 'antd'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { getInventoryOverview, type InventoryOverview as Overview, type OverviewChange, type OverviewFigure, type OverviewItem } from '../../api/inventoryOverview'
 import { Panel } from '../../components/pc/Panel'
@@ -8,6 +8,8 @@ import { useIsPhone } from '../../components/pc/useIsPhone'
 import { useInventoryVisible } from '../../auth/useInventoryVisible'
 import { useHasRole } from '../../auth/useRole'
 import { formatWholeDollars } from '../../lib/money'
+import { keptTime } from '../../lib/keep'
+import { useKept } from '../../lib/useKept'
 
 // What the floor needs, what is selling and what changed, above the product list (owner, 2026-11-01).
 // Stock is the live ledger; sales are the pasted 日报, so the selling lists fill in as reports come in.
@@ -37,27 +39,21 @@ export default function InventoryOverview(props:{storeCode:string;refresh:number
 }
 
 function LoadedOverview({storeCode,refresh}:{storeCode:string;refresh:number}) {
-  const [result,setResult] = useState<{key:string;data?:Overview;error?:boolean;hidden?:boolean}>()
-  const [retry,setRetry] = useState(0)
-  const key = `${storeCode}|${refresh}|${retry}`
-  useEffect(()=>{
-    const controller = new AbortController()
-    getInventoryOverview(storeCode,controller.signal)
-      .then(data=>{if(!controller.signal.aborted)setResult({key,data})})
-      .catch(cause=>{if(!controller.signal.aborted)setResult({key,error:true,hidden:cause?.response?.data?.code==='inventory_hidden'})})
-    return ()=>controller.abort()
-  },[key,storeCode])
-  const current = result?.key===key ? result : undefined
-  // Keep the last overview on screen while a refresh loads.
-  const data = current?.data ?? (current ? undefined : result?.data)
-  if (current?.hidden) return null
-  if (!current && !data) return <div className="pc-inv-overview" aria-busy="true"><Skeleton active paragraph={{rows:4}}/></div>
-  if (current?.error) return <p className="pc-panel pc-quiet pc-inv-overview">The overview didn't load. The product list below is unaffected. <Button size="small" onClick={()=>setRetry(value=>value+1)}>Retry overview</Button></p>
+  // The last overview stays on screen while it is read again, on a refresh and on coming back to 库存
+  // (lib/useKept.ts); its heading says from when the numbers are until the new ones are in.
+  const overview = useKept<Overview>(`overview|${storeCode}`,signal=>getInventoryOverview(storeCode,signal),refresh)
+  // After a change made on this screen the kept answer is let go; the overview already drawn stays until the new one.
+  const drawn = useRef<{data:Overview;at:number}>()
+  if (overview.data && !overview.refreshing) drawn.current = {data:overview.data,at:Date.now()}
+  const data = overview.data ?? (overview.loading ? drawn.current?.data : undefined)
+  if ((overview.error as {response?:{data?:{code?:string}}}|undefined)?.response?.data?.code==='inventory_hidden') return null
+  if (overview.loading && !data) return <div className="pc-inv-overview" aria-busy="true"><Skeleton active paragraph={{rows:4}}/></div>
+  if (overview.error) return <p className="pc-panel pc-quiet pc-inv-overview">The overview didn't load. The product list below is unaffected. <Button size="small" onClick={()=>overview.reload()}>Retry overview</Button></p>
   if (!data?.live) return null
-  return <OverviewBody data={data}/>
+  return <OverviewBody data={data} earlier={overview.refreshing ? overview.at : overview.loading ? drawn.current?.at : undefined}/>
 }
 
-function OverviewBody({data}:{data:Overview}) {
+function OverviewBody({data,earlier}:{data:Overview;earlier?:number}) {
   const phone = useIsPhone()
   const limit = phone ? 3 : 5
   const multi = (data.stores?.length ?? 0) > 1
@@ -71,7 +67,7 @@ function OverviewBody({data}:{data:Overview}) {
   const noSales = !salesHidden && !data.report_days
   const salesEmpty = noSales ? 'No 日报 in the last 7 days. Selling lists fill in once one is pasted in 销售 Sales.' : undefined
   return <section className="pc-inv-overview" aria-label="库存概况 Inventory overview">
-    <h2 className="pc-inv-section-title">概况 <small>Dashboard</small></h2>
+    <h2 className="pc-inv-section-title">概况 <small>Dashboard{earlier ? ` · ${keptTime(earlier)} 的数字` : ''}</small></h2>
     <div className="pc-figures pc-inv-figures" style={{'--figures':figures.length+(value?1:0),'--places':figures.length} as CSSProperties}>
       {figures.map(figure=>{
         const [zh,en] = figure.key==='back' ? backName(figure) : PLACES[figure.key] ?? [figure.codes.join(' · '),'']

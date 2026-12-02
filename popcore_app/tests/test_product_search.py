@@ -171,6 +171,21 @@ class MisspeltWordTests(SearchFixture):
         self.assertEqual(self.products('skullpanda wramth')[0], 'SP-WARM')
         self.assertEqual(self.products('ＳＫＵＬＬＰＡＮＤＡ sound')[0], 'SP-SOUND')
 
+    def test_the_catalog_list_gets_only_what_a_row_shows(self):
+        # fields=list (the 产品 catalog): the same products in the same order, without the search text and notes.
+        fields = {'id', 'sku', 'name_cn_en', 'jizhanming', 'price', 'ip_series', 'product_type', 'stock_form',
+                  'stock_unit', 'identity_status', 'sub_item_count', 'created_at'}
+        for q in ('', 'skullpanda', 'sjull'):
+            with self.subTest(q=q):
+                full = self.get('/api/products/search', q=q, top_level='1').get_json()
+                short = self.get('/api/products/search', q=q, top_level='1', fields='list').get_json()
+                self.assertTrue(short)
+                self.assertEqual([row['id'] for row in short], [row['id'] for row in full])
+                for row, whole in zip(short, full):
+                    self.assertEqual(set(row), fields)
+                    self.assertEqual(row, {field: whole[field] for field in fields})
+        self.assertIn('search_blob', self.get('/api/products/search', top_level='1').get_json()[0])
+
     def test_products_search_puts_an_exact_sku_or_barcode_first(self):
         self.assertEqual(self.products('6941234567890'), ['JJ-KAI'])
         self.assertEqual(self.products('jj-kai')[0], 'JJ-KAI')

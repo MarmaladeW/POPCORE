@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from 'axios'
 import { Modal } from 'antd'
+import { keepDrop } from '../lib/keep'
 
 // Injected once from App.tsx after Auth0 is ready
 let _getToken: (() => Promise<string>) | null = null
@@ -40,7 +41,13 @@ client.interceptors.request.use(async (config) => {
 })
 
 client.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    // A change saved from this device may have moved stock: the stock answers screens kept (lib/keep.ts) are known to
+    // be old, so they are let go and the next visit reads from nothing. Other people's changes are covered by the
+    // 正在更新 mark while a kept answer is re-read.
+    if (r.config.method && r.config.method.toLowerCase() !== 'get') { keepDrop('inventory|'); keepDrop('overview|') }
+    return r
+  },
   async (err: AxiosError) => {
     if (err.response?.status === 401 && !_sessionWarningShown) {
       _sessionWarningShown = true

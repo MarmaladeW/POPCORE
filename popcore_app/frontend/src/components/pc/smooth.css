@@ -1,0 +1,28 @@
+/* Waiting and refreshing without a jump (popcore-work#197). */
+
+/* While a section's page file loads: the frame stays and this fills the page. It waits a moment before showing, so
+   a page file that is already on the phone never flashes it. */
+.pc-page-wait { display: grid; gap: 12px; padding-top: 4px; opacity: 0; animation: pc-wait-in 160ms ease-out 140ms forwards; }
+.pc-page-wait-panel { display: grid; gap: 0; border: 1px solid var(--line-hair); background: var(--surface-default); }
+.pc-page-wait i { display: block; height: 14px; background: var(--surface-soft); }
+.pc-page-wait > i { width: 38%; height: 18px; }
+.pc-page-wait-panel > div { display: grid; gap: 8px; padding: 14px 16px; }
+.pc-page-wait-panel > div + div { border-top: 1px solid var(--line-hair); }
+.pc-page-wait-panel i:nth-child(1) { width: 62%; }
+.pc-page-wait-panel i:nth-child(2) { width: 34%; height: 10px; }
+.pc-page-wait-panel > div:nth-child(even) i:nth-child(1) { width: 48%; }
+@keyframes pc-wait-in { to { opacity: 1; } }
+
+/* 正在更新: the figures on screen are an earlier answer and the new one is on its way. It floats low on the screen
+   (above the phone's tab bar), so nothing moves when it comes and goes and no title is covered, and it waits a
+   moment so a quick refresh shows no mark at all. */
+.pc-refreshing { position: fixed; z-index: 95; bottom: 24px; left: 50%; display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; background: var(--surface-ink); color: var(--text-on-ink); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; transform: translateX(-50%); pointer-events: none; animation: pc-wait-in 160ms ease-out 140ms forwards; }
+.pc-refreshing small { color: var(--text-on-ink-secondary); font-size: 11px; }
+.pc-shell-phone .pc-refreshing { bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); }
+
+/* A long list drawn a block at a time (WindowedRows). */
+.pc-windowed > * + * { border-top: 1px solid var(--line-hair); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-page-wait, .pc-refreshing { animation-duration: 1ms; }
+}
