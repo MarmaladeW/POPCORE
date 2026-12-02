@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { getToday, type TodayPayload } from '../../api/today'
 import { useHasRole } from '../../auth/useRole'
 import PageHeader from '../../components/pc/PageHeader'
+import PagePlaceholder from '../../components/pc/PagePlaceholder'
 import { ListRow, Panel, SectionHeading } from '../../components/pc/Panel'
 import { useIsPhone } from '../../components/pc/useIsPhone'
 import { formatCents } from '../../lib/money'
@@ -31,7 +32,7 @@ export default function HomePage() {
 // ticks 店铺电脑 for a store in Users, it says so and offers what it can already look at.
 function StoreComputerHome() {
   const stores = useAppStore(state => state.stores)
-  if (!stores.length) return <div role="status" aria-live="polite">Loading page…</div>
+  if (!stores.length) return <PagePlaceholder />
   if (stores.some(store => store.operations)) return <Navigate to="/web-orders" replace />
   return <div className="pc-hm">
     <PageHeader roomy title="店铺电脑" sub="Store computer" />

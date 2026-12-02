@@ -20,6 +20,9 @@ import InventoryNav, { useHasClaw } from './InventoryNav'
 import RemoveDesigns from '../Products/RemoveDesigns'
 import InventoryOverview from './InventoryOverview'
 import { ProductCountMarks } from '../Count/CountMarks'
+import Refreshing from '../../components/pc/Refreshing'
+import { useKept } from '../../lib/useKept'
+import { keepDrop } from '../../lib/keep'
 
 const failure = (cause:unknown) => (cause as {_serverMessage?:string})?._serverMessage || 'Unable to load inventory. Please retry.'
 const units = (amount:number, unit:string|null) => `${amount} ${unit === 'box' ? (amount===1?'box':'boxes') : `${unit||'unit'}${amount===1?'':'s'}`}`
@@ -43,7 +46,6 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
   const opened = selectedId ?? productId
   const [query,setQuery] = useState(''), [search,setSearch] = useState(''), [refresh,setRefresh] = useState(0)
   const productsRef = useRef<HTMLElement>(null)
-  const [result,setResult] = useState<{scope:string;data?:SeriesInventoryResult;error?:string}>()
   const [historyOpen,setHistoryOpen] = useState(false)
   const [panel,setPanel] = useState<'identify'>(), [saved,setSaved] = useState<'identify'|'stock'>()
   const [sourceId,setSourceId] = useState<number>(), [designId,setDesignId] = useState<number>(), [locationId,setLocationId] = useState<number>()
@@ -59,9 +61,17 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
   function chooseOrder(next:ListOrder){setOrder(next);try{localStorage.setItem('pc-inventory-order',next)}catch{/* private mode */}}
   const [showSideLocations,setShowSideLocations] = useState(false)
   const [quantity,setQuantity] = useState(1), [reason,setReason] = useState('')
-  const scope = `${storeCode}|${selectedId}|${productId}|${search}|${refresh}`
-  const current = result?.scope===scope ? result : undefined
-  const data = current?.data
+  // Coming back to 库存 shows the last answer at once and reads it again (lib/useKept.ts). These are numbers people
+  // act on, so the 正在更新 mark says they are the earlier ones until the new answer is in; after a change made here
+  // the earlier answer is let go, and a failed read shows the error, not the earlier numbers.
+  const inventory = useKept<SeriesInventoryResult>(`inventory|${storeCode}|${selectedId}|${productId}|${opened ? '' : search}`,
+    signal=>getInventorySeries(storeCode,opened ? '' : search,selectedId,signal,productId))
+  const data = inventory.data
+  const current = inventory.loading||inventory.refreshing ? undefined : {error:inventory.error ? failure(inventory.error) : undefined}
+  function reload(afterChange=false) {
+    if (afterChange) {keepDrop('inventory|');keepDrop('overview|')}
+    inventory.reload(afterChange);setRefresh(value=>value+1)
+  }
   const plain = productId ? data?.products?.find(product=>product.id===productId) : undefined
   const selected = selectedId ? data?.series.find(series=>series.id===selectedId)
     : plain ? {id:0, name:plain.name, product_id:plain.id, products:[plain, ...(plain.variations ?? [])]} : undefined
@@ -73,7 +83,7 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
   const mutation = useCheckoutMutation(()=>{
     setSaved('identify')
     setPanel(undefined); setSourceId(undefined); setDesignId(undefined); setLocationId(undefined); setOpenSetId(undefined); setQuantity(1); setReason('')
-    setRefresh(value=>value+1)
+    reload(true)
   })
   const locked = mutation.pending || mutation.saving
   useEffect(()=>{
@@ -81,13 +91,6 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
     return ()=>{window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:false}))}
   },[locked])
 
-  useEffect(()=>{
-    const controller = new AbortController()
-    getInventorySeries(storeCode,opened ? '' : search,selectedId,controller.signal,productId)
-      .then(value=>{if(!controller.signal.aborted)setResult({scope,data:value})})
-      .catch(cause=>{if(!controller.signal.aborted)setResult({scope,error:failure(cause)})})
-    return ()=>controller.abort()
-  },[scope,storeCode,selectedId,productId,opened,search])
   useEffect(()=>{setPanel(undefined);setHistoryOpen(false);setDetailId(undefined);setWorksheet(undefined);setStockAction(undefined);setDesignQuery('');setSourceId(undefined);setDesignId(undefined);setLocationId(undefined);setOpenSetId(undefined)},[selectedId,productId])
 
   const source = selected?.products.find(product=>product.id===sourceId)
@@ -159,22 +162,23 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
       sub={selected ? <>{storeName} · {data?.locations.length} stock locations</> : `Inventory${storeName ? ` · ${storeName}` : ''}`}
       back={opened ? { label: '全部商品', to: '/stock' } : undefined}
       actions={<>{!opened&&<InventoryNav hasClaw={hasClaw} phone={false}/>}<div className="pc-series-toolbar">
-          <Button className="pc-series-refresh" aria-label="Refresh inventory" title="Refresh inventory" icon={<ReloadOutlined />} disabled={locked} onClick={()=>setRefresh(value=>value+1)} />
+          <Button className="pc-series-refresh" aria-label="Refresh inventory" title="Refresh inventory" icon={<ReloadOutlined />} disabled={locked} onClick={()=>reload()} />
           {selected&&!standalone&&<Button aria-label="Show movement history" icon={<HistoryOutlined />} disabled={locked} onClick={()=>setHistoryOpen(true)}>记录 History</Button>}
           {selected&&!standalone&&canWork&&<Button disabled={locked} onClick={()=>{setPanel('identify');setSaved(undefined)}}>识别盲盒 Identify boxes</Button>}
         </div></>}
       phoneAction={undefined} />
     {phone&&!opened&&<InventoryNav hasClaw={hasClaw} phone/>}
     {phone&&<div className="pc-series-phone-tools"><div className="pc-series-toolbar">
-          <Button className="pc-series-refresh" aria-label="Refresh inventory" title="Refresh inventory" icon={<ReloadOutlined />} disabled={locked} onClick={()=>setRefresh(value=>value+1)} />
+          <Button className="pc-series-refresh" aria-label="Refresh inventory" title="Refresh inventory" icon={<ReloadOutlined />} disabled={locked} onClick={()=>reload()} />
           {selected&&!standalone&&<Button aria-label="Show movement history" icon={<HistoryOutlined />} disabled={locked} onClick={()=>setHistoryOpen(true)}>记录 History</Button>}
           {selected&&!standalone&&canWork&&<Button disabled={locked} onClick={()=>{setPanel('identify');setSaved(undefined)}}>识别盲盒 Identify boxes</Button>}
         </div></div>}
     {storeCode==='ALL'&&<Alert type="info" showIcon message="Viewing all authorized stores. Select one store to receive, count, or identify stock." />}
+    {inventory.refreshing&&<Refreshing at={inventory.at}/>}
     {!opened&&<InventoryOverview storeCode={storeCode} refresh={refresh}/>}
-    {saved&&<Alert type="success" showIcon message={`${saved==='stock'?'Stock change':'Identification'} saved. ${data?'Inventory refreshed.':current?.error?'Inventory refresh needed.':'Refreshing inventory.'}`} />}
+    {saved&&<Alert type="success" showIcon message={`${saved==='stock'?'Stock change':'Identification'} saved. ${current?.error?'Inventory refresh needed.':current?'Inventory refreshed.':'Refreshing inventory.'}`} />}
     {!panel&&mutation.notice}
-    {!current?<Skeleton active paragraph={{rows:5}}/>:current.error?<Alert type="error" showIcon message={current.error} action={<Button disabled={locked} onClick={()=>setRefresh(value=>value+1)}>Retry inventory</Button>}/>:
+    {inventory.loading?<Skeleton active paragraph={{rows:5}}/>:current?.error?<Alert type="error" showIcon message={current.error} action={<Button disabled={locked} onClick={()=>reload()}>Retry inventory</Button>}/>:
       data&&<>
         {data.mode!=='authoritative'&&<Alert type="warning" showIcon message="Not live yet: quantities stay Unknown until the store goes live. Counts saved in 盘点 Stocktake are kept and show here from then."/>}
         {opened&&filterBar}
@@ -237,7 +241,7 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
       </div>}
     </Drawer>
     {worksheet&&selected&&data&&canWork&&<SeriesWorksheet mode={worksheet} series={selected} locations={data.locations} onClose={()=>setWorksheet(undefined)}/>}
-    {stockAction&&actionProduct&&data&&canWork&&<SeriesStockAction kind={stockAction.kind} product={actionProduct} data={data} onClose={()=>setStockAction(undefined)} onSaved={()=>{setStockAction(undefined);setSaved('stock');setRefresh(value=>value+1)}}/>}
+    {stockAction&&actionProduct&&data&&canWork&&<SeriesStockAction kind={stockAction.kind} product={actionProduct} data={data} onClose={()=>setStockAction(undefined)} onSaved={()=>{setStockAction(undefined);setSaved('stock');reload(true)}}/>}
     {historyOpen&&selected&&<SeriesHistory series={selected} storeCode={storeCode} onClose={()=>setHistoryOpen(false)}/>}
     <Drawer rootClassName="pc-inventory-drawer" title="Stock details" width="min(100%, 480px)" open={!!detail} onClose={()=>setDetailId(undefined)} destroyOnClose>
       {detail&&data&&<div className="pc-series-stock-details"><InventoryPhoto key={detail.image_filename} filename={detail.image_filename} name={detail.design_name||detail.name} large/><h2>{detail.design_name||detail.name}</h2><p>{detail.name_cn_en&&detail.name_cn_en!==(detail.design_name||detail.name)&&<>{detail.name_cn_en} · </>}{detail.sku} · {detail.identity_status==='verified'?'Reviewed identity':'Identity needs review'}</p>

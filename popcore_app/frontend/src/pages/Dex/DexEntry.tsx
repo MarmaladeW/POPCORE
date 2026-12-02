@@ -8,6 +8,9 @@ import {
 import { useHasRole } from '../../auth/useRole'
 import PageHeader from '../../components/pc/PageHeader'
 import { Panel } from '../../components/pc/Panel'
+import Refreshing from '../../components/pc/Refreshing'
+import { keepDrop } from '../../lib/keep'
+import { useKept } from '../../lib/useKept'
 import { EXTRA_FIELDS, KIND_LABEL, RARITIES, kindText } from '../../lib/dexFields'
 import DexEditor, { type DexEditing } from './DexEditor'
 import { DexIpPick, DexIpTag, DexRows, DexSearch, DexThumb, confirmDelete, errorText, useIpOptions } from './DexParts'
@@ -45,10 +48,14 @@ export default function DexEntryPage() {
   const id = Number(useParams().id)
   const manager = useHasRole('manager')
   const navigate = useNavigate()
-  const [entry, setEntry] = useState<DexDetail>()
-  const [rows, setRows] = useState<DexEntry[]>([])
-  const [error, setError] = useState('')
-  const [attempt, setAttempt] = useState(0)
+  // Going up and down the book shows each entry as it was last read at once, and reads it again quietly
+  // (lib/useKept.ts). A change made here lets go of every kept page of the book, so none shows it undone.
+  const page = useKept(`dex|entry|${id}`, () => Promise.all([getEntry(id), childEntries(id)]).then(([entry, rows]) => ({ entry, rows })))
+  const entry: DexDetail | undefined = page.data?.entry
+  const rows: DexEntry[] = page.data?.rows ?? []
+  const error = !page.error ? '' : (page.error as { response?: { status?: number } })?.response?.status === 404
+    ? 'This entry is not in the book (it may have been deleted).' : errorText(page.error, 'Unable to load this entry.')
+  const changed = () => { keepDrop('dex|'); page.reload() }
   const [editing, setEditing] = useState<DexEditing | null>(null)
   const [uploading, setUploading] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -59,7 +66,7 @@ export default function DexEntryPage() {
     try {
       await uploadDexPicture(id, file)
       message.success('图片已上传 · Picture uploaded to popcore.ca')
-      setAttempt(n => n + 1)
+      changed()
     } catch (cause) {
       message.error(errorText(cause, 'The picture did not upload. Try again.'))
     } finally {
@@ -67,17 +74,6 @@ export default function DexEntryPage() {
       if (fileInput.current) fileInput.current.value = ''
     }
   }
-
-  useEffect(() => {
-    let live = true
-    setEntry(undefined); setError('')
-    Promise.all([getEntry(id), childEntries(id)]).then(([next, children]) => {
-      if (live) { setEntry(next); setRows(children) }
-    }).catch(cause => {
-      if (live) setError(cause?.response?.status === 404 ? 'This entry is not in the book (it may have been deleted).' : errorText(cause, 'Unable to load this entry.'))
-    })
-    return () => { live = false }
-  }, [id, attempt])
 
   // Contract 1.3: with no IP above (a series with several IPs under its company), each product and design row
   // names its own IP; managers set it right in the row.
@@ -89,7 +85,7 @@ export default function DexEntryPage() {
   if (error) return <div className="pc-dex">
     <PageHeader title="图鉴" sub="Dex" back={{ label: '图鉴 Dex', to: '/dex' }} />
     <Alert role="alert" type="error" showIcon message={error}
-      action={<span className="pc-dex-actions"><Button onClick={() => setAttempt(n => n + 1)}>Retry</Button><Link to="/dex">图鉴 Dex</Link></span>} />
+      action={<span className="pc-dex-actions"><Button onClick={() => page.reload()}>Retry</Button><Link to="/dex">图鉴 Dex</Link></span>} />
   </div>
   if (!entry) return <div className="pc-dex"><PageHeader title="图鉴" sub="Dex" /><div className="pc-panel"><div className="pc-quiet"><Skeleton active /></div></div></div>
 
@@ -105,13 +101,15 @@ export default function DexEntryPage() {
   }
   const titled = (entry.kind === 'product' || entry.kind === 'design') && entry.full_name !== entry.name
   const groups = entry.allowed_children.map(kind => ({ kind, rows: rows.filter(row => row.kind === kind) }))
-  const setGroup = (kind: DexKind, next: DexEntry[]) => setRows(current => [...current.filter(row => row.kind !== kind), ...next])
-  const setRow = (saved: DexEntry) => setRows(current => current.map(row => row.id === saved.id ? saved : row))
+  const setRows = (next: DexEntry[]) => page.set({ entry, rows: next })
+  const setGroup = (kind: DexKind, next: DexEntry[]) => setRows([...rows.filter(row => row.kind !== kind), ...next])
+  const setRow = (saved: DexEntry) => setRows(rows.map(row => row.id === saved.id ? saved : row))
   const ipPick = (kind: DexKind) => manager && rowsNameIp && (kind === 'product' || kind === 'design')
     ? (row: DexEntry) => <DexIpPick entry={row} options={ipOptions} onSaved={setRow} /> : undefined
 
   return <div className="pc-dex">
     <PageHeader title={entry.name} sub={kindText(entry.kind)} back={back} />
+    {page.refreshing && <Refreshing />}
     <nav className="pc-dex-crumbs" aria-label="Breadcrumb">
       <Link to="/dex">图鉴</Link>
       {entry.path.map(step => <span key={step.id}><span aria-hidden="true">›</span><Link to={`/dex/${step.id}`}>{step.name}</Link></span>)}
@@ -135,7 +133,7 @@ export default function DexEntryPage() {
           <Button loading={uploading} onClick={() => fileInput.current?.click()}>上传图片 Upload picture</Button>
           <input ref={fileInput} className="pc-dex-file" type="file" aria-label="Picture file"
             accept="image/jpeg,image/png,image/webp,image/avif,image/gif" onChange={event => upload(event.target.files?.[0])} />
-          <Button danger onClick={() => confirmDelete(entry, () => navigate(back.to))}>删除 Delete</Button>
+          <Button danger onClick={() => confirmDelete(entry, () => { keepDrop('dex|'); navigate(back.to) })}>删除 Delete</Button>
         </span>}
       </div>
     </section>
@@ -163,8 +161,8 @@ export default function DexEntryPage() {
     </Panel>)}
     <DexEditor editing={editing} onClose={() => setEditing(null)} onSaved={(saved, created) => {
       setEditing(null)
-      if (created) navigate(`/dex/${saved.id}`)
-      else setAttempt(n => n + 1)
+      if (created) { keepDrop('dex|'); navigate(`/dex/${saved.id}`) }
+      else changed()
     }} />
   </div>
 }

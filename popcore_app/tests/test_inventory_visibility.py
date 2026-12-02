@@ -204,6 +204,21 @@ class InventoryVisibilityTests(ReceivingFixture):
         self.assertEqual((shown[self.product_id]['upstairs_qty'], shown[self.product_id]['instore_qty']), stored)
         self.assertNotIn('stock_hidden', shown[self.product_id])
 
+    def test_catalog_stock_totals_carry_only_ids_and_quantities_and_keep_the_hiding(self):
+        # The 产品 catalog asks for totals=1: the same rows as the full answer, without the product details.
+        full = {row['id']: row for row in self.call('GET', '/api/stock?store_code=DT', PICKED).get_json()}
+        shown = {row['id']: row for row in self.call('GET', '/api/stock?store_code=DT&totals=1', PICKED).get_json()}
+        self.assertEqual(set(shown), set(full))
+        for product_id, row in shown.items():
+            self.assertEqual(set(row), {'id', 'upstairs_qty', 'instore_qty'})
+            self.assertEqual((row['upstairs_qty'], row['instore_qty']),
+                             (full[product_id]['upstairs_qty'], full[product_id]['instore_qty']))
+        hidden = {row['id']: row for row in self.call('GET', '/api/stock?store_code=DT&totals=1', HIDDEN).get_json()}
+        self.assertEqual(hidden[self.product_id],
+                         {'id': self.product_id, 'upstairs_qty': None, 'instore_qty': None,
+                          'out_of_stock': False, 'stock_hidden': True})
+        self.assertTrue(hidden[self.empty_id]['out_of_stock'])
+
     def test_restock_search_says_only_whether_upstairs_is_out(self):
         for role, store, expected in ((HIDDEN, 'DT', None), (PICKED, 'DT', 10), (PICKED, 'ALL', None), ('manager', 'ALL', 10)):
             with self.subTest(role=role, store=store):

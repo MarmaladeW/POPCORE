@@ -138,9 +138,16 @@ def batch_match_products():
     return jsonify({'results': raw_results})
 
 
+# fields=list: only what a row of the 产品 catalog shows (frontend Products/index.tsx). The whole record of 950 products
+# is 665 KB, most of it the search text; the list needs about a third of that. Edit reads the product by its id.
+LIST_FIELDS = ('id', 'sku', 'name_cn_en', 'jizhanming', 'price', 'ip_series', 'product_type', 'stock_form',
+               'stock_unit', 'identity_status', 'sub_item_count', 'created_at')
+
+
 @bp.route('/api/products/search')
 @login_required
 def search_products():
+    list_only = request.args.get('fields') == 'list'
     q             = request.args.get('q', '').strip().lower()
     series        = request.args.get('series', '').strip()
     product_type  = request.args.get('product_type', '').strip()
@@ -224,6 +231,8 @@ def search_products():
                 if not stock_visible:
                     hide_quantities(r, 'upstairs_qty')
         con.close()
+        if list_only:
+            rows = [{field: r[field] for field in LIST_FIELDS} for r in rows]
         return jsonify(rows)
 
     tokens = q.split()
@@ -332,6 +341,8 @@ def search_products():
                 hide_quantities(c, 'upstairs_qty')
 
     con.close()
+    if list_only:
+        final = [{field: c[field] for field in LIST_FIELDS} for c in final]
     return jsonify(final)
 
 
