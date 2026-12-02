@@ -657,15 +657,21 @@ def update_product(pid):
     identity_fields = {
         'series_id', 'stock_form', 'stock_unit', 'design_name', 'identity_status'
     }
+    from inventory_catalog import read_boxes_per_set, save_set_size
+    from inventory_commands import InventoryError
     updates = {k: v for k, v in data.items() if k in allowed}
     if 'brand' in updates:
         updates['brand'] = canonical_brand(updates['brand'])
     identity_updates = {k: v for k, v in data.items() if k in identity_fields}
     if not updates and not identity_updates:
         return jsonify({'error': 'Nothing to update'}), 400
+    # 盒/端 is the 整端 record's number too, so it is saved with the set (save_set_size), after the rest.
+    set_size = 'boxes_per_dan' in updates
+    sealed_set = None
 
     con = get_db()
     try:
+        boxes = read_boxes_per_set(updates.pop('boxes_per_dan')) if set_size else None
         con.execute('BEGIN IMMEDIATE')
         cur = con.cursor()
         cur.execute('SELECT * FROM products WHERE id = ?', (pid,))
@@ -704,10 +710,15 @@ def update_product(pid):
                 f'UPDATE products SET {set_clause} WHERE id = ?',
                 [*updates.values(), pid],
             )
+        if set_size:
+            sealed_set = save_set_size(con, pid, boxes)
         con.commit()
     except CatalogConflict as exc:
         con.rollback()
         return jsonify({'error': str(exc), 'code': exc.code}), 409
+    except InventoryError as exc:
+        con.rollback()
+        return jsonify({'error': str(exc), 'code': exc.code}), exc.status
     except ValueError as exc:
         con.rollback()
         return jsonify({'error': str(exc), 'code': 'invalid_input'}), 400
@@ -717,7 +728,8 @@ def update_product(pid):
                         'code': 'identity_conflict'}), 409
     finally:
         con.close()
-    return jsonify({'ok': True})
+    # sealed_set: what the save did to the product's 整端 (created / resized / aligned), else null.
+    return jsonify({'ok': True, 'sealed_set': sealed_set})
 
 # A POPCORE ID is a brand code and 4 digits, e.g. PM0651 (owner, 2026-10-24). Brand and series names
 # that name their code outright; any other series takes the code its products already carry.
@@ -787,6 +799,12 @@ def create_product():
 
     if not sku and not jizhanming and not name_cn_en:
         return jsonify({'error': '至少填写SKU、记账名或产品名称'}), 400
+    from inventory_catalog import read_boxes_per_set, save_set_size
+    from inventory_commands import InventoryError
+    try:
+        boxes_per_dan = read_boxes_per_set(boxes_per_dan_raw)
+    except InventoryError as exc:
+        return jsonify({'error': str(exc), 'code': exc.code}), exc.status
 
     try:
         price = float(price_raw) if price_raw not in (None, '', 'null') else None
@@ -825,27 +843,26 @@ def create_product():
     ])
 
     try:
-        boxes_per_dan = int(boxes_per_dan_raw) if boxes_per_dan_raw not in (None, '', 'null') else None
-    except (TypeError, ValueError):
-        boxes_per_dan = None
-
-    try:
         cur.execute('''
             INSERT INTO products (sku, name_cn_en, jizhanming, price, ip_series, product_type,
                                   brand, release_date, edition_size, channel, hidden,
-                                  style_notes, notes, boxes_per_dan, search_blob)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                  style_notes, notes, search_blob)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (sku, name_cn_en, jizhanming, price, ip_series, product_type,
-              brand, release_date, edition_size, channel, hidden, style_notes, notes,
-              boxes_per_dan, search_blob))
+              brand, release_date, edition_size, channel, hidden, style_notes, notes, search_blob))
         new_id = cur.lastrowid
-        result = {'ok': True, 'id': new_id, 'sku': sku}
+        # A new blind box with 盒/端 gets its 整端 <SKU>-SET in the same save: the size is asked once.
+        sealed_set = save_set_size(con, new_id, boxes_per_dan)
+        result = {'ok': True, 'id': new_id, 'sku': sku, 'sealed_set': sealed_set}
         if request_key:
             _remember(con, request_key, 'product_create', new_id, request.jwt_payload, digest, result)
         con.commit()
     except sqlite3.IntegrityError:
         con.close()
         return jsonify({'error': f'SKU {sku} 已存在'}), 409
+    except InventoryError as exc:
+        con.close()
+        return jsonify({'error': str(exc), 'code': exc.code}), exc.status
 
     con.close()
     return jsonify(result), 201

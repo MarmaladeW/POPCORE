@@ -170,16 +170,18 @@ async def create_once_and_sort_flow(browser):
     state = {'api_payload': lambda path, query, request: rows if path == '/api/products/search'
              else foundation_payload(path, query, False)}
     context, page = await context_with_api(browser, state, viewport={'width': 1440, 'height': 1000}, auth={'role': 'manager'})
-    keys, release = [], asyncio.Event()
+    keys, bodies, release = [], [], asyncio.Event()
 
     async def create(route):
         if route.request.method != 'POST':
             await route.fallback(); return
         keys.append(route.request.headers.get('idempotency-key'))
+        bodies.append(route.request.post_data_json)
         if len(keys) == 1:
             await route.abort('failed'); return  # saved on the server, the answer lost on the way
         await release.wait()
-        await route.fulfill(status=201, json={'ok': True, 'id': 4, 'sku': 'PM0004'})
+        await route.fulfill(status=201, json={'ok': True, 'id': 4, 'sku': 'PM0004', 'sealed_set': {
+            'change': 'created', 'set_product_id': 5, 'set_sku': 'PM0004-SET', 'boxes_per_set': 12}})
     await page.route('**/api/products', create)
     names = page.locator('.pc-prod-name strong')
     sort = page.get_by_role('combobox', name='Sort products')
@@ -208,7 +210,14 @@ async def create_once_and_sort_flow(browser):
 
         await page.get_by_role('button', name='Add Product').click()
         dialog = page.get_by_role('dialog')
-        await dialog.get_by_label('Full Product Name').fill('Pressed twice')
+        await expect(dialog.get_by_text('新增产品 Add product', exact=True)).to_be_visible()
+        await dialog.get_by_label('全名 Full name').fill('Pressed twice')
+        # 盒/端 is asked once: a blind box's number makes its 整端 in the same save, and the window says so.
+        await expect(dialog.get_by_label('盒/端 Boxes per set')).to_have_count(0)
+        await dialog.get_by_text('盲盒 Blind box', exact=True).click()
+        await dialog.get_by_label('盒/端 Boxes per set').fill('12')
+        await expect(dialog.get_by_role('status')).to_have_text('保存后生成整端 · 1 端 = 12 盒')
+        await page.screenshot(path=str(OUT / 'add-product-set-size.png'))
         await dialog.get_by_role('button', name='Create').click()
         await expect(page.get_by_text('Could not reach POPCORE. Press Create again: it will not be added twice.')).to_be_visible()
         await dialog.get_by_role('button', name='Create').click()
@@ -220,7 +229,8 @@ async def create_once_and_sort_flow(browser):
         await page.wait_for_timeout(300)
         assert len(keys) == 2, keys
         release.set()
-        await expect(page.get_by_text('Product created · PM0004')).to_be_visible()
+        await expect(page.get_by_text('已创建 Created · PM0004 · 已生成整端 PM0004-SET（1 端 = 12 盒）')).to_be_visible()
+        assert bodies[-1]['product_type'] == '盲盒' and bodies[-1]['boxes_per_dan'] == 12, bodies[-1]
         assert keys[0] and keys[0] == keys[1], keys
     finally:
         await context.close()

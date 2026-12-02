@@ -162,7 +162,8 @@ function SubItems({ product, onOpen, onSaved }: { product: ProductDetailData; on
       </li>)}
     </ul> : <p className="pc-sub-empty">None yet. Add them when you count or open boxes.</p>}
     {items.length > 0 && inventory && <p className="pc-sub-stock"><Link to={product.series_id ? `/stock?series_id=${product.series_id}` : `/stock?product_id=${product.id}`}>各位置库存 Stock by location →</Link></p>}
-    <RoleGuard minRole="manager"><SubItemAdd productId={product.id} canAddSealedSet={canAddSealedSet} onSaved={onSaved} />
+    <RoleGuard minRole="manager"><SubItemAdd key={product.id} productId={product.id} canAddSealedSet={canAddSealedSet}
+      boxesPerSet={product.boxes_per_dan} onSaved={onSaved} />
       <RemoveDesigns productId={product.id} designCount={items.filter(item => item.stock_form === 'confirmed_design').length} onDone={onSaved} /></RoleGuard>
   </>
 }

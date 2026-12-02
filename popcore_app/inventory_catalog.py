@@ -11,11 +11,11 @@ import uuid
 import design_prices
 from brands import canonical_brand
 from catalog_identity import (
-    FORMS_TO_UNITS, CatalogConflict, normalize_design_name, official_design_label, product_alias_text_sql,
-    update_product_identity,
+    FORMS_TO_UNITS, CatalogConflict, add_conversion, normalize_design_name, official_design_label,
+    product_alias_text_sql, update_product_identity,
 )
 from goods_operations import _begin, _replay, _remember
-from sealed_sets import create_sealed_set, sealed_set_item
+from sealed_sets import SET_SUFFIX, create_sealed_set, sealed_set_item
 from inventory_commands import (
     INVENTORY_DISPOSITIONS, InventoryConflict, InventoryError,
     InventoryValidationError, inventory_mode_for, require_inventory_access,
@@ -94,7 +94,7 @@ def series_inventory(con, actor, store_code, query='', series_id=None, product_i
     for row in con.execute(
         f'''SELECT id,sku,COALESCE(NULLIF(jizhanming,''),NULLIF(name_cn_en,''),sku) AS name,
                   jizhanming,name_cn_en,{product_alias_text_sql('products')} AS alias_text,
-                  series_id,stock_form,stock_unit,design_name,identity_status,created_at,
+                  series_id,stock_form,stock_unit,design_name,identity_status,boxes_per_dan,created_at,
                   (SELECT filename FROM hidden_images i WHERE i.product_id=products.id
                    ORDER BY CASE WHEN i.image_type='general' THEN 0 ELSE 1 END,i.id LIMIT 1) AS image_filename
            FROM products ORDER BY id'''):
@@ -391,6 +391,90 @@ def add_sealed_set(con, product_id, data, *, actor, request_key):
     except Exception:
         con.rollback()
         raise
+
+
+MAX_BOXES_PER_SET = 100
+
+
+def read_boxes_per_set(value):
+    """盒/端 as it is typed in Products: empty, or a whole number from 1 to 100."""
+    if value in (None, '', 'null'):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    try:
+        boxes = read_int(value, 'boxes_per_dan', minimum=1)
+    except ValueError:
+        boxes = None
+    if boxes is None or boxes > MAX_BOXES_PER_SET:
+        raise InventoryValidationError('盒/端 填 1 到 100 的整数。Boxes per set is a whole number from 1 to 100.')
+    return boxes
+
+
+def save_set_size(con, product_id, boxes):
+    """盒/端 saved on a product in 编辑 Edit or 新产品 Add (owner, 2026-12-02: "i have already set the box per set,
+    but i have to set it again, there is still no whole set ID"), inside the caller's transaction and after the
+    product's other fields were written. The set size is asked once, so the number and the 整端 record never part:
+
+    - A blind box with a number and no set gets its <SKU>-SET here, by the path 子项 → 整端 uses (sealed_set_for:
+      no stock is added). A reviewed blind box always. A product only typed 盲盒 becomes a verified blind box, as
+      it does there, so only when the number changed in this save, never as a side effect of another edit. A box
+      with no SKU, or whose <SKU>-SET is taken, keeps the number alone, as on the count card.
+    - With a set, another number corrects the set: its conversion in place while no stock document used it, else
+      as a new version (a used conversion is immutable, and every reader takes the latest), and the box's and the
+      set's 盒/端 with it. Sets already opened keep the size they were opened at. The set's price follows only
+      while it still was box price x boxes.
+    - With a set, the number cannot be cleared.
+    - A sealed set's own number is its box's: it is changed on the box, and nothing is written here.
+
+    `boxes` is None or 1..100 (read_boxes_per_set). Returns what happened to the set, or None when nothing did."""
+    product = con.execute('SELECT * FROM products WHERE id=?', (product_id,)).fetchone()
+    if product is None:
+        raise InventoryError('Product not found', 'not_found', 404)
+    form = product['stock_form']
+    if form == 'sealed_set':
+        return None
+    link = con.execute(
+        '''SELECT c.id, c.output_per_input, s.id AS set_id, s.sku AS set_sku, s.price AS set_price,
+                  s.boxes_per_dan AS set_boxes,
+                  EXISTS (SELECT 1 FROM inventory_document_lines l WHERE l.conversion_id=c.id) AS used
+           FROM product_conversions c JOIN products s ON s.id=c.source_product_id
+           WHERE c.target_product_id=? AND s.stock_form='sealed_set'
+           ORDER BY c.version DESC, c.id DESC LIMIT 1''', (product_id,)).fetchone()
+    if link is None:
+        changed = boxes != product['boxes_per_dan']
+        con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, product_id))
+        reviewed = (form, product['identity_status']) == ('random_box', 'verified')
+        untyped_box = form in (None, 'random_box') and (form or (product['product_type'] or '').strip() == '盲盒')
+        set_sku = f"{product['sku']}{SET_SUFFIX}" if product['sku'] else None
+        if (boxes is None or not (reviewed or (untyped_box and changed)) or not set_sku
+                or con.execute('SELECT 1 FROM products WHERE sku=?', (set_sku,)).fetchone()):
+            return None
+        return {'change': 'created', 'set_product_id': sealed_set_for(con, product_id, boxes),
+                'set_sku': set_sku, 'boxes_per_set': boxes}
+    was = link['output_per_input']
+    if boxes is None:
+        if product['boxes_per_dan'] is not None:
+            raise InventoryConflict(
+                f"它有整端 {link['set_sku']}（1 端 = {was} 盒），盒/端 不能留空。"
+                f"It has the whole set {link['set_sku']}: boxes per set cannot be empty.", 'set_size_required')
+        boxes = was  # The box never had the number its set has: it takes it.
+    if boxes == was == product['boxes_per_dan'] == link['set_boxes']:
+        return None
+    if boxes != was:
+        if link['used']:
+            try:
+                add_conversion(con, link['set_id'], product_id, boxes)
+            except CatalogConflict as exc:
+                raise InventoryConflict(str(exc), exc.code) from exc
+        else:
+            con.execute('UPDATE product_conversions SET output_per_input=? WHERE id=?', (boxes, link['id']))
+        if (product['price'] is not None and link['set_price'] is not None
+                and round(product['price'] * was, 2) == round(link['set_price'], 2)):
+            con.execute('UPDATE products SET price=? WHERE id=?', (round(product['price'] * boxes, 2), link['set_id']))
+    con.execute('UPDATE products SET boxes_per_dan=? WHERE id IN (?, ?)', (boxes, product_id, link['set_id']))
+    return {'change': 'resized' if boxes != was else 'aligned', 'set_product_id': link['set_id'],
+            'set_sku': link['set_sku'], 'boxes_per_set': boxes, 'was': was}
 
 
 def _product_references(con, product_id):
