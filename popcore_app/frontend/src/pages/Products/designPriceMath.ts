@@ -15,6 +15,47 @@ export function parseMoney(text: string): number | null {
 export const money = (cents: number | null | undefined) => cents == null ? '' : `$${(cents / 100).toFixed(2)}`
 export const plainMoney = (cents: number) => (cents / 100).toFixed(2)
 
+// The Toronto day a price was last set, from the UTC time the server kept: "Nov 14", with the year once that is
+// not this year ("Nov 14, 2025"). '' when there is no time. The formats are made once: a list draws hundreds of rows.
+const zone = 'America/Toronto'
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, month: 'short', day: 'numeric' })
+const dayYearFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, month: 'short', day: 'numeric', year: 'numeric' })
+const yearFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric' })
+const utcTime = (utc: string | null | undefined) => {
+  const time = utc ? new Date(`${utc.replace(' ', 'T')}Z`) : null
+  return time && !Number.isNaN(time.getTime()) ? time : null
+}
+export function setDay(utc: string | null | undefined, now: Date = new Date()) {
+  const time = utcTime(utc)
+  if (!time) return ''
+  return (yearFormat.format(time) === yearFormat.format(now) ? dayFormat : dayYearFormat).format(time)
+}
+// How recent a price is (owner, 2026-12-03: "just show how recent are they"): whole Toronto days since it was set,
+// and the words for it. Days up to two weeks (he reprices weekly, so days matter there), then weeks, months, years.
+// STALE_DAYS: a price this old is due for another look, and is shown in the warning colour.
+export const STALE_DAYS = 7
+const keyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+const dayNumber = (time: Date) => {
+  const [year, month, day] = keyFormat.format(time).split('-').map(Number)
+  return Date.UTC(year, month - 1, day) / 86_400_000
+}
+export function setAge(utc: string | null | undefined, now: Date = new Date()): { days: number; zh: string; stale: boolean } | null {
+  const time = utcTime(utc)
+  if (!time) return null
+  const days = Math.max(0, dayNumber(now) - dayNumber(time))
+  const zh = days === 0 ? '今天' : days === 1 ? '昨天' : days < 14 ? `${days}天前` : days < 63 ? `${Math.floor(days / 7)}周前`
+    : days < 365 ? `${Math.floor(days / 30)}个月前` : `${Math.floor(days / 365)}年前`
+  return { days, zh, stale: days >= STALE_DAYS }
+}
+
+// The same moment in full, for the hover text: "2026-11-14 02:28".
+const fullFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export function setTime(utc: string | null | undefined) {
+  const time = utcTime(utc)
+  return time ? fullFormat.format(time).replace(',', '') : ''
+}
+
 // The change from one price to another, in whole percent (+36, -12).
 export const percent = (from: number, to: number) => Math.round(100 * (to - from) / from)
 

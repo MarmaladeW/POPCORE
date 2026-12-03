@@ -1,7 +1,36 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { adjust, effectText, parseMoney, percent, placePaste, readPaste } from './designPriceMath.ts'
+import { adjust, effectText, parseMoney, percent, placePaste, readPaste, setAge, setDay, setTime } from './designPriceMath.ts'
+
+test('how recent a price is counts Toronto days, and a week-old price is due for another look', () => {
+  const now = new Date('2026-12-03T17:00:00Z') // noon on 3 Dec in Toronto
+  const age = (utc: string) => { const found = setAge(utc, now); return found && [found.zh, found.stale] }
+  assert.deepEqual(age('2026-12-03 06:00:00'), ['今天', false])
+  assert.deepEqual(age('2026-12-03 02:59:00'), ['昨天', false]) // 9:59 pm on 2 Dec in Toronto
+  assert.deepEqual(age('2026-11-30 20:00:00'), ['3天前', false])
+  assert.deepEqual(age('2026-11-27 20:00:00'), ['6天前', false])
+  assert.deepEqual(age('2026-11-26 20:00:00'), ['7天前', true])
+  assert.deepEqual(age('2026-11-20 20:00:00'), ['13天前', true])
+  assert.deepEqual(age('2026-11-14 07:28:41'), ['2周前', true])
+  assert.deepEqual(age('2026-10-02 12:00:00'), ['8周前', true])
+  assert.deepEqual(age('2026-09-30 12:00:00'), ['2个月前', true])
+  assert.deepEqual(age('2025-11-30 12:00:00'), ['1年前', true])
+  assert.deepEqual(age('2026-12-04 12:00:00'), ['今天', false]) // a clock that is ahead never gives a negative age
+  assert.equal(setAge(null, now), null)
+  assert.equal(setAge('never', now), null)
+})
+
+test('the day a price was last set is the Toronto day, with its year once that is not this year', () => {
+  const now = new Date('2026-12-03T03:00:00Z')
+  assert.equal(setDay('2026-11-14 07:28:41', now), 'Nov 14')
+  assert.equal(setDay('2026-12-03 02:59:00', now), 'Dec 2') // late evening in Toronto is still the day before in UTC
+  assert.equal(setDay('2025-12-30 18:00:00', now), 'Dec 30, 2025')
+  assert.equal(setDay('2026-01-01 03:00:00', now), 'Dec 31, 2025') // 10 pm on New Year's Eve in Toronto
+  for (const none of [null, undefined, '', 'never']) assert.equal(setDay(none, now), '')
+  assert.equal(setTime('2026-11-14 07:28:41'), '2026-11-14 02:28')
+  assert.equal(setTime(null), '')
+})
 
 test('prices are read as typed or copied from a spreadsheet', () => {
   for (const [text, cents] of [['45.99', 4599], [' $45.99 ', 4599], ['CA$1,299', 129900], ['45', 4500], ['45.5', 4550],

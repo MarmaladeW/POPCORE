@@ -266,6 +266,37 @@ class DesignPriceTests(WebsiteSyncTests):
                           rows['PM0100-06']['set_by']), ('set', 12000, True, 'auth0|manager'))
         self.assertFalse(rows['PM0100-04']['changed_today'])
 
+    def test_each_design_says_when_its_price_was_last_set_and_by_whom_or_that_nothing_was_recorded(self):
+        """Owner, 2026-12-02: "show when was the last time the confirmed option's price was updated". A price a
+        manager set carries its time and the person's name; the person reading is told it was them, so the screen
+        can leave their own name out. A design still at the price it was made with has no time, and neither has one
+        whose price was changed some other way since: nothing recorded when, so no date is given. A price set by a
+        script has its time and no name. Reading the list writes nothing."""
+        with closing(self.connect()) as con:
+            con.execute("INSERT INTO employees(auth0_id, name) VALUES ('auth0|manager', 'Wen')")
+            con.commit()
+        self.assertEqual(self.prices({'PM0100-04': 6000, 'PM0100-05': 3000}).status_code, 200)
+        with closing(self.connect()) as con:
+            con.execute("UPDATE design_prices SET set_at='2026-11-14 07:28:41' WHERE product_id=?", (self.sun,))
+            con.execute("UPDATE products SET price=31 WHERE id=?", (self.moon,))  # a script moved Moon's price since
+            con.execute("""INSERT INTO design_prices(product_id, cents, previous_cents, source, set_by, set_at)
+                           VALUES (?, 2099, 2099, 'design_prices', 'popcore:website-before', '2026-11-11 23:46:35')""",
+                        (self.star,))
+            con.commit()
+            before = con.execute('SELECT COUNT(*), MAX(id) FROM design_prices').fetchone()[:]
+        keys = ('state', 'set_at', 'set_by_name', 'set_by_me')
+        rows = self.by_sku()
+        self.assertEqual({sku: tuple(rows[sku][key] for key in keys) for sku in rows}, {
+            'PM0100-03': ('unset', None, None, False),
+            'PM0100-04': ('set', '2026-11-14 07:28:41', 'Wen', True),
+            'PM0100-05': ('elsewhere', None, None, False),
+            'PM0100-06': ('set', '2026-11-11 23:46:35', None, False)})
+        # Another person reading the same list sees the name and is not told it was them.
+        other = {design['sku']: design for design in self.designs('admin').get_json()['designs']}
+        self.assertEqual(tuple(other['PM0100-04'][key] for key in keys), ('set', '2026-11-14 07:28:41', 'Wen', False))
+        with closing(self.connect()) as con:
+            self.assertEqual(con.execute('SELECT COUNT(*), MAX(id) FROM design_prices').fetchone()[:], before)
+
     def test_a_save_is_refused_as_a_whole_when_a_price_changed_since_the_page_loaded(self):
         response = self.prices({'PM0100-04': 3000, 'PM0100-05': 3100}, stale=True)
         self.assertEqual((response.status_code, response.get_json()['code']), (409, 'prices_changed'))

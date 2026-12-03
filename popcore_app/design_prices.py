@@ -89,11 +89,18 @@ def _local_day(utc):
         return None
 
 
-def listing(con):
-    """Every confirmed design with its box, its price, whether a manager set it, and its website items."""
+def listing(con, actor_sub=None):
+    """Every confirmed design with its box, its price, whether a manager set it, and its website items.
+
+    When the price was last updated (owner, 2026-12-02: "show when was the last time the confirmed option's price was
+    updated") is set_at, with who set it (set_by_name, and set_by_me for the person reading). Only a price a manager
+    set has one: design_prices is the one record of a design's price, and the database's own price history leaves
+    designs out. A design that still carries what it was made with, or whose price moved some other way since, has
+    set_at None, and the screen says there is no record rather than showing a date nobody recorded."""
     import website_sync
     today = _today()
     set_prices = confirmed(con)
+    people = {row[0]: row[1] for row in con.execute('SELECT auth0_id, name FROM employees')}
     latest = {row[0]: row[1] for row in con.execute(
         """SELECT product_id, set_at FROM design_prices d WHERE id=(SELECT MAX(id) FROM design_prices
            WHERE product_id=d.product_id)""")}
@@ -118,6 +125,9 @@ def listing(con):
             # set: a manager set this price; elsewhere: one was set, and the price changed some other way since.
             'state': 'set' if mark else 'elsewhere' if changed else 'unset',
             'set_at': mark['set_at'] if mark else None, 'set_by': mark['set_by'] if mark else None,
+            # A script's name (a price taken over from the website, a review) is no person: no name then.
+            'set_by_name': people.get(mark['set_by']) if mark else None,
+            'set_by_me': bool(mark and actor_sub and mark['set_by'] == actor_sub),
             'changed_today': bool(changed and _local_day(changed) == today),
             'secret': bool(SECRET.search(row['design_name'] or '')),
             'web': web.get(row['id'], []),
