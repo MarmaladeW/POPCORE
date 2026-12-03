@@ -80,6 +80,32 @@ which they could still change shifts inside the window.
   have a use left this month (`staff_discount_none_left`).
 - 补录 (`POST /api/sale-documents`) is for managers; a staff checkout is always dated today.
 
+## 在这家店: 排班 includes 门店操作
+
+Owner, 2026-12-02 (popcore-work#212): the site asked the same fact twice, a 排班 tick and a 门店操作 tick per store, and
+someone scheduled at a store still could not work there until the second was ticked. 排班 at a store now includes
+门店操作 there; 门店操作 alone stays possible; 库存查看 (below) stays its own tick, and so does the store computer's.
+
+- 员工 → a person shows one pick per store, 在这家店: 不在 / 排班 + 操作 / 只操作, saved at once into the same two lists
+  as before (`employee_stores`, `inventory_access`). Someone who has not signed in yet has no schedule record: 不在 /
+  只操作 only. A store with no inventory locations has no 门店操作 to give: 不在 / 排班.
+- `PUT /api/employees/<id>/stores` from an admin also adds the 门店操作 grant at every store in the list (accounts only,
+  never an old schedule-only trainee record). It only adds: a store taken off the list keeps its grant, which is
+  只操作. From a manager the route saves the schedule only, as before (whether managers keep this route is open in
+  popcore-work#156).
+- `DELETE /api/inventory/access` answers 409 `scheduled_here` while the person is on that store's schedule (an active,
+  可排班 employee with that store), so the schedule comes off first. The store computer (a 查看者 is never 可排班) and
+  the website and Clover system accounts are never on a schedule.
+- Nothing stored was changed for this. A grant without a schedule is 只操作. An older schedule without a grant shows as
+  排班 + 操作 with a mark and gets its grant when an admin taps it or next saves that person's stores.
+
+What each check accepts is unchanged. The ledger, 移货, 盘点, 记一笔, checkout and Today take the 门店操作 grant only
+(`inventory_commands.require_inventory_access`). The legacy writes (日报 paste, 晚盘, restock sheets, legacy stock) take
+the grant, or the store on the person's 排班, or a shift there today (`store_access.can_write_legacy_store`).
+
+Open, not decided: someone with a shift today at a store that is neither on their 排班 nor granted can do the legacy
+writes there and not the others. This change leaves that as it was.
+
 ## 库存查看
 
 Stock numbers need the tick at that store. 移货 stays open to everyone with 门店操作权限 (owner, 2026-11-24) but
