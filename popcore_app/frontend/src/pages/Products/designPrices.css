@@ -75,7 +75,7 @@
 .pc-dp-compact .pc-dp-design small { color: var(--text-secondary); white-space: normal; }
 .pc-dp-compact .pc-dp-input { display: grid; }
 .pc-dp-compact .pc-dp-price { height: 36px; font-size: 16px; }
-.pc-dp-compact .pc-dp-input small { height: 13px; overflow: hidden; color: var(--text-secondary); line-height: 13px; text-align: right; white-space: nowrap; }
+.pc-dp-compact .pc-dp-input small { height: 13px; overflow: hidden; color: var(--text-secondary); line-height: 13px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .pc-dp-compact .pc-dp-input small.pc-dp-out { color: var(--status-out-ink); }
 .pc-dp-compact .pc-dp-box, .pc-dp-compact .pc-dp-box:has(.pc-dp-box-picks) { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 8px; padding: 6px 6px 6px 0; }
 .pc-dp-compact .pc-dp-box .pc-dp-pick { margin-block: -6px; margin-right: -8px; }

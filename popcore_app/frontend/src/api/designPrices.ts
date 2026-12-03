@@ -15,7 +15,9 @@ export interface DesignPriceRow {
   id: number; sku: string; name: string; box_id: number | null; price_cents: number | null
   // set: a manager set this price; unset: it still carries what it was created with (its box's price);
   // elsewhere: a price was set, then changed some other way, so it does not go to the website.
-  state: 'set' | 'unset' | 'elsewhere'; set_at: string | null; set_by: string | null; changed_today: boolean
+  // set_at: when the price was last updated (UTC), with who did it; null when nothing was recorded (unset, elsewhere).
+  state: 'set' | 'unset' | 'elsewhere'; set_at: string | null; set_by: string | null
+  set_by_name: string | null; set_by_me: boolean; changed_today: boolean
   secret: boolean; web: DesignWebItem[]
 }
 export interface DesignBox {

@@ -22,7 +22,7 @@ def _run(work):
 @bp.get('/api/design-prices')
 @role_required('manager')
 def design_price_list():
-    return _run(lambda con: jsonify(design_prices.listing(con)))
+    return _run(lambda con: jsonify(design_prices.listing(con, request.jwt_payload.get('sub'))))
 
 
 @bp.post('/api/design-prices/check')

@@ -15,6 +15,29 @@ export function parseMoney(text: string): number | null {
 export const money = (cents: number | null | undefined) => cents == null ? '' : `$${(cents / 100).toFixed(2)}`
 export const plainMoney = (cents: number) => (cents / 100).toFixed(2)
 
+// The Toronto day a price was last set, from the UTC time the server kept: "Nov 14", with the year once that is
+// not this year ("Nov 14, 2025"). '' when there is no time. The formats are made once: a list draws hundreds of rows.
+const zone = 'America/Toronto'
+const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, month: 'short', day: 'numeric' })
+const dayYearFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, month: 'short', day: 'numeric', year: 'numeric' })
+const yearFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric' })
+const utcTime = (utc: string | null | undefined) => {
+  const time = utc ? new Date(`${utc.replace(' ', 'T')}Z`) : null
+  return time && !Number.isNaN(time.getTime()) ? time : null
+}
+export function setDay(utc: string | null | undefined, now: Date = new Date()) {
+  const time = utcTime(utc)
+  if (!time) return ''
+  return (yearFormat.format(time) === yearFormat.format(now) ? dayFormat : dayYearFormat).format(time)
+}
+// The same moment in full, for the hover text: "2026-11-14 02:28".
+const fullFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export function setTime(utc: string | null | undefined) {
+  const time = utcTime(utc)
+  return time ? fullFormat.format(time).replace(',', '') : ''
+}
+
 // The change from one price to another, in whole percent (+36, -12).
 export const percent = (from: number, to: number) => Math.round(100 * (to - from) / from)
 

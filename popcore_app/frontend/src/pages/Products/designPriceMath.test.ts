@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { adjust, effectText, parseMoney, percent, placePaste, readPaste } from './designPriceMath.ts'
+import { adjust, effectText, parseMoney, percent, placePaste, readPaste, setDay, setTime } from './designPriceMath.ts'
+
+test('the day a price was last set is the Toronto day, with its year once that is not this year', () => {
+  const now = new Date('2026-12-03T03:00:00Z')
+  assert.equal(setDay('2026-11-14 07:28:41', now), 'Nov 14')
+  assert.equal(setDay('2026-12-03 02:59:00', now), 'Dec 2') // late evening in Toronto is still the day before in UTC
+  assert.equal(setDay('2025-12-30 18:00:00', now), 'Dec 30, 2025')
+  assert.equal(setDay('2026-01-01 03:00:00', now), 'Dec 31, 2025') // 10 pm on New Year's Eve in Toronto
+  for (const none of [null, undefined, '', 'never']) assert.equal(setDay(none, now), '')
+  assert.equal(setTime('2026-11-14 07:28:41'), '2026-11-14 02:28')
+  assert.equal(setTime(null), '')
+})
 
 test('prices are read as typed or copied from a spreadsheet', () => {
   for (const [text, cents] of [['45.99', 4599], [' $45.99 ', 4599], ['CA$1,299', 129900], ['45', 4500], ['45.5', 4550],

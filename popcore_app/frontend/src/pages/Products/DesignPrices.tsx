@@ -9,7 +9,7 @@ import Explain from '../../components/pc/Explain'
 import Icon from '../../components/pc/Icon'
 import PageHeader from '../../components/pc/PageHeader'
 import { ProductsTabs } from './ProductsNav'
-import { adjust, effectText, money, parseMoney, percent, placePaste, plainMoney, readPaste } from './designPriceMath'
+import { adjust, effectText, money, parseMoney, percent, placePaste, plainMoney, readPaste, setDay, setTime } from './designPriceMath'
 import './products.css'
 import './designPrices.css'
 
@@ -25,11 +25,6 @@ const filters: Array<{ value: Filter; zh: string; en: string }> = [
   { value: 'edited', zh: '已改未存', en: 'Edited, not saved' },
 ]
 const fold = (text: string | null | undefined) => (text || '').normalize('NFKC').toLocaleLowerCase()
-const day = (utc: string | null) => {
-  const time = utc ? new Date(`${utc.replace(' ', 'T')}Z`) : null
-  return time && !Number.isNaN(time.getTime())
-    ? time.toLocaleDateString('en-CA', { timeZone: 'America/Toronto', month: 'short', day: 'numeric' }) : ''
-}
 const failure = (cause: unknown) => (cause as { _serverMessage?: string })?._serverMessage
 
 type Edit = { cents: number | null; invalid: boolean }
@@ -64,18 +59,35 @@ function hint(design: DesignPriceRow, edit: Edit | undefined): { zh: string; en?
   return { zh: `${change > 0 ? '+' : ''}${change}%` }
 }
 
-function popcoreNote(design: DesignPriceRow, boxCents: number | null) {
-  if (design.state === 'set') return `已定价 Set ${day(design.set_at)}`
-  if (design.state === 'elsewhere') return '他处改过 · Changed elsewhere: not sent'
-  return design.price_cents !== null && design.price_cents === boxCents ? '盒价 · Box price, not its own' : '未定价 · Not set'
+// When the price was last updated (owner, 2026-12-02: "show when was the last time the confirmed option's price was
+// updated"). Only a price a manager set has a date, with who set it; the name is shown when it was someone other
+// than the person reading. Every other price (the box's copy, one made before prices were recorded, one a script
+// changed) says 无改价记录: there is no date to show, and none is made up.
+const setBy = (design: DesignPriceRow) => design.set_by_name && !design.set_by_me ? design.set_by_name : ''
+function lastSet(design: DesignPriceRow): { zh: string; title: string } | null {
+  if (design.state === 'set') return { zh: `改价 ${setDay(design.set_at)}`,
+    title: `Price last set ${setTime(design.set_at)}${design.set_by_name ? ` by ${design.set_by_name}` : ''}` }
+  if (design.price_cents === null) return null
+  return { zh: '无改价记录', title: design.state === 'elsewhere'
+    ? 'No record of when this price was set: it changed outside POPCORE’s price screens'
+    : 'No record of a price change: this is the price the design was made with' }
 }
 
-// The compact line's small text: where POPCORE's price comes from, then the website: 在售 when it is live there,
-// with its price only when that differs from POPCORE's. POPCORE's own price is the price box's grey text, so it
-// is spelled out only once something is typed over it.
+function popcoreNote(design: DesignPriceRow, boxCents: number | null) {
+  const by = setBy(design)
+  if (design.state === 'set') return `已定价 Set ${setDay(design.set_at)}${by && ` · ${by}`}`
+  if (design.state === 'elsewhere') return '他处改过 · Changed elsewhere: not sent'
+  if (design.price_cents === null) return '未定价 · Not set'
+  return `${design.price_cents === boxCents ? '盒价 Box price' : '未定价 Not set'} · 无改价记录`
+}
+
+// The compact line's small text: where POPCORE's price comes from (and who set it, when that was someone else),
+// then the website: 在售 when it is live there, with its price only when that differs from POPCORE's. POPCORE's own
+// price is the price box's grey text, so it is spelled out only once something is typed over it. The date the
+// price was last set sits under the price box (lastSet).
 function shortNote(design: DesignPriceRow, boxCents: number | null, typed: boolean) {
   const price = typed && design.price_cents !== null ? ` ${money(design.price_cents)}` : ''
-  if (design.state === 'set') return `已定价${price || ` ${day(design.set_at)}`}`
+  if (design.state === 'set') return `已定价${price}${setBy(design) && ` ${setBy(design)}`}`
   if (design.state === 'elsewhere') return `他处改过${price}`
   return `${design.price_cents !== null && design.price_cents === boxCents ? '盒价' : '未定价'}${price}`
 }
@@ -390,12 +402,12 @@ const BoxGroup = memo(function BoxGroup({ box, rows, drafts, selected, compact, 
   && before.rows.every((row, index) => row === after.rows[index] && before.drafts[row.id] === after.drafts[row.id]
     && before.selected.has(row.id) === after.selected.has(row.id)))
 
-// One design. Compact (phones first): tick · name over one small line · the price box with its hint under it.
-// Wide: the same facts in columns, one line tall.
+// One design. Compact (phones first): tick · name over one small line · the price box, and under it when the price
+// was last set, which gives way to the hint once a price is typed. Wide: the same facts in columns, one line tall.
 const DesignRow = memo(function DesignRow({ row, boxCents, draft, picked, compact, onType, onPaste, onToggle }: {
   row: DesignPriceRow; boxCents: number | null; draft: string | undefined; picked: boolean; compact: boolean
 } & RowActions) {
-  const edit = draft === undefined ? undefined : editOf(draft), note = hint(row, edit)
+  const edit = draft === undefined ? undefined : editOf(draft), note = hint(row, edit), when = lastSet(row)
   const cell = compact ? undefined : 'cell'
   const tick = <label className="pc-dp-pick" role={cell}><Tick label={`Select ${row.name}`} checked={picked} onChange={on => onToggle([row], on)} /></label>
   const name = <strong>{row.name}{row.secret && <span className="pc-prod-secret">隐藏</span>}</strong>
@@ -409,12 +421,13 @@ const DesignRow = memo(function DesignRow({ row, boxCents, draft, picked, compac
     <div className="pc-dp-design">{name}
       <small>{row.sku} · <span className={row.state === 'elsewhere' ? 'pc-dp-warn' : undefined}>{shortNote(row, boxCents, !!edit)}</span>
         {shortWeb(row).map(text => ` · ${text}`)}</small></div>
-    <div className="pc-dp-input">{price}<small className={tone} aria-live="polite">{note?.zh}</small></div>
+    <div className="pc-dp-input">{price}{note || !when ? <small className={tone} aria-live="polite">{note?.zh}</small>
+      : <small>{when.zh}</small>}</div>
   </div>
   return <div className={className} role="row">
     {tick}
     <div className="pc-dp-design" role="cell">{name}<small>{row.sku}</small></div>
-    <div className="pc-dp-num pc-dp-popcore" role="cell"><small className={row.state === 'elsewhere' ? 'pc-dp-warn' : undefined}>{popcoreNote(row, boxCents)}</small>
+    <div className="pc-dp-num pc-dp-popcore" role="cell"><small className={row.state === 'elsewhere' ? 'pc-dp-warn' : undefined} title={when?.title}>{popcoreNote(row, boxCents)}</small>
       <strong>{money(row.price_cents) || '—'}</strong></div>
     <div className="pc-dp-num pc-dp-web" role="cell">{row.web.length ? row.web.map(item => <span key={item.wc_id}>
       <small>{item.published ? '在售 Live' : '草稿 Draft'}{item.sale_cents !== null ? ` · sale ${money(item.sale_cents)}` : ''}</small>
