@@ -23,6 +23,16 @@ Products → Export identity sheet and Import identity sheet (managers and admin
 
 Local checks: `test_identity_sheet.py` and `tests/browser/check_identity_sheet.py` (real Flask API, disposable SQLite, mocked authentication).
 
+## 产品 → 编辑 Edit asks each fact once (owner, 2026-12-02, popcore-work#209)
+
+- **这是什么 Kind** is one control (盲盒 / 整端 / 确认款 / 普通) where 产品类型, 形态 and 单位 asked the same thing. Its value is the product's `stock_form`; a product with none yet shows 盲盒 while its 类型 starts with `盲盒`. 类型 stays, as the category, for every kind. The unit is never asked: `update_product_identity` takes it from the form (`FORMS_TO_UNITS`) when a form is sent without one, and clears it with the form; a form sent as it already is leaves the stored unit alone, and a pair that does not match is still refused. A new product stores no form (盲盒 is kept in its 类型, as before).
+- **The window sends only what the person changed.** Each field is compared with what the product holds, and a save with no difference sends nothing (没有改动). `stock_form` goes only when the Kind was picked in the window or the product is being set to 已核对; 盒/端 only when its field is on screen and the number changed. Changing the Kind away from 盲盒 hides 盒/端 and keeps the stored number and the 类型.
+- **What the 图鉴 Dex holds is read, not typed.** 隐藏款数, 小隐藏, 大隐藏 and 发售日期 are no longer asked. Their columns and stored values stay and the API still takes them; the product page shows the Dex entry's secret designs, odds and release date (`product_dex.facts`, `dex` on `GET /api/products/<id>`; a design or a 整端 reads through its box) and falls back to the stored values when the Dex has none.
+- **IP 系列 is the product's own word.** A blank one is offered the Dex IP in the window and saved only with it; one that is filled is never replaced, and the Dex IP is named beside it. `scripts/list_ip_blanks.py --db PATH` lists the blanks the Dex can fill (read-only); `--apply --backup NEW_PATH` prints what it will write, takes a checked backup, and fills only blanks. Applying it is the owner's go.
+- **Pictures.** Wherever a product picture is returned, `image_url` carries the Dex picture beside the uploaded one (`image_filename` / `image`), which still wins. The 产品 list's upload window is gone; the upload routes, `hidden_images`, the files and the backup code stay.
+
+Local checks: `test_product_dex.py` and `tests/browser/check_product_kind.py` (real Flask API, disposable SQLite, mocked authentication).
+
 Products → Sync from Google Sheet is available to managers and admins on desktop and mobile. It retains its separate preview and confirmation steps. Catalog controls remain available when the selected store's stock cannot be read; unavailable stock is shown as unknown.
 
 ## Series and confirmed designs
