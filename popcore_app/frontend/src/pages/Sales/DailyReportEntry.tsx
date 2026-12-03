@@ -1090,7 +1090,7 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
       <Alert type="info" showIcon style={{ marginBottom: 12 }}
         message="名称记忆：你接受的名字会被记住。同一家店、同一个分区下次自动确认；别的店或分区先问一次，已经选好。"
         description={<>Picks are saved only when this report saves; a preview saves nothing. A different product replaces the old pick.
-          See, change or forget picks in <Link to="/sales/name-picks">名称记忆 Name picks</Link>.</>} />
+          See, change or forget picks in <Link to="/sales/names">名称记忆 Name picks</Link>.</>} />
 
       {/* Unknown section classification alerts */}
       {unknowns.filter(u => u.resolvedSection === null).map(u => (

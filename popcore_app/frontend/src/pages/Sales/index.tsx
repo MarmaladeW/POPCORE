@@ -22,7 +22,6 @@ import { cashDifference, hasReportNotes, REPORT_NOTE_SECTIONS } from './dailyRep
 import RoleGuard from '../../components/RoleGuard'
 import { useAppStore } from '../../store'
 import DailyReportEntry from './DailyReportEntry'
-import AliasManager from './AliasManager'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import Explain from '../../components/pc/Explain'
 import PageHeader from '../../components/pc/PageHeader'
@@ -90,7 +89,6 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
   const [pendingPos,   setPendingPos]   = useState(0)
   const [pendingCash,  setPendingCash]  = useState(0)
   const [importMode,   setImportMode]   = useState(false)
-  const [aliasMode,    setAliasMode]    = useState(false)
   const [exportFrom,   setExportFrom]   = useState<Dayjs>(dayjs().subtract(30, 'day'))
   const [exportTo,    setExportTo]    = useState<Dayjs>(dayjs())
   const [localEdits,  setLocalEdits]  = useState<Record<number, { pos: number; cash: number }>>({})
@@ -104,8 +102,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
   const mounted = useRef(true)
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
-  const [aliasSaving, setAliasSaving] = useState(false)
-  const busy = saving || aliasSaving
+  const busy = saving
   const [mutationError, setMutationError] = useState('')
   const [denied, setDenied] = useState(false)
   const editing = Object.keys(localEdits).length > 0
@@ -402,9 +399,8 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
     </div>
   </section>
   const headerActions = <>
-    <Link className="pc-btn" to="/sales/name-picks">名称记忆 <span className="pc-desk-only">Name picks</span></Link>
-    <Link className="pc-btn" to="/sales/matching">核对旧名称 <span className="pc-desk-only">Review past names</span></Link>
-    <Button disabled={busy} aria-pressed={aliasMode} onClick={() => setAliasMode(value => !value)}>{aliasMode ? '收起名称对应' : '名称对应'} <span className="pc-desk-only">{aliasMode ? 'Hide name mappings' : 'Manage name mappings'}</span></Button>
+    {/* 名称记忆, 名称对应 and 核对旧名称 are one screen (popcore-work#211). */}
+    <Link className="pc-btn" to="/sales/names">名称 <span className="pc-desk-only">Names</span></Link>
     {!isAll && <Button type="primary" disabled={busy || editing} onClick={() => setImportMode(true)}><Icon name="plus" size={16} />导入日报 <span className="pc-desk-only">Import report</span></Button>}
   </>
 
@@ -414,13 +410,6 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
       <SalesTabs />
       <Explain>Review pasted daily summaries for {selectedStore?.name}. Saved report prices estimate product value; payment totals and refunds are in 报表 Insights.</Explain>
       {isMobile && <div className="pc-hist-phone-actions">{headerActions}</div>}
-      {/* Alias Manager panel */}
-      {aliasMode && (
-        <div className="pc-panel pc-hist-aliases">
-          <AliasManager onBusyChange={setAliasSaving} />
-        </div>
-      )}
-
       {mutationError && <Alert role="alert" type="error" showIcon message={mutationError} style={{marginBottom:16}} />}
       {isAll && <p className="pc-notice">Viewing all stores combined. Select a store to add or edit sales.</p>}
       <div className="pc-hist-grid">

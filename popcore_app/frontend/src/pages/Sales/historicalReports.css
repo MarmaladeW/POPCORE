@@ -2,7 +2,6 @@
 .pc-hist-intro { margin: -8px 0 16px; color: var(--text-tertiary); font-size: 12px; line-height: 1.5; }
 .pc-hist-phone-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .pc-hist-phone-actions > * { flex: 1 1 auto; }
-.pc-hist-aliases { margin-bottom: 12px; padding: 12px; }
 .pc-hist-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; align-items: start; }
 .pc-hist-side, .pc-hist-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .pc-hist-main > * { margin-bottom: 0 !important; }

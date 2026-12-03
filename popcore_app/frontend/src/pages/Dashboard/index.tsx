@@ -118,7 +118,7 @@ export default function DashboardPage() {
           </>}
         {admin && <nav className="pc-hm-links" aria-label="Manager review">
           {phone && <Link to="/reports">报表 Insights &amp; reports</Link>}
-          <Link to="/sales/matching">核对旧销售名称 Review past sales names</Link>
+          <Link to="/sales/names/past">核对旧销售名称 Review past sales names</Link>
         </nav>}
       </div>
       {staff && <aside className="pc-hm-side"><MyShifts key={`${user?.sub}:${role}`} outside={phone} />{admin && <StoreActivityPanel />}</aside>}

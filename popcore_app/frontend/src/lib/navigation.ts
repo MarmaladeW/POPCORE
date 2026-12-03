@@ -41,7 +41,7 @@ const item = {
   watchList: { key: '/watch-list', zh: '可疑人员', en: 'Watch list', icon: 'eye' },
   // Who did what at the store, like the group chat (owner, 2026-11-20). Admins only (owner, 2026-11-26).
   activity: { key: '/activity', zh: '动态', en: 'Activity', icon: 'clock' },
-  // 销售 opens its first tab, 每日汇总; 历史日报 (/sales) is its other tab. Admins only (owner, 2026-11-26): a manager
+  // 销售 opens its first tab, 每日汇总; 历史日报 (/sales) is its other tab, and 名称 Names (/sales/names) opens from it. Admins only (owner, 2026-11-26): a manager
   // has 汇总 (their own records) like staff. The old 收工 (/closing) left the menus on 2026-11-27 (owner: "Drop 收工
   // instead"); the 收工 above took its place on 2026-11-28, and /closing now opens it. A saved closing still opens
   // by its link (/closing?closing_id=…).
@@ -73,6 +73,11 @@ export const movedAddresses: Record<string, string> = {
   '/today': '/', '/closing': '/closeout', '/sales/entry': '/checkout',
   '/incoming': '/move', '/incoming/display': '/move', '/claw': '/move', '/stock/claw': '/move',
 }
+
+// 名称记忆 and 核对旧名称 are tabs of 名称 Names now, beside 名称对应 (popcore-work#211): one screen for "which product
+// does this 日报 name mean". The admin's, as each was; what the old address asked for (a pasted day, dates, a search)
+// carries over. Kept apart from `movedAddresses`, whose screens every staff menu offers.
+export const movedToNames: Record<string, string> = { '/sales/name-picks': '/sales/names', '/sales/matching': '/sales/names/past' }
 
 export function railGroups(access: NavAccess): NavGroup[] {
   if (!access.staff) return [
@@ -130,8 +135,9 @@ export function activeSection(pathname: string, manager: boolean, inventory = tr
   // 盘点 Stocktake and its 分区盘点 are 库存's (owner, 2026-12-01: one 盘点, opened from 库存).
   if (pathname === '/count' || pathname.startsWith('/count/')) return '/stock'
   if (pathname === '/checkout/history' || pathname === '/sales/quick' || pathname === '/special-orders' || pathname === '/checkout/cash-exchange') return '/checkout'
-  if (pathname === '/closing' || pathname === '/sales' || pathname === '/sales/report-stock' || pathname === '/sales/name-picks' || pathname === '/sales/web-orders') return '/summary'
-  if (pathname === '/sales/matching') return '/reports'
+  if (pathname === '/closing' || pathname === '/sales' || pathname === '/sales/report-stock' || pathname === '/sales/web-orders') return '/summary'
+  // 名称 Names opens from 历史日报, so it is 销售's; 核对旧名称 used to light up 报表.
+  if (pathname === '/sales/names' || pathname.startsWith('/sales/names/') || pathname in movedToNames) return '/summary'
   if (pathname.startsWith('/goods/receiving') || pathname.startsWith('/goods/transfers')) return '/move'
   if (pathname.startsWith('/goods/')) return '/stock'
   if (pathname.startsWith('/trades/cases/')) return '/trades'

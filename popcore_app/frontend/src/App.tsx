@@ -18,7 +18,7 @@ import { operationsTheme } from './theme/operations'
 import './styles/operations.css'
 import { hereState } from './lib/returnTo'
 import { keepDrop } from './lib/keep'
-import { movedAddresses } from './lib/navigation'
+import { movedAddresses, movedToNames } from './lib/navigation'
 import PagePlaceholder from './components/pc/PagePlaceholder'
 
 // Each page sits in its own Suspense. A section switch then draws the frame (top bar, the tapped tab) and the
@@ -53,10 +53,9 @@ const SectionsPage=lazyScreen(()=>import('./pages/Count/Sections'))
 const SectionCountPage=lazyScreen(()=>import('./pages/Count/SectionCount'))
 const LossPage=lazyScreen(()=>import('./pages/Stock/LossPage'))
 const ValuePage=lazyScreen(()=>import('./pages/Stock/ValuePage'))
-const HistoricalMatchReview=lazyScreen(()=>import('./pages/Sales/HistoricalMatchReview'))
 const SalesPage=lazyScreen(()=>import('./pages/Sales'))
 const ReportStockPage=lazyScreen(()=>import('./pages/Sales/ReportStock'))
-const NamePicksPage=lazyScreen(()=>import('./pages/Sales/NamePicks'))
+const NamesPage=lazyScreen(()=>import('./pages/Sales/Names'))
 const WebsitePage=lazyScreen(()=>import('./pages/Website'))
 const WebOrderRecordsPage=lazyScreen(()=>import('./pages/Sales/WebOrderRecords'))
 const WebOrdersPage=lazyScreen(()=>import('./pages/WebOrders'))
@@ -82,10 +81,11 @@ const TradeCasePage=lazyScreen(()=>import('./pages/Trades/TradeCase'))
 const ReportsPage=lazyScreen(()=>import('./pages/Reports'))
 
 // An old address opens the screen that took its place (popcore-work#210). Someone that screen is closed to goes
-// home, so a redirect never ends on a page the person cannot open.
-function Moved({ to, minRole = 'staff' }: { to: string; minRole?: Role }) {
-  const open = useHasRole(minRole)
-  return <Navigate to={open || to === '/' ? to : '/'} replace />
+// home, so a redirect never ends on a page the person cannot open. `keepQuery` carries what the old address asked
+// for (a pasted day, dates, a search) to the new screen.
+function Moved({ to, minRole = 'staff', keepQuery = false }: { to: string; minRole?: Role; keepQuery?: boolean }) {
+  const open = useHasRole(minRole), { search } = useLocation()
+  return <Navigate to={open || to === '/' ? `${to}${keepQuery ? search : ''}` : '/'} replace />
 }
 
 // The old 收工 gave way to 收工 Close out (/closeout). A saved closing still opens by its link
@@ -250,11 +250,14 @@ function AppInner() {
           {/* Sales, reports, stock value, 动态 and the 网站 page are the admin's (owner, 2026-11-26). */}
           <Route path="/reports"        element={<RoleRoute minRole="admin" element={<ReportsPage />} />} />
           <Route path="/sales"          element={<RoleRoute minRole="admin" element={<SalesPage />} />} />
-          <Route path="/sales/matching" element={<RoleRoute minRole="admin" element={<HistoricalMatchReview />} />} />
           <Route path="/sales/day/:date" element={<SalesDayMoved />} />
           <Route path="/sales/web-orders" element={<RoleRoute minRole="admin" element={<WebOrderRecordsPage />} />} />
           <Route path="/sales/report-stock" element={<RoleRoute minRole="admin" element={<ReportStockPage />} />} />
-          <Route path="/sales/name-picks" element={<RoleRoute minRole="admin" element={<NamePicksPage />} />} />
+          {/* 名称 Names (popcore-work#211): 名称记忆 · 名称对应 · 核对旧名称 on one screen, the admin's as each was. */}
+          <Route path="/sales/names" element={<RoleRoute minRole="admin" element={<NamesPage />} />} />
+          <Route path="/sales/names/:tab" element={<RoleRoute minRole="admin" element={<NamesPage />} />} />
+          {Object.entries(movedToNames).map(([from, to]) =>
+            <Route key={from} path={from} element={<Moved minRole="admin" keepQuery to={to} />} />)}
           <Route path="/website" element={<RoleRoute minRole="admin" element={<WebsitePage />} />} />
           <Route path="/web-orders" element={<BoardRoute element={<WebOrdersPage />} />} />
           <Route path="/watch-list" element={<RoleRoute minRole="viewer" element={<WatchListPage />} />} />
