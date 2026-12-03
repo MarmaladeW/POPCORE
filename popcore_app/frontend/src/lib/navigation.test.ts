@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeSection, bottomItems, checkoutSections, homeShortcuts, inventorySections, moreItems, movedAddresses, railGroups, removedFromMenus, type NavAccess } from './navigation.ts'
+import { activeSection, bottomItems, checkoutSections, homeShortcuts, inventorySections, moreItems, movedAddresses, movedToNames, railGroups, removedFromMenus, type NavAccess } from './navigation.ts'
 
 const roles: Record<string, NavAccess> = {
   viewer: { staff: false, manager: false, admin: false, inventory: false },
@@ -62,6 +62,17 @@ test('every old address opens the screen that took its place, one the staff menu
     }
     // The section the new screen lights up is its own.
     assert.equal(activeSection(to, false), to)
+  }
+})
+
+test('名称记忆 and 核对旧名称 open their tab of 名称 Names, which is 销售\'s and in no menu', () => {
+  assert.deepEqual(movedToNames, { '/sales/name-picks': '/sales/names', '/sales/matching': '/sales/names/past' })
+  for (const [from, to] of Object.entries(movedToNames)) {
+    assert.ok(!(to in movedToNames) && !(to in movedAddresses), `${from} lands on another old address`)
+    assert.ok(!(from in movedAddresses), `${from} is moved twice`)
+    for (const access of Object.values(roles)) {
+      for (const key of [from, to]) assert.ok(!rail(access).includes(key) && !phone(access).includes(key), `${key} in a menu`)
+    }
   }
 })
 
@@ -146,9 +157,11 @@ test('nested pages light up their section', () => {
   assert.equal(activeSection('/goods/receiving', false), '/move')
   assert.equal(activeSection('/restock', false), '/closeout')
   assert.equal(activeSection('/sales', true), '/summary')
-  assert.equal(activeSection('/sales/name-picks', true), '/summary')
   assert.equal(activeSection('/sales/web-orders', true), '/summary')
-  assert.equal(activeSection('/sales/matching', true), '/reports')
+  // 名称 Names and its three tabs are 销售's; so are the two old addresses on their way there (popcore-work#211).
+  for (const path of ['/sales/names', '/sales/names/aliases', '/sales/names/past', '/sales/name-picks', '/sales/matching']) {
+    assert.equal(activeSection(path, true), '/summary', path)
+  }
   assert.equal(activeSection('/sales/documents/4', true), '/summary')
   assert.equal(activeSection('/sales/documents/4', false), '/checkout')
   assert.equal(activeSection('/products/clover-matching', true), '/products')

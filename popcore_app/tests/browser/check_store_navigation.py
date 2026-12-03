@@ -19,6 +19,7 @@ async def checks(browser):
         await expect(page.get_by_role('heading', name='门店概览')).to_be_visible()
         await expect(page.get_by_role('link', name='Review sale #41', exact=True)).to_have_attribute('href', '/sales/documents/41')
         await expect(page.get_by_role('link', name='报表 Insights & reports').first).to_be_visible()
+        await expect(page.get_by_role('link', name='核对旧销售名称 Review past sales names')).to_have_attribute('href', '/sales/names/past')
         # The admin's last tile is named as their menu names it, 销售; everyone else's says 汇总 (popcore-work#210).
         summary_tile = page.get_by_role('navigation', name='Store actions').locator('a[href="/summary"]')
         await expect(summary_tile).to_contain_text('销售')
@@ -29,6 +30,7 @@ async def checks(browser):
         await expect(page.get_by_role('link', name='Review sale #41', exact=True)).to_have_count(0)
         await expect(page.get_by_role('link', name='报表 Insights & reports')).to_have_count(0)
         await expect(page.get_by_role('link', name='核对旧销售名称 Review past sales names')).to_have_count(0)
+        await expect(page.locator('a[href^="/sales/names"], a[href="/sales/matching"]')).to_have_count(0)
         await expect(page.locator('a[href="/activity"]')).to_have_count(0)
         actions = page.get_by_role('navigation', name='Store actions')
         for path in ('/sales/quick', '/move', '/stock', '/closeout', '/summary'):
@@ -75,12 +77,23 @@ async def checks(browser):
 MOVED = (('/today', '/', '开始工作'), ('/closing', '/closeout', '收工'), ('/sales/entry', '/checkout', '买单'),
          ('/incoming', '/move', '移货'), ('/incoming/display', '/move', '移货'), ('/claw', '/move', '移货'), ('/stock/claw', '/move', '移货'))
 
+# 名称记忆 and 核对旧名称 are tabs of 名称 Names (popcore-work#211): the old address keeps what it asked for.
+NAMES_MOVED = (('/sales/name-picks?tab=all', '/sales/names?tab=all', '名称记忆'),
+               ('/sales/matching?from=2026-10-01&to=2026-10-22', '/sales/names/past?from=2026-10-01&to=2026-10-22', '核对旧名称'))
+
+def with_names(api):
+    def answer(path, query, request):
+        if path == '/api/sales/name-picks': return {'picks': [], 'days': []}
+        if path == '/api/sales/history-matches': return {'items': [], 'total_rows': 0, 'page': 1, 'page_size': 25}
+        return api(path, query, request)
+    return answer
+
 async def moved_checks(browser):
     """Every old address opens the screen that took its place, for a role that can open it (popcore-work#210)."""
     closed = '这一页没有对你开放'
     for role in ('staff', 'manager', 'admin'):
         state = {'mode': 'data'}
-        state['api_payload'] = api_for(role, state)
+        state['api_payload'] = with_names(api_for(role, state))
         context, page = await context_with_api(browser, state, auth={'role': role})
         await context.add_init_script("localStorage.setItem('popcore_selected_store', JSON.stringify({id:1,code:'DT',name:'Downtown'}))")
         for old, new, title in MOVED:
@@ -97,10 +110,25 @@ async def moved_checks(browser):
         else:
             await expect(page).to_have_url(BASE + '/')
         await expect(page.get_by_text(closed, exact=False)).to_have_count(0)
+        # The two name screens open their tab of 名称 Names for the admin, with their dates or view; anyone else goes home.
+        for old, new, tab in NAMES_MOVED:
+            await page.goto(BASE + old)
+            if role == 'admin':
+                await expect(page).to_have_url(BASE + new)
+                await expect(page.get_by_role('heading', name='名称', exact=True)).to_be_visible()
+                await expect(page.get_by_role('navigation', name='Names sections').get_by_role('link', name=tab, exact=False)).to_have_attribute('aria-current', 'page')
+                await expect(page.locator('.pc-sidebar-menu a[href="/summary"]')).to_have_attribute('aria-current', 'page')
+            else:
+                await expect(page).to_have_url(BASE + '/')
+            await expect(page.get_by_text(closed, exact=False)).to_have_count(0)
+        if role != 'admin':
+            # The screen itself is the admin's, as each of its three tabs was.
+            await page.goto(BASE + '/sales/names')
+            await expect(page.get_by_text(closed, exact=False)).to_be_visible()
         await context.close()
     # The store computer's account has none of those screens: every old address takes it home.
     context, page = await context_with_api(browser, {'mode': 'data', 'api_payload': api_for('viewer', {})}, auth={'role': 'viewer'})
-    for old in [old for old, _, _ in MOVED] + ['/sales/day/2026-10-22']:
+    for old in [old for old, _, _ in MOVED] + ['/sales/day/2026-10-22'] + [old for old, _, _ in NAMES_MOVED]:
         await page.goto(BASE + old)
         await expect(page).to_have_url(BASE + '/')
         await expect(page.get_by_role('heading', name='店铺电脑')).to_be_visible()

@@ -37,8 +37,14 @@ async def checks(browser, fixture):
         else:
             await route.continue_()
     await page.route('**/*', local_only)
+    # No tab leads here any more (popcore-work#211): the address opens it as before, under 产品 in the rail, and the
+    # 产品 tabs show beside it with none of them lit.
     await page.goto(BASE + '/products/clover-matching')
     await expect(page.get_by_role('heading', name='Clover matching', exact=True)).to_be_visible()
+    await expect(page.locator('.pc-sidebar-menu a[href="/products"]')).to_have_attribute('aria-current', 'page')
+    tabs = page.get_by_role('navigation', name='Products sections')
+    await expect(tabs.get_by_role('link')).to_have_count(4)
+    await expect(tabs.locator('a[href="/products/clover-matching"], a[aria-current="page"]')).to_have_count(0)
     await expect(page.get_by_role('button', name='Open · 3', exact=True)).to_be_visible()
     await expect(page.get_by_text('Sheet decision not found on Clover: Not On Clover')).to_be_visible()
 

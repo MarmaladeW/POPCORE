@@ -1,6 +1,7 @@
 """Manager history corrections and source-separated insights on disposable Flask data."""
 import asyncio
 import json
+import re
 import subprocess
 import sys
 from contextlib import closing
@@ -11,7 +12,9 @@ from check_foundation import FRONTEND, HERE, ROOT, context_with_api
 
 BASE = 'http://127.0.0.1:5196'
 OUT = ROOT / '.local' / 'store-insights-matching'
+# The old address: it opens the 核对旧名称 tab of 名称 Names with its dates (popcore-work#211).
 MATCH_URL = BASE + '/sales/matching?from=2026-09-01&to=2026-09-30'
+NAMES_URL = BASE + '/sales/names/past?from=2026-09-01&to=2026-09-30'
 OVERVIEW_URL = BASE + '/reports?from=2026-09-01&to=2026-09-03'
 sys.path.insert(0, str(ROOT / 'popcore_app/tests'))
 from test_sales_history_matching import SalesHistoryMatchingTests
@@ -67,8 +70,8 @@ async def choose_target(page):
 
 
 async def prepare_review(page):
-    await page.get_by_role('button', name='Review row', exact=True).click()
-    await expect(page.get_by_role('dialog', name='Review historical product match', exact=True)).to_be_visible()
+    await page.get_by_role('button', name=re.compile('^Review '), exact=False).first.click()
+    await expect(page.get_by_role('dialog', name='核对这一行 Review this row', exact=True)).to_be_visible()
     await expect(page.locator('input[type=radio]:checked')).to_have_count(0)
     await expect(page.get_by_role('button', name='Save product correction', exact=True)).to_be_disabled()
 
@@ -83,13 +86,23 @@ async def matching_retry_checks(browser, width):
         protected = fixture.snapshot(('stock', 'stock_transactions', 'inventory_documents', 'inventory_movements', 'product_aliases', 'report_match_choices'))
         context, page, state = await mount(browser, fixture, width, ('/api/sales/history-matches', '/api/sales/record/', '/api/products/search'))
         await page.goto(MATCH_URL)
-        await expect(page.get_by_role('heading', name='Review past sales names', exact=True)).to_be_visible()
+        await expect(page).to_have_url(NAMES_URL)
+        # One header (名称), the Names tabs with 核对旧名称 lit, and no 报表 header, tabs or back link.
+        await expect(page.get_by_role('heading', level=1)).to_have_text(['名称'])
+        await expect(page.get_by_role('navigation', name='Names sections').get_by_role('link', name='核对旧名称', exact=False)).to_have_attribute('aria-current', 'page')
+        await expect(page.get_by_role('navigation', name='Insights sections')).to_have_count(0)
+        await expect(page.locator('main a[href^="/reports"], .pc-names a[href^="/reports"]')).to_have_count(0)
+        nav = page.locator('.pc-bottom-nav' if width == 390 else '.pc-sidebar-menu')
+        await expect(nav.locator('a[href="/summary"]')).to_have_attribute('aria-current', 'page')
         await expect(page.get_by_text('Old label；Second label', exact=True)).to_be_visible()
+        # A compact row: about 40-58 px, on a phone too.
+        height = (await page.locator('.pc-match-rows > li').first.bounding_box())['height']
+        assert 40 <= height <= 58, height
         await check_layout(page)
         await page.screenshot(path=OUT/f'matching-list-{width}.png', full_page=True, animations='disabled')
         await prepare_review(page)
-        await expect(page.get_by_text('Not recorded', exact=True)).to_be_visible()
-        await expect(page.get_by_text('POS 2 · Non-POS 3 · Claw 1 · Display 2 · Employee 1', exact=True)).to_be_visible()
+        await expect(page.get_by_text('没记 Not recorded', exact=True)).to_be_visible()
+        await expect(page.get_by_text('卡机 POS 2 · 随手记 Non-POS 3 · 娃娃机 Claw 1 · Display 2 · 员工 Employee 1', exact=True)).to_be_visible()
         await choose_target(page)
         save = page.get_by_role('button', name='Save product correction', exact=True)
         await expect(save).to_be_disabled()
@@ -106,7 +119,7 @@ async def matching_retry_checks(browser, width):
         await expect(page.get_by_role('button', name='Retry', exact=True)).to_be_visible()
         await expect(page.get_by_role('textbox', name='Reason for correction', exact=True)).to_be_disabled()
         await expect(page.get_by_role('checkbox')).to_be_disabled()
-        await expect(page.get_by_role('button', name='Cancel', exact=True)).to_be_disabled()
+        await expect(page.get_by_role('button', name='取消 Cancel', exact=True)).to_be_disabled()
         await expect(page.get_by_label('Operations store', exact=True)).to_be_disabled()
         await page.keyboard.press('Escape')
         await expect(page.get_by_role('dialog')).to_be_visible()
@@ -114,7 +127,7 @@ async def matching_retry_checks(browser, width):
         assert fixture.snapshot(protected) == protected
         await page.get_by_role('button', name='Retry', exact=True).click()
         await expect(page.get_by_role('dialog')).not_to_be_visible()
-        await expect(page.get_by_text('Product match corrected and audit saved. Stock and quantities were unchanged.', exact=True)).to_be_visible()
+        await expect(page.get_by_text('已更正，留了记录；库存和数量没变。 Corrected and audited. Stock and quantities were unchanged.', exact=True)).to_be_visible()
         assert len(state['posts']) == 2 and state['posts'][0] == state['posts'][1]
         assert state['posts'][0]['key'] and state['posts'][0]['body']['product_id'] == fixture.target
         assert fixture.row() == {**before, 'product_id': fixture.target}
@@ -125,7 +138,7 @@ async def matching_retry_checks(browser, width):
             assert con.execute('PRAGMA foreign_key_check').fetchall() == []
         await prepare_review(page)
         await expect(page.get_by_text('Last corrected', exact=False)).to_be_visible()
-        await page.get_by_role('button', name='Cancel', exact=True).click()
+        await page.get_by_role('button', name='取消 Cancel', exact=True).click()
     finally:
         if context: await context.close()
         fixture.tearDown(); fixture.doCleanups()
@@ -146,10 +159,10 @@ async def matching_guard_checks(browser):
         await expect(page.get_by_text('Historical sales access denied', exact=True)).to_be_visible()
         await page.get_by_label('Operations store', exact=True).select_option('ALL')
         await prepare_review(page)
-        await expect(page.get_by_text('Choose one store before correcting this row.', exact=True)).to_be_visible()
+        await expect(page.get_by_text('先选一家店再更正 Choose one store before correcting this row.', exact=True)).to_be_visible()
         await expect(page.get_by_role('textbox', name='Reason for correction', exact=True)).to_be_disabled()
         await expect(page.get_by_role('button', name='Save product correction', exact=True)).to_be_disabled()
-        await page.get_by_role('button', name='Cancel', exact=True).click()
+        await page.get_by_role('button', name='取消 Cancel', exact=True).click()
         await page.get_by_label('Operations store', exact=True).select_option('DT')
         await prepare_review(page)
         await page.get_by_role('textbox', name='Reason for correction', exact=True).fill('Unsubmitted role draft')
@@ -171,9 +184,9 @@ async def matching_guard_checks(browser):
         await expect(page.get_by_role('dialog')).not_to_be_visible()
         with closing(fixture.connect()) as con:
             con.execute("INSERT INTO stock_transactions(product_id,store_id,txn_type,qty,location,date) VALUES (?,?,'report_stock_in',1,'upstairs','2026-09-01')", (fixture.product_id, fixture.store_id)); con.commit()
-        await page.get_by_role('button', name='Refresh records', exact=True).click()
+        await page.get_by_role('button', name='刷新 Refresh', exact=True).click()
         await prepare_review(page)
-        await expect(page.get_by_text('This record needs separate reconciliation', exact=True)).to_be_visible()
+        await expect(page.get_by_text('这一行要另外对账 This record needs separate reconciliation', exact=True)).to_be_visible()
         await expect(page.get_by_role('button', name='Save product correction', exact=True)).to_be_disabled()
         assert len(state['posts']) == 1
         await check_layout(page)
@@ -197,7 +210,10 @@ async def overview_checks(browser, width):
         await expect(page.get_by_text('Original name', exact=True)).to_be_visible()
         await expect(page.get_by_text('2 piece', exact=True)).to_be_visible()
         await expect(page.get_by_text('Garden · New label', exact=True)).to_be_visible()
-        await expect(page.get_by_role('link', name='Review past names', exact=True)).to_have_attribute('href', '/sales/matching?from=2026-09-01&to=2026-09-03')
+        # 核对旧名称 left the 报表 tabs: it is a tab of 销售 → 名称 Names.
+        tabs = page.get_by_role('navigation', name='Insights sections')
+        await expect(tabs.get_by_role('link')).to_have_count(2)
+        await expect(page.locator('a[href^="/sales/matching"], a[href^="/sales/names"]')).to_have_count(0)
         await expect(page.get_by_role('link', name='Inspect recorded sales', exact=True)).to_have_attribute('href', '/reports?report=sales&from=2026-09-01&to=2026-09-03')
         await page.evaluate('window.scrollTo(0,0)')
         await check_layout(page)
