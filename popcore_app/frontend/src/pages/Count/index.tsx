@@ -153,7 +153,7 @@ export default function CountPage() {
             {results && (results.length ? <ul className="pc-count-results" aria-label="Products">
               {results.map(result => <li key={result.product_id}>
                 <button type="button" onClick={() => { setQuery(''); go({ product: result.product_id }) }}>
-                  <InventoryPhoto filename={result.image} name={result.title} />
+                  <InventoryPhoto filename={result.image} url={result.image_url} name={result.title} />
                   <span className="pc-count-result-text"><strong>{result.title}</strong><small>{kindOf(result)}{result.sku ? ` · ${result.sku}` : ''}</small></span>
                   {!scope.live && <span className={`pc-count-done${result.counted ? ' is-done' : ''}`}>
                     {result.counted ? `已点 ${result.counted}/${result.members}` : '未点'}</span>}
@@ -190,7 +190,7 @@ function MarkedHere({ storeCode, location, placeLabel, onOpen }: {
     <ul className="pc-count-results">
       {marks.map(mark => <li key={mark.id}>
         <button type="button" onClick={() => onOpen(mark.product_id)}>
-          <InventoryPhoto filename={mark.image} name={mark.name} />
+          <InventoryPhoto filename={mark.image} url={mark.image_url} name={mark.name} />
           <span className="pc-count-result-text"><strong>{mark.name}</strong>
             <small>{[mark.sku, markNote(mark)].filter(Boolean).join(' · ')}</small></span>
         </button>
@@ -420,7 +420,7 @@ export function CountCardPanel({ storeCode, location, productId, live, refreshSc
 
   return <section className="pc-count-card" aria-label={`Count ${card.title}`}>
     <header className="pc-count-card-head">
-      {head && <InventoryPhoto filename={head.image} name={card.title} />}
+      {head && <InventoryPhoto filename={head.image} url={head.image_url} name={card.title} />}
       <div><h2>{card.title}</h2><p>{placeName(card.location.code, card.location.name)} · 数一数架上有多少 Count what is here</p></div>
     </header>
 

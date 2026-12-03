@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Form, Input, InputNumber, Select, Divider, Radio, message } from 'antd'
-import { useIsMobile } from '../../hooks/useIsMobile'
 import client from '../../api/client'
 import { newRequestKey } from '../../api/salesDocuments'
 import { useAppStore } from '../../store'
@@ -40,6 +39,10 @@ function SeriesSelect({
   )
 }
 
+type StockForm = 'sealed_set' | 'random_box' | 'confirmed_design' | 'ordinary'
+
+// Each fact is asked once (owner, 2026-12-02): the unit follows the kind, and secret designs, the release date and
+// pictures are the 图鉴 Dex's, shown on the product's page. Their stored values stay: this window never sends them.
 interface Product {
   id?: number
   sku?: string
@@ -49,21 +52,16 @@ interface Product {
   ip_series?: string
   product_type?: string
   brand?: string
-  release_date?: string
   notes?: string
   boxes_per_dan?: number | null
-  hidden_count?: string
-  hidden_has_small?: number
-  hidden_has_large?: number
-  hidden_prob_small?: string
-  hidden_prob_large?: string
   series_id?: number | null
-  stock_form?: 'sealed_set' | 'random_box' | 'confirmed_design' | 'ordinary' | null
-  stock_unit?: 'set' | 'box' | 'piece' | null
+  stock_form?: StockForm | null
   design_name?: string | null
   identity_status?: 'unverified' | 'verified'
   // Edit opens with the whole product, so its 整端 (if it has one) is known here.
   sub_items?: { id: number; sku: string; stock_form: string | null }[]
+  // What the Dex holds for it (GET /products/<id>); null when it is not in the book.
+  dex?: { ip: { name: string } | null } | null
 }
 
 interface Props {
@@ -74,24 +72,36 @@ interface Props {
   onSaved: (created?: { id: number; sku: string }) => void
 }
 
-const YN_OPTIONS = [
-  { value: 0, label: '没有 No' },
-  { value: 1, label: '有 Yes' },
+// 这是什么 Kind: one question where 产品类型, 形态 and 单位 used to ask the same thing three ways.
+const KINDS: { value: StockForm; zh: string; en: string }[] = [
+  { value: 'random_box', zh: '盲盒', en: 'Blind box' },
+  { value: 'sealed_set', zh: '整端', en: 'Whole set' },
+  { value: 'confirmed_design', zh: '确认款', en: 'Design' },
+  { value: 'ordinary', zh: '普通', en: 'Ordinary' },
 ]
+// A new product is created unreviewed, with no stock form: only 盲盒 or not, kept in 类型 as before.
+const NEW_KINDS = KINDS.filter(kind => kind.value === 'random_box' || kind.value === 'ordinary')
+const isBlindType = (type: unknown) => typeof type === 'string' && type.trim().startsWith('盲盒')
+// The kind shown: the product's stock form; with none yet, 盲盒 when its 类型 says so.
+const kindOf = (product: Pick<Product, 'stock_form' | 'product_type'> | null | undefined): StockForm | undefined =>
+  product?.stock_form ?? (isBlindType(product?.product_type) ? 'random_box' : undefined)
+const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '')
 const validBoxes = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 100
 
-const IDENTITY_FIELDS = ['series_id', 'identity_status', 'stock_form', 'stock_unit', 'design_name'] as const
+const IDENTITY_FIELDS = ['series_id', 'identity_status', 'stock_form', 'design_name'] as const
 
 export default function ProductModal({ open, product, onClose, onSaved }: Props) {
   const [form] = Form.useForm()
   const { series, productTypes } = useAppStore()
   const isEdit = !!product?.id
-  const isMobile = useIsMobile()
   const [catalogSeries, setCatalogSeries] = useState<{ id: number; name: string }[]>([])
 
-  // Track whether this product is a blind box so we can show/hide hierarchy fields
-  const [isBlindBox, setIsBlindBox] = useState(false)
   const [saving, setSaving] = useState(false)
+  // What the product holds now. A save sends only what differs from it: a field nobody touched is never sent, so
+  // nothing stored is blanked or rewritten by opening and saving (owner, 2026-12-02: no data is lost).
+  const [stored, setStored] = useState<Record<string, unknown>>({})
+  // The Kind control was picked in this window (not just shown).
+  const [kindPicked, setKindPicked] = useState(false)
   // One key per new product: pressing Create again after a lost response returns the product
   // the first press made instead of adding it twice.
   const createKey = useRef('')
@@ -99,37 +109,53 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
   // <ID>-SET, and with a set it is the set's size. A save that leaves the number alone touches no set (the app
   // is live: nothing changes as a side effect). The line under the field says what this save will do.
   const boxes = Form.useWatch('boxes_per_dan', form)
-  const stockForm = Form.useWatch('stock_form', form)
+  const kind: StockForm | undefined = Form.useWatch('stock_form', form)
   const reviewStatus = Form.useWatch('identity_status', form)
   const typedId = Form.useWatch('sku', form)
+  const ipNow = Form.useWatch('ip_series', form)
   const existingSet = isEdit ? product?.sub_items?.find(item => item.stock_form === 'sealed_set') : undefined
-  const isSet = stockForm === 'sealed_set'
-  // A reviewed blind box (形态 盲盒单盒) is one whatever its 类型 says.
-  const hasSetSize = !isSet && (isBlindBox || stockForm === 'random_box')
+  // The set size follows the kind, never the 类型. A sealed set's number is its box's: it is changed on the box.
+  const hasSetSize = kind === 'random_box'
+  const storedForm = (stored.stock_form ?? null) as StockForm | null
+  // The form is sent only when it was picked here, or the product is being reviewed (已核对 needs one): an
+  // unreviewed product never gains a form by being opened and saved.
+  const reviewing = reviewStatus === 'verified' && stored.identity_status !== 'verified'
+  const sendsForm = isEdit && !!kind && kind !== storedForm && (kindPicked || reviewing)
+  const formAfter = sendsForm ? kind : storedForm
   const sizeWas = product?.boxes_per_dan ?? null
   const setId = `${(typedId || product?.sku || '').trim().toUpperCase()}-SET`
-  const makesSet = hasSetSize && !existingSet && validBoxes(boxes) && (isEdit
-    ? stockForm === 'random_box' && reviewStatus === 'verified' && boxes !== sizeWas
-    : !stockForm || stockForm === 'random_box')
+  // A new blind box's 类型 is 盲盒 itself: with no stock form stored, it is the only place the kind is kept.
+  const typeLocked = !isEdit && hasSetSize
+  // As the server decides it (save_set_size). 编辑 Edit: only a reviewed blind box, and only when the number was
+  // typed or changed here; an Edit save never reviews a product by itself. 新增 Add: a new blind box always.
+  const makesSet = hasSetSize && !existingSet && validBoxes(boxes)
+    && (!isEdit || (formAfter === 'random_box' && reviewStatus === 'verified' && boxes !== sizeWas))
   const setLine = !hasSetSize || !validBoxes(boxes) ? null
     : existingSet
       ? boxes === sizeWas || sizeWas == null
         ? { warn: false, text: `整端 ${existingSet.sku} · 1 端 = ${boxes} 盒` }
         : { warn: true, text: `保存后 ${existingSet.sku} 改成 1 端 = ${boxes} 盒（原来 ${sizeWas} 盒）。已开的端不变。` }
       : makesSet ? { warn: false, text: `保存后生成整端${setId === '-SET' ? '' : ` ${setId}`} · 1 端 = ${boxes} 盒` } : null
+  // IP 系列 is the product's own word; the Dex IP only fills a blank, and is shown beside a word already there.
+  const dexIp = isEdit ? product?.dex?.ip?.name : undefined
+  const ipBlank = !String(stored.ip_series ?? '').trim()
+  const ipHint = !dexIp ? null
+    : ipBlank ? (ipNow === dexIp ? '按图鉴填上，保存后写入 Filled from the Dex, saved with this window' : `图鉴 Dex IP: ${dexIp}`)
+    : dexIp !== stored.ip_series ? `图鉴 Dex IP: ${dexIp}` : null
 
   useEffect(() => {
     if (open) {
-      const blindBox = product?.product_type === '盲盒'
-      setIsBlindBox(blindBox)
+      setKindPicked(false)
+      setStored({ ...product })
+      const fill = product?.id && !(product.ip_series ?? '').trim() ? product.dex?.ip?.name : undefined
       form.setFieldsValue({
         ...product,
-        // If it's a blind box the selector shows '盲盒'; otherwise keep product_type as subtype
-        _is_blind_box: blindBox ? 'yes' : 'no',
+        stock_form: kindOf(product) ?? (product?.id ? undefined : 'ordinary'),
+        ...(fill ? { ip_series: fill } : {}),
       })
     } else {
       form.resetFields()
-      setIsBlindBox(false)
+      setKindPicked(false)
       createKey.current = ''
     }
   }, [open, product, form])
@@ -144,33 +170,70 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
       // A late answer for a product that is no longer open must not reach this form, and
       // only the identity fields are filled: never ones the user already edited (nor the SKU).
       if (!current) return
+      const fresh = Object.fromEntries(IDENTITY_FIELDS.map(name => [name, identity.data[name]]))
+      setStored(was => ({ ...was, ...fresh }))
       form.setFieldsValue(Object.fromEntries(IDENTITY_FIELDS
         .filter(name => !form.isFieldTouched(name))
-        .map(name => [name, identity.data[name]])))
+        .map(name => [name, name === 'stock_form'
+          ? kindOf({ stock_form: fresh.stock_form, product_type: form.getFieldValue('product_type') })
+          : fresh[name]])))
       setCatalogSeries(seriesResponse.data)
     }).catch(() => { if (current) message.error('库存身份没读到，请重开。Could not load the inventory identity.') })
     return () => { current = false }
   }, [open, isEdit, product, form])
 
+  function pickKind(next: StockForm) {
+    setKindPicked(true)
+    const type = form.getFieldValue('product_type')
+    // 盲盒 with no 类型 yet is 类型 盲盒, so what reads the 类型 keeps working. An existing 类型 is never wiped by
+    // changing the kind; a new product's is the radio's old rule (盲盒 or blank).
+    if (next === 'random_box' && (!isEdit || !String(type ?? '').trim())) form.setFieldValue('product_type', '盲盒')
+    else if (!isEdit && type === '盲盒') form.setFieldValue('product_type', '')
+  }
+
+  // With no stock form stored and none picked here, the kind shown keeps following the 类型 being typed.
+  function typeChanged(type: string | undefined) {
+    if (isEdit && storedForm == null && !kindPicked) {
+      form.setFieldValue('stock_form', isBlindType(type) ? 'random_box' : undefined)
+    }
+  }
+
   async function handleOk() {
     if (saving) return
     try {
       const values = await form.validateFields()
-      setSaving(true)
       let newItem: { id: number; sku: string } | undefined
-      // Derive product_type from the blind-box toggle
-      const payload = { ...values }
-      delete payload._is_blind_box
-      if (isBlindBox) payload.product_type = '盲盒'
-      // 盒/端 is sent only when its field is on screen: a field the person cannot see is never blanked.
-      if (!hasSetSize) delete payload.boxes_per_dan
       const setNote = (made?: { change: string; set_sku: string; boxes_per_set: number } | null) => !made ? ''
         : made.change === 'created' ? ` · 已生成整端 ${made.set_sku}（1 端 = ${made.boxes_per_set} 盒）`
         : ` · ${made.set_sku} 现在 1 端 = ${made.boxes_per_set} 盒`
       if (isEdit) {
+        // Only what the person changed. The form goes by the rule above. 盒/端 goes only when its field is on
+        // screen and its number was changed: a save that leaves it alone touches no set, and a hidden field is
+        // never sent, so changing the kind leaves the stored 盒/端 as it is.
+        const payload: Record<string, unknown> = {}
+        for (const [name, value] of Object.entries(values)) {
+          if (name === 'stock_form' || name === 'boxes_per_dan') continue
+          if (!same(value, stored[name])) payload[name] = value ?? null
+        }
+        if (sendsForm) payload.stock_form = kind
+        if (hasSetSize && !same(values.boxes_per_dan, stored.boxes_per_dan)) {
+          payload.boxes_per_dan = values.boxes_per_dan ?? null
+        }
+        if (Object.keys(payload).length === 0) {
+          message.info('没有改动 Nothing was changed')
+          onClose()
+          return
+        }
+        setSaving(true)
         const saved = await client.patch(`/products/${product!.id}`, payload)
         message.success(`已保存 Saved${setNote(saved.data?.sealed_set)}`)
       } else {
+        // A new product stores no stock form (it is reviewed later): 盲盒 is its 类型, as before.
+        const payload = { ...values }
+        delete payload.stock_form
+        if (hasSetSize) payload.product_type = '盲盒'
+        else delete payload.boxes_per_dan  // sent only when its field is on screen
+        setSaving(true)
         if (!createKey.current) createKey.current = newRequestKey()
         const created = await client.post('/products', payload, { headers: { 'Idempotency-Key': createKey.current } })
         createKey.current = ''
@@ -187,10 +250,10 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
     }
   }
 
-  const seriesOptions = series.map(s => ({ value: s, label: s }))
-  // Non-blind-box type options: everything except '盲盒'
-  const nonBlindTypes = productTypes.filter(t => t !== '盲盒')
-  const typeOptions   = nonBlindTypes.map(t => ({ value: t, label: t }))
+  // The product's own word and the Dex IP are offered even when no other product uses them yet.
+  const seriesOptions = [...new Set([...series, product?.ip_series, dexIp].filter((name): name is string => !!name))]
+    .map(name => ({ value: name, label: name }))
+  const typeOptions = productTypes.map(t => ({ value: t, label: t }))
 
   return (
     <Modal
@@ -214,26 +277,23 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
       destroyOnClose
       getContainer={false}
     >
-      <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
+      <Form form={form} layout="vertical" className="pc-prod-form" style={{ marginTop: 8 }}>
 
-        {/* — Product type selector — */}
-        <Form.Item name="_is_blind_box" label="产品类型 Product type" style={{ marginBottom: 12 }}>
-          <Radio.Group
-            onChange={e => {
-              const blind = e.target.value === 'yes'
-              setIsBlindBox(blind)
-              // Clear subtype field when switching to blind box
-              if (blind) form.setFieldValue('product_type', '盲盒')
-              else form.setFieldValue('product_type', '')
-            }}
-          >
-            <Radio.Button value="yes" style={{ minHeight: 36, lineHeight: '34px' }}>盲盒 Blind box</Radio.Button>
-            <Radio.Button value="no"  style={{ minHeight: 36, lineHeight: '34px' }}>非盲盒 Not a blind box</Radio.Button>
+        {/* — 这是什么 Kind: one question (it was 产品类型 + 形态 + 单位); the unit follows it on the server — */}
+        <Form.Item name="stock_form" label="这是什么 Kind" style={{ marginBottom: 12 }}
+          rules={[{ validator: (_, value) => value || form.getFieldValue('identity_status') !== 'verified'
+            ? Promise.resolve() : Promise.reject(new Error('已核对要先选这是什么 Pick the kind before verifying')) }]}>
+          {/* antd passes role through to the group's element, but its props do not type it. */}
+          <Radio.Group className="pc-prod-kind" buttonStyle="solid" aria-label="这是什么 Kind"
+            {...{ role: 'radiogroup' }} onChange={e => pickKind(e.target.value)}>
+            {(isEdit ? KINDS : NEW_KINDS).map(option => (
+              <Radio.Button key={option.value} value={option.value}>{option.zh} <small>{option.en}</small></Radio.Button>
+            ))}
           </Radio.Group>
         </Form.Item>
 
         {/* — Core identity — */}
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0 16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
           <Form.Item name="sku" label="POPCORE ID">
             <Input placeholder="留空自动编号 Auto if blank" style={{ fontFamily: 'monospace' }} />
           </Form.Item>
@@ -246,12 +306,16 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
           <Input placeholder="例 e.g. DIMOO Memories We Hold Series" />
         </Form.Item>
 
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap: '0 16px' }}>
-          <Form.Item name="ip_series" label="IP 系列 IP line">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
+          <Form.Item name="ip_series" label="IP 系列 IP line"
+            extra={ipHint && <span className="pc-prod-fieldhint">{ipHint}</span>}>
             <SeriesSelect options={seriesOptions} />
           </Form.Item>
-          {/* For non-blind box: free text subtype. For blind box: locked to '盲盒'. */}
-          {isBlindBox ? (
+          <Form.Item name="brand" label="品牌 Brand">
+            <Input />
+          </Form.Item>
+          {/* 类型 is the category only (吊卡, 大娃, 周边 …), for every kind. */}
+          {typeLocked ? (
             <Form.Item label="类型 Type">
               <Input value="盲盒" disabled />
             </Form.Item>
@@ -264,7 +328,8 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
                 optionFilterProp="label"
                 placeholder="选一个或直接输入 Choose or type"
                 getPopupContainer={trigger => trigger.parentElement!}
-                onSearch={v => form.setFieldValue('product_type', v)}
+                onChange={typeChanged}
+                onSearch={v => { form.setFieldValue('product_type', v); typeChanged(v) }}
               />
             </Form.Item>
           )}
@@ -279,12 +344,10 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
           </Form.Item>
         </div>
 
-        <Divider className="pc-prod-form-rule" />
-
         {isEdit && (
           <>
             <Divider className="pc-prod-form-rule">库存身份 Inventory identity</Divider>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0 16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
               <Form.Item name="series_id" label="所属系列 Series">
                 <Select allowClear options={catalogSeries.map(s => ({ value: s.id, label: s.name }))} />
               </Form.Item>
@@ -294,48 +357,12 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
                   { value: 'verified', label: '已核对 Verified' },
                 ]} />
               </Form.Item>
-              <Form.Item name="stock_form" label="形态 Stock form">
-                <Select allowClear options={[
-                  { value: 'sealed_set', label: '整端 Sealed set' },
-                  { value: 'random_box', label: '盲盒单盒 Blind box' },
-                  { value: 'confirmed_design', label: '确认款 Confirmed design' },
-                  { value: 'ordinary', label: '普通 Ordinary item' },
-                ]} />
-              </Form.Item>
-              <Form.Item name="stock_unit" label="单位 Unit">
-                <Select allowClear options={[
-                  { value: 'set', label: '端 Set' },
-                  { value: 'box', label: '盒 Box' },
-                  { value: 'piece', label: '个 Piece' },
-                ]} />
-              </Form.Item>
             </div>
             <Form.Item name="design_name" label="款式 Design name">
               <Input placeholder="只有确认款要填 Only for a confirmed design" />
             </Form.Item>
           </>
         )}
-
-        {/* — Details — */}
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap: '0 16px' }}>
-          <Form.Item name="brand" label="品牌 Brand">
-            <Input />
-          </Form.Item>
-          <Form.Item
-            name="release_date"
-            label="发售日期 Release date"
-            rules={[{
-              validator: (_, v) => {
-                if (!v) return Promise.resolve()
-                return /^\d{4}-\d{2}-\d{2}$/.test(v)
-                  ? Promise.resolve()
-                  : Promise.reject(new Error('格式 YYYY-MM-DD'))
-              },
-            }]}
-          >
-            <Input placeholder="YYYY-MM-DD" />
-          </Form.Item>
-        </div>
 
         {/* — 盒/端: a blind box's set size, which is also its 整端 record's — */}
         {hasSetSize && (
@@ -357,21 +384,6 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         )}
 
         <Divider className="pc-prod-form-rule" />
-
-        {/* — Hidden figures (blind box only) — */}
-        {isBlindBox && (
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap: '0 16px' }}>
-            <Form.Item name="hidden_count" label="隐藏款数 Secret count">
-              <Input placeholder="0" />
-            </Form.Item>
-            <Form.Item name="hidden_has_small" label="小隐藏 Small secret">
-              <Select options={YN_OPTIONS} getPopupContainer={trigger => trigger.parentElement!} />
-            </Form.Item>
-            <Form.Item name="hidden_has_large" label="大隐藏 Large secret">
-              <Select options={YN_OPTIONS} getPopupContainer={trigger => trigger.parentElement!} />
-            </Form.Item>
-          </div>
-        )}
 
         <Form.Item name="notes" label="备注 Notes" style={{ marginBottom: 0 }}>
           <Input.TextArea rows={2} placeholder="内部备注，可不填 Internal notes, optional" />

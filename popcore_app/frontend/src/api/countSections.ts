@@ -55,6 +55,7 @@ export interface SectionCountCard {
   title: string
   sku: string | null
   image: string | null
+  image_url?: string | null  // the 图鉴 Dex picture, shown when no file was uploaded
   lines: number
   counted: number
   added: boolean

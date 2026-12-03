@@ -6,14 +6,13 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import {
   PlusOutlined, ExportOutlined, DeleteOutlined,
-  EditOutlined, PictureOutlined,
+  EditOutlined,
   ExclamationCircleOutlined, DownOutlined,
 } from '@ant-design/icons'
 import client from '../../api/client'
 import { useAppStore } from '../../store'
 import RoleGuard from '../../components/RoleGuard'
 import ProductModal from './ProductModal'
-import HiddenImagesModal from './HiddenImagesModal'
 import PasteImportModal from './PasteImportModal'
 import { IdentityExportModal, IdentityImportModal } from './IdentitySheetModals'
 import CountSheetModal from './CountSheetModal'
@@ -222,7 +221,6 @@ export default function ProductsPage() {
   const [modalOpen,      setModalOpen]      = useState(false)
   // The open detail is read again after 编辑 Edit saves: its facts and its 子项 (a set the save made) are current.
   const [detailVersion,  setDetailVersion]  = useState(0)
-  const [imagesProduct,  setImagesProduct]  = useState<Product | null>(null)
   const [pasteOpen,      setPasteOpen]      = useState(false)
   const [identityExportOpen, setIdentityExportOpen] = useState(false)
   const [identityImportOpen, setIdentityImportOpen] = useState(false)
@@ -449,13 +447,13 @@ export default function ProductsPage() {
       align: 'right',
       render: (_, r) => stockBadge(stockMap ? stockMap.get(r.id) ?? noStock : null),
     },
-    {
+    // Edit and delete are a manager's; pictures are the 图鉴 Dex's and show in the product's detail.
+    ...(manager ? [{
       title: <span className="pc-sr">Actions</span>,
-      width: manager ? 110 : 48,
-      align: 'right',
-      render: (_, r) => (
+      width: 76,
+      align: 'right' as const,
+      render: (_: unknown, r: Product) => (
         <span className="pc-prod-actions">
-          <Button type="text" size="small" aria-label={`View images for ${label(r)}`} icon={<PictureOutlined />} onClick={e => { e.stopPropagation(); setImagesProduct(r) }} />
           <RoleGuard minRole="manager">
             <Button type="text" size="small" aria-label={`Edit ${label(r)}`} icon={<EditOutlined />} onClick={e => { e.stopPropagation(); void editRow(r) }} />
           </RoleGuard>
@@ -477,7 +475,7 @@ export default function ProductsPage() {
           </RoleGuard>
         </span>
       ),
-    },
+    }] : []),
   ]
 
   // 工具 Tools: catalog import/export, identity sheet export/import and the count sheet (managers).
@@ -626,7 +624,6 @@ export default function ProductsPage() {
           onClose={() => setDetailId(null)}
           onOpen={setDetailId}
           onEdit={(p) => openEdit(p as unknown as Product)}
-          onImages={(p) => setImagesProduct(p as unknown as Product)}
           onChanged={load}
         />}
       </div>
@@ -636,11 +633,6 @@ export default function ProductsPage() {
         product={editProduct}
         onClose={() => setModalOpen(false)}
         onSaved={() => { setModalOpen(false); setDetailVersion(value => value + 1); load() }}
-      />
-      <HiddenImagesModal
-        open={!!imagesProduct}
-        product={imagesProduct}
-        onClose={() => setImagesProduct(null)}
       />
       <PasteImportModal
         open={pasteOpen}
@@ -666,7 +658,6 @@ export default function ProductsPage() {
         onClose={() => setDetailId(null)}
         onOpen={setDetailId}
         onEdit={(p) => { setDetailId(null); openEdit(p as Product) }}
-        onImages={(p) => { setDetailId(null); setImagesProduct(p as Product) }}
         onChanged={load}
       />
 

@@ -86,6 +86,10 @@ async def run(browser, width):
         await drawer.get_by_role('combobox', name='POPCORE item').click()
         await drawer.get_by_role('combobox', name='POPCORE item').fill('PM0100')
         await page.locator('.ant-select-item-option', has_text='PM0100 · Echo PM0100').first.click()
+        # Linked to an item with a stock form, 盲盒 is the item's: shown, not asked again (owner, 2026-12-02).
+        await expect(drawer.get_by_role('switch')).to_have_count(0)
+        await expect(drawer.get_by_text('跟随产品 Follows the product')).to_be_visible()
+        await expect(drawer.locator('.ant-form-item').filter(has_text='盲盒 Blind box').get_by_text('是 Yes')).to_be_visible()
         # Only boxes and ordinary items are offered: never a design or the sealed set.
         for sku in ('PM0100-01', 'PM0100-SET'):
             await expect(page.locator('.ant-select-item-option', has_text=sku)).to_have_count(0)
