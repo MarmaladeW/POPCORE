@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Table, Button, Popconfirm, AutoComplete, Input, Alert } from 'antd'
 import { DeleteOutlined } from '@ant-design/icons'
+import { ChevronDown } from 'lucide-react'
 import client from '../../api/client'
 import RoleGuard from '../../components/RoleGuard'
 import { Panel } from '../../components/pc/Panel'
+import { useIsPhone } from '../../components/pc/useIsPhone'
 import { productLabel } from '../../lib/productLabel'
 import './names.css'
 
@@ -26,6 +28,8 @@ export default function AliasManager() {
   const [productSearch,setProductSearch] = useState('')
   const [saving,setSaving] = useState(false)
   const [denied,setDenied] = useState(false)
+  // A phone opens on the list: the add form is one line until it is tapped. A desktop shows it open.
+  const [adding,setAdding] = useState(!useIsPhone())
   const mounted = useRef(true), searchRequest = useRef(0), loadRequest = useRef(0), savingRef = useRef(false)
 
   const load = useCallback(async () => {
@@ -80,14 +84,14 @@ export default function AliasManager() {
 
   return <RoleGuard minRole="manager"><div className="pc-alias">
     {(error||loadError)&&<Alert role="alert" type="error" showIcon message={error||loadError} action={loadError?<Button onClick={load} disabled={saving}>重试 Retry</Button>:undefined}/>}
-    <section className="pc-panel pc-alias-add" aria-label="Add a name mapping">
-      <header className="pc-panel-head"><h2><span>加一个名称对应</span> <small>Add a name mapping</small></h2></header>
+    <details className="pc-panel pc-alias-add" open={adding} onToggle={event=>setAdding(event.currentTarget.open)}>
+      <summary className="pc-panel-head"><h2><span>加一个名称对应</span> <small>所有门店 · Add a name mapping</small></h2><ChevronDown aria-hidden="true" size={16}/></summary>
       <div className="pc-alias-add-body">
         <label><span>日报里写的 <small>Name as written</small></span><Input aria-label="Name as written" value={aliasInput} disabled={saving||denied} onChange={event=>setAliasInput(event.target.value)} placeholder="smiski hipper" onPressEnter={handleAdd}/></label>
         <label><span>产品 <small>Product</small></span><AutoComplete aria-label="Product for the name" value={productSearch} disabled={saving||denied} options={productOpts} onSearch={searchProducts} placeholder="打字搜索 记账名、名称或 SKU" onSelect={(_:string,option:any)=>{searchRequest.current+=1;setSelectedPid(option.product.id);setProductSearch(option.label);setProductOpts([])}}/></label>
         <Button type="primary" aria-label="Save name mapping" loading={saving} disabled={saving||denied||!aliasInput.trim()||!selectedPid} onClick={handleAdd}>保存 Save</Button>
       </div>
-    </section>
+    </details>
     <Panel zh="名称对应" en={`Name mappings · ${aliases.length}`} label="Name mappings">
       <Table rowKey="id" size="small" loading={loading} dataSource={aliases} columns={columns} locale={{emptyText:'还没有名称对应 No name mappings yet'}}
         pagination={{pageSize:20,showSizeChanger:false,hideOnSinglePage:true,showTotal:total=>`共 ${total} 条`}}/>

@@ -298,6 +298,66 @@ class DesignPriceTests(WebsiteSyncTests):
             self.assertEqual(con.execute('SELECT COUNT(*) FROM design_prices').fetchone()[0], 1)
             self.assertEqual(con.execute('SELECT price FROM products WHERE id=?', (self.sun,)).fetchone()[0], 30.0)
 
+    def edit(self, product, body, role='manager'):
+        """Products → 编辑 Edit: PATCH /api/products/<id>."""
+        return self.client.patch(f'/api/products/{product}', json=body, headers=self.headers(role))
+
+    def design_rows(self):
+        with closing(self.connect()) as con:
+            return [tuple(row) for row in con.execute(
+                'SELECT product_id, cents, previous_cents, source, set_by FROM design_prices ORDER BY id')]
+
+    def test_a_design_price_changed_in_edit_is_set_by_a_manager_and_goes_to_the_website(self):
+        """popcore-work#213 A3: 编辑 Edit wrote products.price for a design with no design_prices row, so the design
+        silently stopped being sent. A price changed there is now kept like one typed in the 子项 editor."""
+        self.turn_on()
+        self.assertEqual(self.edit(self.sun, {'price': 45}).status_code, 200)
+        self.assertEqual(self.design_rows(), [(self.sun, 4500, 2099, 'design_editor', 'auth0|manager')])
+        with closing(self.connect()) as con:
+            self.assertEqual(website_sync.design_prices.confirmed(con)[self.sun]['cents'], 4500)
+        self.assertEqual(self.by_sku()['PM0100-04']['state'], 'set')
+        self.run_sync()
+        self.assertEqual(self.design_writes(every=False), {31: '45.00'})
+        # A price set on the Design prices screen and then changed in Edit stays a set price, at the new amount.
+        self.assertEqual(self.prices({'PM0100-05': 3000}).status_code, 200)
+        self.assertEqual(self.edit(self.moon, {'price': 32.5, 'notes': 'shelf B'}).status_code, 200)
+        self.assertEqual(self.design_rows()[1:], [(self.moon, 3000, 2099, 'design_prices', 'auth0|manager'),
+                                                  (self.moon, 3250, 3000, 'design_editor', 'auth0|manager')])
+        self.assertEqual(self.by_sku()['PM0100-05']['state'], 'set')
+
+    def test_an_edit_save_that_leaves_the_price_alone_records_nothing(self):
+        """Other fields saved, the same price sent again (as a number or as text), a cleared price and staff: no
+        design_prices row, and the stored price is what it was (or cleared, when the manager cleared it)."""
+        self.assertEqual(self.edit(self.sun, {'notes': 'front shelf'}).status_code, 200)
+        self.assertEqual(self.edit(self.sun, {'price': 20.99, 'notes': 'front shelf 2'}).status_code, 200)
+        self.assertEqual(self.edit(self.sun, {'price': '20.99'}).status_code, 200)
+        self.assertEqual(self.edit(self.sun, {'price': 99}, role='staff').status_code, 403)
+        self.assertEqual(self.design_rows(), [])
+        with closing(self.connect()) as con:
+            self.assertEqual(float(con.execute('SELECT price FROM products WHERE id=?', (self.sun,)).fetchone()[0]), 20.99)
+            self.assertNotIn(self.sun, website_sync.design_prices.confirmed(con))
+        self.assertEqual(self.by_sku()['PM0100-04']['state'], 'unset')
+        # A set price sent again unchanged adds no second row and stays set.
+        self.assertEqual(self.prices({'PM0100-05': 3000}).status_code, 200)
+        self.assertEqual(self.edit(self.moon, {'price': 30}).status_code, 200)
+        self.assertEqual(self.design_rows(), [(self.moon, 3000, 2099, 'design_prices', 'auth0|manager')])
+        self.assertEqual(self.by_sku()['PM0100-05']['state'], 'set')
+        # Clearing the price records nothing: the design has no confirmed price, as before, and its history stays.
+        self.assertEqual(self.edit(self.moon, {'price': None}).status_code, 200)
+        self.assertEqual(self.design_rows(), [(self.moon, 3000, 2099, 'design_prices', 'auth0|manager')])
+        with closing(self.connect()) as con:
+            self.assertIsNone(con.execute('SELECT price FROM products WHERE id=?', (self.moon,)).fetchone()[0])
+            self.assertNotIn(self.moon, website_sync.design_prices.confirmed(con))
+
+    def test_a_box_price_changed_in_edit_stays_in_the_databases_own_history(self):
+        """Only a confirmed design's price belongs in design_prices; a box's change is kept by the price trigger."""
+        self.assertEqual(self.edit(self.box, {'price': 24.99}).status_code, 200)
+        self.assertEqual(self.design_rows(), [])
+        with closing(self.connect()) as con:
+            self.assertEqual(tuple(con.execute("""SELECT old_cents, new_cents FROM product_price_history
+                                                  WHERE product_id=? ORDER BY id DESC LIMIT 1""", (self.box,)).fetchone()),
+                             (2099, 2499))
+
     def test_a_design_with_a_set_price_can_still_be_removed_and_the_upgrade_is_safe_to_rerun(self):
         self.prices({'PM0100-05': 3000})
         response = self.client.post(f'/api/products/{self.moon}/design/remove', headers=self.headers('manager'))

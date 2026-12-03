@@ -76,6 +76,9 @@ which they could still change shifts inside the window.
 ## 记一笔 guards (below manager)
 
 - A typed price only for a product with no list price (`price_needs_manager`).
+- That typed price is the sale's only. Keeping it as the product's price (the 也存为这个产品的价格 tick, `save_price`,
+  popcore-work#213) is a manager's, as setting a price in Products is: staff are not shown the tick and the quote and
+  the save answer them 403 `price_save_needs_manager`. It writes only a product that still has no price.
 - A "+ 优惠" amount only with a named 员工折扣 buyer (`discount_needs_manager`); the buyer must be eligible and
   have a use left this month (`staff_discount_none_left`).
 - 补录 (`POST /api/sale-documents`) is for managers; a staff checkout is always dated today. (Its screen, `/sales/entry`,

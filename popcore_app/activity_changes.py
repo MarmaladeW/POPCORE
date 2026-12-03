@@ -235,6 +235,10 @@ WATCH = {
     'products.delete_alias': lambda con, view, body, result: products(con, [view.get('pid')]),
     'inventory.set_bestseller': lambda con, view, body, result: products(con, [view.get('pid')]),
     'design_prices.design_price_save': lambda con, view, body, result: products(con, _body_ids(body)),
+    # 记一笔's 存为产品价格 tick: the products whose price the sale may set.
+    'checkout.quick_sale_save': lambda con, view, body, result: products(con, [
+        line.get('product_id') for line in (body.get('lines') if isinstance(body, dict) else None) or []
+        if isinstance(line, dict) and line.get('save_price') is True]),
     'schedule.schedule_shifts_create': lambda con, view, body, result: shifts(con, [_result_id(result)]),
     'schedule.schedule_shifts_update': lambda con, view, body, result: shifts(con, [view.get('shift_id')]),
     'schedule.schedule_shifts_delete': lambda con, view, body, result: shifts(con, [view.get('shift_id')]),

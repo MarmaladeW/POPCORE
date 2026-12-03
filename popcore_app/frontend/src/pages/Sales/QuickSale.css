@@ -52,6 +52,10 @@
 .qs-chip { min-height: 40px; padding: 0 12px; border-color: var(--line-hair); color: var(--text-secondary); font-size: 12.5px; }
 .qs-price-edit { display: inline-flex; align-items: center; gap: 8px; }
 .qs-price-edit .ant-input { width: 96px; min-height: 40px; border-radius: 0; font-size: 16px; }
+/* 存为产品价格: one quiet tick under a line whose price a manager typed for a product that has none. */
+.qs-save-price { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; justify-self: start; color: var(--text-secondary); font-size: 12.5px; line-height: 1.4; cursor: pointer; }
+.qs-save-price input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--surface-ink); cursor: pointer; }
+.qs-save-price small, .qs-saved .qs-quiet small { font-size: 11px; }
 
 
 .qs-discount { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

@@ -26,6 +26,8 @@ export function waitingFor(quote: Quote | undefined, tender: Tender | ''): strin
 
 export type CartItem = {
   productId: number; name: string; sku: string; quantity: number; fromDisplay: boolean; priceCents?: number
+  /** 存为产品价格: a manager's tick to keep the typed price as the product's price (a product that has none). */
+  savePrice?: boolean
 }
 export type QuoteLine = {
   product_id: number; sku: string; name: string; quantity: number; from_display: boolean
@@ -50,7 +52,11 @@ export type SaleRow = {
   staff_discount: string | null
   // 撤销: taken back as recorded by mistake (kept, left out of totals and the 日报 summary).
   undone: null | { at: string; by: string; reason: string }; can_undo: boolean; report_saved: boolean
+  // 存为产品价格, only on the answer to a Save that sent the tick: the prices saved on products, and the products
+  // that had gained a price meanwhile and kept it.
+  prices_saved?: PricedProduct[]; prices_kept?: PricedProduct[]
 }
+export type PricedProduct = { product_id: number; name: string; price_cents: number }
 /** Where a day stands: its stock comes off once, when a manager reviews it here (审核). */
 export type DayReview = {
   state: 'none' | 'reviewed' | 'changed' | 'pasted'; by: string | null; at: string | null
@@ -106,6 +112,15 @@ export function requestLines(cart: CartItem[]) {
     ...(item.fromDisplay ? { from_display: true } : {}),
     ...(item.priceCents ? { unit_price_cents: item.priceCents } : {}),
   }))
+}
+
+/** The lines Save sends: the quote's lines, and a manager's 存为产品价格 tick only where a price was typed for a
+ *  product the quote shows without a price. The tick is not part of the quote, so ticking prices nothing again. */
+export function saveLines(cart: CartItem[], quote: Quote) {
+  return requestLines(cart).map((line, index) => {
+    const item = cart[index], priced = quote.lines[index]
+    return item.savePrice && item.priceCents && priced && priced.list_price_cents === null ? { ...line, save_price: true } : line
+  })
 }
 
 /** Whether a quote can be saved with this tender: every price known and, for WeChat Pay and Alipay, a CNY rate. */

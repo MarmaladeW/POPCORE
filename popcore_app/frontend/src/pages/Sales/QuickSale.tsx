@@ -14,7 +14,7 @@ import { checkoutStores, errorMessage, type Access } from './checkoutParts'
 import { CheckoutTabs } from './CheckoutNav'
 import { useIsPhone } from '../../components/pc/useIsPhone'
 import {
-  addToCart, canSave, changeItem, CNY_TENDERS, itemsText, PHOTO_TENDERS, removeItem, requestLines, SaveKey, tenderName,
+  addToCart, canSave, changeItem, CNY_TENDERS, itemsText, PHOTO_TENDERS, removeItem, requestLines, saveLines, SaveKey, tenderName,
   shortDay, TENDERS, waitingFor, type CartItem, type Quote, type QuoteLine, type ReviewStock, type SaleRow, type SalesDay,
   type Tender,
 } from './quickSaleCart'
@@ -117,7 +117,7 @@ export default function QuickSalePage() {
 
   async function save() {
     if (!store || !current || !tender || amount === undefined || !canSave(current, tender) || (staffOpen && !buyer)) return
-    const body = { store_id: store.id, lines, discount_cents: current.discount_cents, tender, expected_amount_cents: amount,
+    const body = { store_id: store.id, lines: saveLines(cart, current), discount_cents: current.discount_cents, tender, expected_amount_cents: amount,
       ...(cny ? { cny_fen: cny.fen } : {}), ...(staffBuyer ? { staff_discount_employee_id: staffBuyer } : {}) }
     const key = saveKey.current.for(JSON.stringify(body))
     setSaving(true); setSaveError('')
@@ -265,6 +265,12 @@ function CartLine({ item, line, change, remove }: { item: CartItem; line?: Quote
   // Staff type a price only for a product that has none; changing a listed price is a manager's (owner, 2026-11-26).
   const manager = useHasRole('manager')
   const canPrice = manager || !line || line.list_price_cents == null
+  // 存为产品价格 (popcore-work#213 B11): a manager who typed a price for a product that has none may keep it as the
+  // product's price, so the next sale does not ask again. Off until ticked; staff never see it (the server refuses
+  // it from them). The last answer is kept while the cart is priced again, so the tick does not blink.
+  const listed = useRef<number | null>()
+  if (line) listed.current = line.list_price_cents
+  const offerSave = manager && !!item.priceCents && listed.current === null
   const missing = line && line.unit_price_cents === null
   const typed = tryParseMoneyToCents(price)
   const apply = () => { if (typed) { change({ priceCents: typed }); setEditing(false) } }
@@ -284,12 +290,16 @@ function CartLine({ item, line, change, remove }: { item: CartItem; line?: Quote
         <Input inputMode="decimal" aria-label={`${item.name} price`} placeholder="价格 $" value={price} autoFocus={editing}
           status={price && typed === null ? 'error' : undefined} onChange={event => setPrice(event.target.value)} onPressEnter={apply} />
         <button type="button" className="qs-link" disabled={!typed} onClick={apply}>好</button>
-        {item.priceCents && <button type="button" className="qs-link" onClick={() => { change({ priceCents: undefined }); setPrice(''); setEditing(false) }}>原价</button>}
+        {item.priceCents && <button type="button" className="qs-link" onClick={() => { change({ priceCents: undefined, savePrice: undefined }); setPrice(''); setEditing(false) }}>原价</button>}
       </span> : canPrice ? <button type="button" className="qs-link" onClick={() => setEditing(true)}>
         {line?.unit_price_cents != null ? `${formatCents(line.unit_price_cents)} 改价` : '…'}
       </button> : <span>{formatCents(line?.unit_price_cents)}</span>}
       <span className="qs-line-total">{line?.line_cents != null ? formatCents(line.line_cents) : ''}</span>
     </div>
+    {offerSave && <label className="qs-save-price">
+      <input type="checkbox" checked={!!item.savePrice} onChange={event => change({ savePrice: event.target.checked })} />
+      <span>也存为这个产品的价格 <small>Save as the product's price</small></span>
+    </label>}
   </li>
 }
 
@@ -349,6 +359,10 @@ function Saved({ sale, onPhoto, onClose, onUndone }: { sale: SaleRow; onPhoto: (
     <p className="qs-saved-head"><i className="pc-dot pc-dot-ok" aria-hidden="true" /><strong>已记好</strong>
       {payment && <span>{tenderName(payment.tender)} {formatCents(payment.amount_cents)}{payment.cny_fen != null ? ` · ${yuan(payment.cny_fen)}` : ''}</span>}</p>
     <p className="qs-quiet">{itemsText(sale.lines)}{sale.staff_discount ? ` · 员工折扣 ${sale.staff_discount}` : ''}</p>
+    {sale.prices_saved?.map((item, index) => <p key={index} className="qs-quiet">
+      已存为产品价格：{item.name} {formatCents(item.price_cents)}。撤销这一笔不会改回价格。 <small>Saved as the product's price; undoing the sale keeps it</small></p>)}
+    {sale.prices_kept?.map((item, index) => <p key={index} className="qs-quiet">
+      「{item.name}」已经有价格 {formatCents(item.price_cents)}，没有改。<small>It already had a price; left alone</small></p>)}
     {sale.needs_photo && payment && <PhotoButtons sale={sale} payment={payment} done={onPhoto} big />}
     <div className="qs-saved-actions">
       {sale.needs_photo && payment && <button type="button" className="qs-link" onClick={onClose}>稍后再拍</button>}

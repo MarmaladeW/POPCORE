@@ -93,7 +93,7 @@ async def open_set_checks(browser,width):
     await page.get_by_label('Purpose',exact=True).select_option('customer_tray')
     await page.get_by_label('Sets to open',exact=True).fill('1')
     await page.get_by_label('Reason',exact=True).fill('Prepare customer tray')
-    await expect(page.get_by_text('−1 set → +9 boxes',exact=True)).to_be_visible()
+    await expect(page.get_by_text('−1 端 → +9 盒',exact=True)).to_be_visible()
     await layout(page)
     await page.screenshot(animations='disabled',path=OUT/f'open-set-{width}.png')
     await page.get_by_role('button',name='Confirm opening',exact=True).click()
@@ -212,7 +212,7 @@ async def mounted_flask_checks(browser):
         await page.get_by_label('Location',exact=True).select_option(str(fixture.floor))
         await page.get_by_label('Purpose',exact=True).select_option('customer_tray')
         await page.get_by_label('Reason',exact=True).fill('Open a reviewed six-box customer tray')
-        await expect(page.get_by_text('−1 set → +6 boxes',exact=True)).to_be_visible()
+        await expect(page.get_by_text('−1 端 → +6 盒',exact=True)).to_be_visible()
         await page.get_by_role('button',name='Confirm opening',exact=True).click()
         # The first save gets no answer: Retry sends the same request with the same key, and the set opens once.
         await expect(page.get_by_role('button',name='Retry',exact=True)).to_be_visible()
@@ -231,6 +231,78 @@ async def mounted_flask_checks(browser):
             assert tuple(opened)==(6,'customer_tray')
             assert con.execute('SELECT COUNT(*) FROM inventory_documents').fetchone()[0]==1
             assert con.execute('SELECT COUNT(*) FROM trade_units').fetchone()[0]==0
+            assert con.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+            assert con.execute('PRAGMA foreign_key_check').fetchall()==[]
+    finally:
+        if context:await context.close()
+        fixture.tearDown();fixture.doCleanups()
+
+
+async def app_made_set_checks(browser,designs):
+    """库存 → 拆整端 for a 整端 the app made itself (popcore-work#213 A7). The app gives a set no series of its own
+    ("a sealed set does not make the box a series") and links it to its box by the conversion. With `designs` the
+    box sells confirmed designs, so the box has a series and its set has none; without, the box is a plain product
+    and the set is its variation. Either way the set opens into its own box."""
+    sys.path.insert(0,str(ROOT/'popcore_app/tests'))
+    from test_receiving import ReceivingFixture
+    fixture=ReceivingFixture();fixture.setUp()
+    context=None
+    try:
+        manager=lambda key:{**fixture.headers('manager'),'Idempotency-Key':key}
+        with closing(fixture.connect()) as con:
+            con.execute("UPDATE products SET stock_form='random_box',stock_unit='box',price=15 WHERE id=?",(fixture.product_id,))
+            con.commit()
+        if designs:
+            made=fixture.client.post(f'/api/products/{fixture.product_id}/designs',json={'design_names':['Red','Blue']},headers=manager('designs'))
+            assert made.status_code==201,made.get_json()
+        made=fixture.client.post(f'/api/products/{fixture.product_id}/sealed-set',json={'boxes_per_set':12},headers=manager('set'))
+        assert made.status_code==201,made.get_json()
+        set_id=made.get_json()['set_product_id']
+        with closing(fixture.connect()) as con:
+            box_series,set_series=(con.execute('SELECT series_id FROM products WHERE id=?',(pid,)).fetchone()[0] for pid in (fixture.product_id,set_id))
+            assert set_series is None and (box_series is not None)==designs
+            conversion=con.execute('SELECT id FROM product_conversions WHERE source_product_id=? AND target_product_id=?',(set_id,fixture.product_id)).fetchone()[0]
+            con.execute("INSERT INTO inventory_balances VALUES (?,?,'saleable',2,1)",(set_id,fixture.floor))
+            con.execute("INSERT INTO inventory_balances VALUES (?,?,'saleable',3,4)",(fixture.product_id,fixture.floor))
+            con.commit()
+        context=await browser.new_context(viewport={'width':390,'height':900})
+        await context.add_init_script("window.__FOUNDATION_AUTH={role:'staff',token:'staff'};localStorage.setItem('popcore_selected_store',JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))")
+        page=await context.new_page();calls=[]
+        async def route_real_api(route):
+            url=urlsplit(route.request.url)
+            if url.hostname not in ('127.0.0.1','localhost'):
+                await route.abort();return
+            if not url.path.startswith('/api/'):
+                await route.continue_();return
+            headers={**fixture.headers(),'Idempotency-Key':route.request.headers.get('idempotency-key','')}
+            body=route.request.post_data_json if route.request.method=='POST' else None
+            response=fixture.client.open(url.path+('?' +url.query if url.query else ''),method=route.request.method,headers=headers,json=body)
+            if url.path=='/api/inventory/commands':
+                assert response.status_code==201,response.get_json()
+                calls.append(body)
+            await route.fulfill(status=response.status_code,content_type=response.content_type,body=response.get_data())
+        await page.route('**/*',route_real_api)
+        await page.goto(BASE+(f'/stock?series_id={box_series}' if designs else f'/stock?product_id={fixture.product_id}'))
+        await page.get_by_label('Stock details for Test Product 整端',exact=True).click()
+        await page.get_by_role('button',name='拆整端 Open sealed set',exact=True).click()
+        await expect(page.get_by_role('dialog',name='Stock details',exact=True)).not_to_be_visible()
+        await expect(page.get_by_role('status').filter(has_text='1 端 = 12 盒')).to_be_visible()
+        await expect(page.get_by_text('No reviewed conversion is available',exact=False)).to_have_count(0)
+        await page.get_by_label('Location',exact=True).select_option(str(fixture.floor))
+        await page.get_by_label('Purpose',exact=True).select_option('replenishment')
+        await page.get_by_label('Reason',exact=True).fill('Refill the loose boxes')
+        await expect(page.get_by_text('−1 端 → +12 盒',exact=True)).to_be_visible()
+        await layout(page)
+        await page.screenshot(animations='disabled',path=OUT/f"app-made-set-{'designs' if designs else 'plain'}-390.png")
+        await page.get_by_role('button',name='Confirm opening',exact=True).click()
+        await expect(page.get_by_role('dialog')).not_to_be_visible()
+        assert len(calls)==1
+        line=calls[0]['lines'][0]
+        assert (line['product_id'],line['conversion_id'],line['conversion_factor'],line['expected_versions'])==(set_id,conversion,12,{'from':1,'to':4}),line
+        with closing(fixture.connect()) as con:
+            balances={row['product_id']:row['quantity'] for row in con.execute("SELECT * FROM inventory_balances WHERE disposition='saleable' AND location_id=?",(fixture.floor,))}
+            assert balances=={set_id:1,fixture.product_id:15},balances
+            assert tuple(con.execute('SELECT remaining_qty,purpose FROM inventory_open_sets').fetchone())==(12,'replenishment')
             assert con.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
             assert con.execute('PRAGMA foreign_key_check').fetchall()==[]
     finally:
@@ -258,6 +330,8 @@ async def main():
                     await guard_checks(browser)
                     await unknown_checks(browser)
                     await mounted_flask_checks(browser)
+                    await app_made_set_checks(browser,True)
+                    await app_made_set_checks(browser,False)
                 finally: await browser.close()
         finally:
             process.terminate();process.wait(timeout=10)

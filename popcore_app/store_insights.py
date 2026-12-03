@@ -7,7 +7,7 @@ from auth import ROLE_CLAIM, ROLE_HIERARCHY
 from checkout_access import require_checkout_history_store
 from inventory_commands import InventoryValidationError, inventory_mode_for
 from inventory_overview import BACK, needs_refill, sealed_set_of_box
-from operational_reports import _scope, _inventory_identity_valid, _product_name
+from operational_reports import NOT_UNDONE, _scope, _inventory_identity_valid, _product_name
 from validation import read_date
 
 
@@ -65,14 +65,17 @@ def query_overview(con, *, actor, filters):
         require_checkout_history_store(con,store['id'],actor,start,end)
     ids=[store['id'] for store in stores];codes=[store['code'] for store in stores];marks=','.join('?' for _ in ids)
     dates=[(date.fromisoformat(start)+timedelta(days=offset)).isoformat() for offset in range(days)]
-    sales=[dict(row) for row in con.execute(f'''SELECT id,store_id,business_date,gross_cents FROM sale_documents
-        WHERE store_id IN ({marks}) AND status='posted' AND business_date BETWEEN ? AND ? ORDER BY business_date,id''',(*ids,start,end))]
+    # A 记一笔 sale taken back with 撤销 stays 'posted' but was never sold: it leaves the total and the top products,
+    # as it leaves the sales report (operational_reports.NOT_UNDONE).
+    sales=[dict(row) for row in con.execute(f'''SELECT id,store_id,business_date,gross_cents FROM sale_documents s
+        WHERE store_id IN ({marks}) AND status='posted' AND business_date BETWEEN ? AND ? AND {NOT_UNDONE}
+        ORDER BY business_date,id''',(*ids,start,end))]
     sale_daily={day:[] for day in dates}
     for row in sales:sale_daily[row['business_date']].append(row)
     products={}
     for row in con.execute(f'''SELECT l.product_id,l.product_name_snapshot,l.raw_product_text,l.native_unit,l.quantity,p.series_id,p.identity_status
         FROM sale_lines l JOIN sale_documents s ON s.id=l.sale_id LEFT JOIN products p ON p.id=l.product_id
-        WHERE s.store_id IN ({marks}) AND s.status='posted' AND s.business_date BETWEEN ? AND ?
+        WHERE s.store_id IN ({marks}) AND s.status='posted' AND s.business_date BETWEEN ? AND ? AND {NOT_UNDONE}
         ORDER BY s.business_date,s.id,l.line_no''',(*ids,start,end)):
         name=row['product_name_snapshot'] or row['raw_product_text'] or 'Unknown product'
         key=(row['product_id'] if row['product_id'] is not None else name,row['native_unit'])

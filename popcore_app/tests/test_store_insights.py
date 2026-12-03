@@ -67,6 +67,29 @@ class StoreOverviewTests(IsolatedApiCase):
         after=self.get().get_json()
         self.assertEqual(after['posted_sales'],data['posted_sales'])
 
+    def test_an_undone_quick_sale_leaves_the_total_and_the_top_products(self):
+        """popcore-work#213 A8: 撤销 marks the 记一笔 order undone and leaves its sale document 'posted'. The undone sale
+        leaves the posted total, the day's count and the top products; the sale that stands, and both records, stay."""
+        with closing(self.connect()) as con:
+            undone=con.execute("""INSERT INTO sale_documents(store_id,business_date,status,entry_mode,gross_cents,created_by)
+                VALUES (?,'2026-09-02','posted','already_paid',4500,'auth0|manager')""",(self.store_id,)).lastrowid
+            con.execute("INSERT INTO sale_lines(sale_id,line_no,product_id,product_name_snapshot,native_unit,quantity) VALUES (?,1,?,'Taken back','piece',7)",(undone,self.product_id))
+            con.execute("""INSERT INTO checkout_orders(store_id,business_date,reference,payload,created_by,status,sale_id,stock_by_report,undone_at,undone_by,undo_reason)
+                VALUES (?,'2026-09-02','fixture-undone',?,'auth0|manager','completed',?,1,'2026-09-02T20:00:00.000Z','auth0|manager','fixture')""",
+                (self.store_id,json.dumps({'gross_cents':4500}),undone))
+            con.commit()
+        before=self.snapshot(('sale_documents','sale_lines','checkout_orders'))
+        data=self.get().get_json()
+        posted=data['posted_sales']
+        self.assertEqual((posted['document_count'],posted['known_gross_cents'],posted['unknown_gross_count']),(2,3000,1))
+        self.assertEqual([(row['date'],row['document_count'],row['coverage']) for row in posted['daily']],
+                         [('2026-09-01',2,'recorded'),('2026-09-02',0,'no_records'),('2026-09-03',0,'no_records')])
+        self.assertEqual([(row['product_name'],row['quantity']) for row in posted['top_products']],[('Original name',2)])
+        self.assertEqual(before,self.snapshot(before.keys()))
+        with closing(self.connect()) as con:  # what 撤销 stores is untouched: still posted, still marked undone
+            self.assertEqual(tuple(con.execute("""SELECT s.status,o.undone_at IS NOT NULL FROM sale_documents s
+                JOIN checkout_orders o ON o.sale_id=s.id WHERE s.id=?""",(undone,)).fetchone()),('posted',1))
+
     def test_overview_is_read_only_and_keeps_mixed_native_units_separate(self):
         with closing(self.connect()) as con:
             con.execute("INSERT INTO sale_lines(sale_id,line_no,product_id,product_name_snapshot,native_unit,quantity) VALUES (?,2,?,'Earlier box identity','box',1)",(self.sale,self.product_id));con.commit()

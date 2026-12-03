@@ -179,8 +179,11 @@ def quick_sale_save():
     # A price a manager typed over the list price says so on the line (owner, 2026-11-26).
     typed = '，'.join(f"{line['name']} ${line['unit_price_cents'] / 100:.2f}（原价 ${line['list_price_cents'] / 100:.2f}）"
                      for line in sale.pop('typed_prices', []))
+    # A typed price a manager saved as the product's price (the tick in 记一笔) says so too.
+    priced = '，'.join(f"{line['name']} ${line['price_cents'] / 100:.2f}" for line in sale.get('prices_saved', []))
     activity.note(store_id=sale['store_id'], summary=f"记一笔 Recorded a sale · {sale['reference']}",
                   detail=' · '.join(filter(None, [paid, items, f'改价 Typed price: {typed}' if typed else '',
+                                                  f'存为产品价格 Saved as product price: {priced}' if priced else '',
                                                   '没有照片 No photo' if sale['needs_photo'] else ''])),
                   link='/sales/quick')
     return jsonify(sale), 201
