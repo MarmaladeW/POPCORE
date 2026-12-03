@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { WatchAlert, WatchStatus } from '../../api/watch.ts'
-import { outcomeText, splitAlerts, statusLine, torontoTime } from './watchView.ts'
+import { kindLink, outcomeText, splitAlerts, statusLine, torontoTime } from './watchView.ts'
 
 const alert = (fields: Partial<WatchAlert>): WatchAlert => ({
   id: 1, kind: 'stock_loss', severity: 'normal', status: 'open', store: 'DT', business_date: '2026-11-23',
@@ -34,4 +34,15 @@ test('the admin status line says what the review can do', () => {
 test('run outcomes read in both languages', () => {
   assert.equal(outcomeText('cap'), '已到今日花费上限 Daily spend cap reached')
   assert.equal(outcomeText('something_new'), 'something_new something_new')
+})
+
+test('a 店长 gets no link to a page only an admin can open', () => {
+  // 损耗 and 盘点 are a manager's; 历史日报, 日报库存核对 and 网站 are the admin's (docs/access-rules.md).
+  assert.equal(kindLink('stock_loss', false), '/stock/loss')
+  assert.equal(kindLink('count_gap', false), '/count')
+  for (const kind of ['cash_gap', 'floor_short', 'sync_stuck'] as const) {
+    assert.equal(kindLink(kind, false), undefined, kind)
+    assert.ok(kindLink(kind, true), kind)
+  }
+  assert.equal(kindLink('cash_gap', true), '/sales')
 })
