@@ -1,19 +1,7 @@
-import { Result } from 'antd'
-import { useNavigate } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
+import { NoAccess } from './Unauthorized'
 
+// An address with no page behind it. The same plain look as a closed page: what happened, and one way out.
 export default function NotFound() {
-  const navigate = useNavigate()
-  return (
-    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-      <Result
-        status="404"
-        title="404"
-        subTitle="This page does not exist."
-        extra={
-          <Button onClick={() => navigate('/')}>Back to Home</Button>
-        }
-      />
-    </div>
-  )
+  return <NoAccess zh="没有这一页" en="This page does not exist"
+    why="地址可能打错了，或者这一页已经搬走。" whyEn="The address may be mistyped, or the page has moved." />
 }

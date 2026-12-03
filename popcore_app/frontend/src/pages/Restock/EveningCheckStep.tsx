@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   Table, InputNumber, Button, Tag, message,
-  Typography, Alert, Space, Empty, Spin, Grid,
+  Typography, Alert, Space, Spin, Grid,
 } from 'antd'
 import { AuditOutlined, WarningOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
@@ -152,7 +152,7 @@ function StoreEveningCheck() {
           <Text type="secondary" style={{ fontSize: 12 }}>{r.sku} · {r.ip_series}</Text>
           {r.is_base_abnormal && (
             <div style={{
-              color: '#F59E0B', fontSize: 11,
+              color: 'var(--status-restock-ink)', fontSize: 11,
               display: 'flex', alignItems: 'center', gap: 3, marginTop: 2,
             }}>
               <WarningOutlined />
@@ -199,7 +199,7 @@ function StoreEveningCheck() {
         if (diff === 0)    return <Tag color="success">正常</Tag>
         // Non-zero: red bold
         return (
-          <span style={{ color: '#EF4444', fontWeight: 700 }}>
+          <span style={{ color: 'var(--status-out-ink)', fontWeight: 700 }}>
             {diff > 0 ? `+${diff}` : diff}
           </span>
         )
@@ -233,15 +233,7 @@ function StoreEveningCheck() {
       )}
 
       {items.length === 0 ? (
-        <Empty
-          description={
-            <span>
-              暂无畅销品。请在 Products 页面为需要晚盘的商品开启
-              <Tag style={{ margin: '0 4px' }}>is_bestseller</Tag>。
-            </span>
-          }
-          style={{ padding: 40 }}
-        />
+        <p className="pc-quiet">清单是空的。到「清单设置」里加上每晚要盘的畅销品。</p>
       ) : (
         <>
           <div style={{

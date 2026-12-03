@@ -80,7 +80,7 @@ small.pc-insights-note { display: block; padding-bottom: 12px; }
 .pc-insights th, .pc-insights td { padding: 8px 12px; border-bottom-color: var(--line-hair); }
 .pc-insights-id { display: inline-block; padding: 1px 8px; border: 1px solid var(--line-hair); color: var(--text-secondary); font-size: 11px; }
 .pc-insights-id-warn { border-color: var(--status-restock-line); color: var(--status-restock-ink); }
-.pc-insights-source select { min-height: 32px; padding: 4px 8px; border: 1px solid var(--line-hair); border-radius: 0; font-size: 12.5px; }
+.pc-insights-source select { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line-hair); border-radius: 0; font-size: 12.5px; }
 .pc-insights details.pc-panel > summary { padding: 8px 12px; font-size: 13px; }
 .pc-insights-limits { margin-top: 0; }
 .pc-insights-limits ul { margin: 0; padding: 0 16px 12px 32px; color: var(--text-secondary); font-size: 12px; }

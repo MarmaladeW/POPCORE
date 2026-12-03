@@ -6,7 +6,7 @@
 @media (min-width: 1024px) { .qs-columns { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); } }
 .qs-main, .qs-side { display: grid; gap: 12px; min-width: 0; }
 
-/* Shared quiet controls: every tappable thing is at least 44px tall. */
+/* Shared quiet controls: every tappable thing is 40px tall, like the rest of the app. */
 .qs-stores button, .qs-tenders button, .qs-chip, .qs-qty button {
   border: 1px solid var(--line-control); background: var(--surface-default); color: var(--text-primary); font: inherit; cursor: pointer; }
 .qs-stores button[aria-pressed='true'], .qs-tenders button[aria-checked='true'], .qs-chip[aria-pressed='true'] {
@@ -24,12 +24,12 @@
 .qs-stores button { min-height: 40px; padding: 0 12px; font-size: 13px; }
 
 .qs-search { display: grid; gap: 8px; }
-.qs-search .ant-input-affix-wrapper { min-height: 44px; border-radius: 0; }
+.qs-search .ant-input-affix-wrapper { min-height: 40px; border-radius: 0; }
 .qs-search input { font-size: 16px; } /* 16px: phones do not zoom the page on focus */
 .qs-search .qs-quiet { margin: 0; }
 .qs-results { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line-hair); background: var(--surface-default); }
 .qs-results li + li { border-top: 1px solid var(--line-hair); }
-.qs-results button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+.qs-results button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 4px 12px; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
 .qs-results button:hover:not(:disabled) { background: var(--surface-subtle); }
 .qs-results button:disabled { color: var(--text-secondary); cursor: not-allowed; }
 .qs-results button > span { display: grid; flex: 1; min-width: 0; }
@@ -46,7 +46,7 @@
 .qs-line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 500; line-height: 21px; }
 .qs-line-total { margin-left: auto; font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 500; }
 .qs-qty { display: inline-flex; align-items: center; }
-.qs-qty button { display: grid; width: 44px; height: 44px; place-items: center; }
+.qs-qty button { display: grid; width: 40px; height: 40px; place-items: center; }
 .qs-qty output { min-width: 36px; font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
 /* Display is a quiet mark on a line, not an action: hairline until it is on. */
 .qs-chip { min-height: 40px; padding: 0 12px; border-color: var(--line-hair); color: var(--text-secondary); font-size: 12.5px; }
@@ -87,7 +87,7 @@
 .qs-paybar { position: sticky; bottom: 0; z-index: 2; margin-top: 12px; padding: 8px 0 16px; background: var(--surface-default); }
 .pc-shell-phone .qs-paybar { bottom: calc(62px + env(safe-area-inset-bottom)); }
 .qs-paybar .qs-problem { margin: 0 0 8px; }
-.qs-save.ant-btn { min-height: 48px; height: auto; border-radius: 0; font-size: 16px; font-weight: 600; white-space: normal; }
+.qs-save.ant-btn { min-height: 40px; height: auto; border-radius: 0; font-size: 16px; font-weight: 600; white-space: normal; }
 .qs-save-label { display: grid; justify-items: center; }
 .qs-save-label small { font-size: 12px; font-weight: 400; opacity: .85; }
 
@@ -100,7 +100,7 @@
 .qs-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .qs-photo .ant-btn { min-height: 40px; border-radius: 0; }
 .qs-photo-big { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-.qs-photo-big .ant-btn { min-height: 44px; font-size: 15px; }
+.qs-photo-big .ant-btn { min-height: 40px; font-size: 15px; }
 .qs-photo-big .qs-problem { grid-column: 1 / -1; margin: 0; }
 
 .qs-day { display: grid; margin: 0; padding: 0; list-style: none; }
@@ -118,7 +118,7 @@
 .qs-saved-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .qs-empty { margin: 0; padding: 12px; }
 .qs-copy { display: grid; gap: 8px; padding: 12px 16px 8px; border-top: 1px solid var(--line-hair); }
-.qs-copy .ant-btn { min-height: 44px; border-radius: 0; }
+.qs-copy .ant-btn { min-height: 40px; border-radius: 0; }
 .qs-copy .qs-quiet { margin: 0; }
 .qs-copy-link { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text-secondary); font-size: 12.5px; }
 /* 审核: one status line, then what a review would move, then the one button that does it. */

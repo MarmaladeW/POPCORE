@@ -1,5 +1,4 @@
 .pc-act-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-.pc-act-filters .pc-act-day { display: flex; align-items: center; gap: 4px; }
 .pc-act-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .pc-act-chips button { min-height: 32px; padding: 4px 10px; border: 1px solid var(--line-hair); background: var(--surface-default); color: var(--text-secondary); font: inherit; font-size: 13px; cursor: pointer; }
 .pc-act-chips button[aria-pressed="true"] { border-color: var(--surface-ink); background: var(--surface-ink); color: var(--text-on-ink); }
@@ -76,6 +75,6 @@ button.pc-act-row:first-child { border-top: 0; }
   .pc-actd-open { display: flex; width: 100%; }
 }
 @media (max-width: 767.98px) {
-  .pc-act-filters .pc-act-day input { min-height: 36px; }
+  .pc-act-filters .pc-day { flex: 1 1 100%; margin-bottom: 0; }
   .pc-act-chips button { min-height: 36px; }
 }

@@ -105,8 +105,8 @@ async def context_with_api(browser, state, viewport=None, auth=None):
 
 async def page_state_checks(browser):
     pages = (
-        ('/stock/products', 'Unable to load stock data.', 'Foundation Item', 'No data'),
-        ('/products', 'Unable to load products.', 'Foundation Item', 'No data'),
+        ('/stock/products', 'Unable to load stock data.', 'Foundation Item', '没有内容'),
+        ('/products', 'Unable to load products.', 'Foundation Item', '没有内容'),
         ('/sales', 'Unable to load sales data.', 'Foundation Item', 'No recorded dates yet.'),
     )
     for path, error_text, marker, empty_text in pages:
@@ -134,8 +134,8 @@ async def page_state_checks(browser):
         await page.goto(BASE + path)
         await expect(page.get_by_role('alert')).to_have_count(0)
         empty_locator = (
-            page.locator('.ant-empty-description').get_by_text('No data', exact=True)
-            if empty_text == 'No data'
+            page.locator('.pc-empty').filter(has_text='没有内容').first
+            if empty_text == '没有内容'
             else page.get_by_text(empty_text, exact=False).first
         )
         await expect(empty_locator).to_be_visible()

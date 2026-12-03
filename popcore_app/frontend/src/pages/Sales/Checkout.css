@@ -3,12 +3,6 @@
 .co-workspace button, .co-workspace input, .co-workspace select { font: inherit; }
 .co-workspace .ant-btn { height: auto; min-height: 36px; white-space: normal; }
 
-.co-tabs { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: -8px 0 24px; border-bottom: 1px solid var(--line-hair); }
-.co-tabs a { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 0 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--text-secondary); font-size: 13px; line-height: 19.5px; text-decoration: none; }
-.co-tabs a span { color: inherit; }
-.co-tabs a[aria-current='page'] { border-color: var(--text-primary); color: var(--text-primary); font-weight: 600; }
-.co-tabs a:hover { color: var(--text-primary); }
-
 .co-columns { display: grid; grid-template-columns: minmax(280px, 306px) minmax(0, 1fr); gap: 12px; align-items: start; }
 .co-columns.co-single { grid-template-columns: minmax(0, 1fr); }
 .co-list { display: grid; gap: 12px; min-width: 0; }
@@ -17,7 +11,7 @@
 .co-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .co-toolbar-links { display: inline-flex; align-items: center; gap: 8px; }
 .co-toolbar a, .co-footer a, .co-empty a { color: var(--text-primary); font-size: 12.5px; font-weight: 500; text-decoration: none; }
-.co-toolbar-links .ant-btn { min-height: 32px; width: 32px; padding: 0; }
+.co-toolbar-links .ant-btn { min-height: 36px; width: 36px; padding: 0; }
 .co-connection { display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; line-height: 18px; }
 .co-connection > span { width: 6px; height: 6px; border-radius: 50%; background: var(--status-restock-dot); }
 .co-connected > span { background: var(--status-ok-dot); }

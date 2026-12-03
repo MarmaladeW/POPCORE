@@ -49,11 +49,11 @@ function Stock({ side }: { side: PopmartSide }) {
 function Side({ side, kind }: { side: PopmartSide | null; kind: PopmartRow['kind'] }) {
   if (!side) return <small>没有 · Not found</small>
   if (side.price_cents === null) return <span><small>{kind === 'set' ? '不卖整端 · No Whole Set' : '没有单盒 · No single box'}</small>
-    <a className="pc-pm-name" href={side.url} target="_blank" rel="noreferrer">{side.title}</a></span>
+    <a className="pc-pm-name pc-tap" href={side.url} target="_blank" rel="noreferrer">{side.title}</a></span>
   return <span>
     <strong>{money(side.price_cents, side.currency)}{side.sale_cents !== null && <small className="pc-pm-sale">sale · was {money(side.regular_cents, side.currency)}</small>}</strong>
     <small><Stock side={side} />{side.option ? ` · ${side.option}` : ''}</small>
-    <a className="pc-pm-name" href={side.url} target="_blank" rel="noreferrer">{side.title}</a>
+    <a className="pc-pm-name pc-tap" href={side.url} target="_blank" rel="noreferrer">{side.title}</a>
   </span>
 }
 

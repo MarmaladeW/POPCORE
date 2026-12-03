@@ -681,14 +681,14 @@ export default function ProductsPage() {
 
           const sheetDownAlert = sheetDown && (
             <div style={{
-              background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 8,
-              padding: '10px 14px', marginBottom: 12, color: '#B91C1C', fontSize: 13,
+              background: 'var(--status-out-tint)', border: '1px solid var(--status-out-line)', borderRadius: 8,
+              padding: '10px 14px', marginBottom: 12, color: 'var(--status-out-ink)', fontSize: 13,
             }}>
               <ExclamationCircleOutlined style={{ marginRight: 8 }} />
               {syncResult.sheet_status === 'unavailable'
                 ? '无法访问 Google 表格：服务账号凭证未配置。 / Sheet unreachable: service-account credentials are not configured.'
                 : '无法访问 Google 表格：请求失败，请稍后重试。 / Sheet unreachable: the API request failed — try again later.'}
-              <span style={{ display: 'block', marginTop: 2, color: '#991B1B' }}>
+              <span style={{ display: 'block', marginTop: 2, color: 'var(--status-out-ink)' }}>
                 本次结果不代表记账名已是最新。 / This is NOT an "all up to date" result.
               </span>
             </div>
@@ -699,7 +699,7 @@ export default function ProductsPage() {
               <>
                 {sheetDownAlert}
                 {!sheetDown && (
-                  <div style={{ textAlign: 'center', padding: '24px 0', color: '#10B981', fontSize: 15 }}>
+                  <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--status-ok-ink)', fontSize: 15 }}>
                     所有记账名已是最新，未发现重复商品 / All up to date, no duplicates found
                   </div>
                 )}
@@ -729,7 +729,7 @@ export default function ProductsPage() {
             },
             {
               title: '新记账名 / New', dataIndex: 'new_jizhanming',
-              render: v => <Text style={{ color: '#F59E0B', fontWeight: 500 }}>{v}</Text>,
+              render: v => <Text style={{ color: 'var(--status-restock-ink)', fontWeight: 500 }}>{v}</Text>,
             },
             {
               title: '产品 / Catalog product', key: 'candidate', width: 260,
@@ -783,7 +783,7 @@ export default function ProductsPage() {
                 </span>
               ),
               children: syncResult.changed.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 0', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 0', fontSize: 13 }}>
                   无待更新记录 / No updates needed
                 </div>
               ) : (
@@ -812,12 +812,12 @@ export default function ProductsPage() {
                 </span>
               ),
               children: syncResult.review.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 0', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 0', fontSize: 13 }}>
                   无需确认记录 / No items to review
                 </div>
               ) : (
                 <>
-                  <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 6 }}>
                     请先选择正确产品，再勾选确认。 / Choose the correct product, then check the row to approve.
                   </div>
                   <Table<SyncChangedItem>
@@ -847,12 +847,12 @@ export default function ProductsPage() {
                 </span>
               ),
               children: syncResult.new_products.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 0', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 0', fontSize: 13 }}>
                   表格中没有目录外的产品 / No sheet rows without a catalogue match
                 </div>
               ) : (
                 <>
-                  <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 6 }}>
                     这些表格行没有匹配到任何产品。勾选后将创建新产品（自动生成 SKU，并记住编号）。
                     / Checked rows are created as new products with auto-generated SKUs.
                   </div>
@@ -892,19 +892,19 @@ export default function ProductsPage() {
                 </span>
               ),
               children: syncResult.conflicts.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 0', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 0', fontSize: 13 }}>
                   无冲突 / No conflicts
                 </div>
               ) : (
                 <>
-                  <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 6 }}>
                     以下记录存在产品、编号或记账名冲突，需先在表格中修正后重新同步。
                     / Fix these rows in the sheet, then sync again.
                   </div>
                   <div style={{ maxHeight: 280, overflowY: 'auto' }}>
                     {syncResult.conflicts.map(c => (
                       <div key={c.key} style={{
-                        border: '1px solid #FDE68A', background: '#FFFBEB',
+                        border: '1px solid var(--status-restock-line)', background: '#FFFBEB',
                         borderRadius: 8, padding: '8px 12px', marginBottom: 8,
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
@@ -920,7 +920,7 @@ export default function ProductsPage() {
                           )}
                         </div>
                         {c.rows.map(r => (
-                          <div key={r.key} style={{ fontSize: 12, color: '#92400E', paddingLeft: 4 }}>
+                          <div key={r.key} style={{ fontSize: 12, color: 'var(--status-restock-ink)', paddingLeft: 4 }}>
                             行{r.key} · 编号 {r.ref || '—'} · 记账名 “{r.sheet_jizhanming}” · 产品名 “{r.sheet_name || '—'}” · {r.match_via} {r.score}%
                           </div>
                         ))}
@@ -941,7 +941,7 @@ export default function ProductsPage() {
                 </span>
               ),
               children: syncResult.duplicates.length === 0 ? (
-                <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 0', fontSize: 13 }}>
+                <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 0', fontSize: 13 }}>
                   未发现重复商品 / No duplicates found
                 </div>
               ) : (
@@ -1000,7 +1000,7 @@ export default function ProductsPage() {
                 alignItems: 'center',
                 marginTop: 12,
                 paddingTop: 12,
-                borderTop: '1px solid #f0f0f0',
+                borderTop: '1px solid var(--line-hair)',
               }}>
                 <Text type="secondary" style={{ fontSize: 13 }}>
                   更新 {willUpdate} · 新建 {willCreate}

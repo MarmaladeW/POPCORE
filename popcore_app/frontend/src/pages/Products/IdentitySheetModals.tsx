@@ -181,7 +181,7 @@ export function IdentityImportModal({ open, onClose, onDone }: { open: boolean; 
     { title: 'Row', dataIndex: 'line', width: 56 },
     { title: 'Product', width: 200, render: (_, row) => <span style={{ overflowWrap: 'anywhere' }}>
       <div style={{ fontFamily: 'monospace', fontSize: 12 }}>{row.sku || '—'}</div>
-      {row.name && <div style={{ fontSize: 12, color: '#596273' }}>{row.name}</div>}
+      {row.name && <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{row.name}</div>}
     </span> },
     { title: 'Result', dataIndex: 'status', width: 100,
       render: (status: Status) => <Tag color={STATUS[status].color}>{STATUS[status].label}</Tag> },
@@ -233,7 +233,7 @@ export function IdentityImportModal({ open, onClose, onDone }: { open: boolean; 
                 <span style={{ fontFamily: 'monospace', fontSize: 12, overflowWrap: 'anywhere' }}>Row {row.line} · {row.sku || '—'}</span>
                 <Tag color={STATUS[row.status].color} style={{ marginInlineEnd: 0 }}>{STATUS[row.status].label}</Tag>
               </div>
-              {row.name && <div style={{ fontSize: 12, color: '#596273', overflowWrap: 'anywhere' }}>{row.name}</div>}
+              {row.name && <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>{row.name}</div>}
               <div style={{ marginTop: 4 }}><IdentityCell row={row} /></div>
             </List.Item>} />
           : <Table<IdentityRow> rowKey="line" size="small" dataSource={visible} columns={columns}

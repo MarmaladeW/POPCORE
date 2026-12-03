@@ -186,7 +186,7 @@ export default function PickingStep({ session, live, onRefresh, onReceive }: Pro
               size="small"
               type={r.pick_status === 'found' ? 'primary' : 'default'}
               icon={<CheckOutlined />}
-              style={r.pick_status === 'found' ? { background: '#10B981', borderColor: '#10B981' } : {}}
+              style={r.pick_status === 'found' ? { background: '#10B981', borderColor: 'var(--status-ok-ink)' } : {}}
               onClick={() => handlePickUpdate(r, 'found')}
             >
               找到

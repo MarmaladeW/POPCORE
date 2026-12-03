@@ -5,7 +5,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { getActivity, type ActivityEntry, type ActivityPage } from '../../api/activity'
 import Icon from '../../components/pc/Icon'
 import PageHeader from '../../components/pc/PageHeader'
-import { activityTime, activityWho, shiftDay } from '../../lib/activityView'
+import { activityTime, activityWho } from '../../lib/activityView'
+import { DayStepper } from '../Sales/SalesNav'
 import { torontoDate } from '../Dashboard/todayPresentation'
 import { useAppStore } from '../../store'
 import ActivityDetailSheet from './ActivityDetail'
@@ -68,12 +69,9 @@ export default function ActivityPage() {
     <PageHeader title="动态" sub={`Activity · ${store?.name || 'All stores'}`}
       actions={<Button icon={<Icon name="refresh" size={18} />} aria-label="Refresh activity" onClick={() => setReload(n => n + 1)}>刷新</Button>} />
     <div className="pc-act-filters">
-      <span className="pc-act-day">
-        <Button aria-label="Previous day" onClick={() => setDay(shiftDay(day, -1))}>‹</Button>
-        <input type="date" aria-label="Day" value={day} max={today} onChange={event => event.target.value && setDay(event.target.value)} />
-        <Button aria-label="Next day" disabled={day >= today} onClick={() => setDay(shiftDay(day, 1))}>›</Button>
-        {day !== today && <Button type="link" onClick={() => setDay(today)}>今天 Today</Button>}
-      </span>
+      {/* The same ‹ day › stepper as 销售 and 损耗: the day in words, the date picker behind it. */}
+      <DayStepper value={day} onChange={setDay} label="Day" />
+      {day !== today && <Button type="link" onClick={() => setDay(today)}>今天 Today</Button>}
       <Select allowClear placeholder="所有人 Everyone" aria-label="Person" value={person} onChange={setPerson} style={{ minWidth: 180 }}
         options={(page?.people ?? []).map(entry => ({ value: entry.sub, label: entry.name || '没有员工资料 No staff profile' }))} />
     </div>

@@ -78,6 +78,9 @@ async def run(browser, width):
         await expect(day.get_by_text('Bear 吊卡 (BEAR) × 2')).to_be_visible()
         await expect(day.get_by_text('Not enough on the floor · 楼下 Floor 0 · 楼上 Upstairs 0')).to_be_visible()
         await expect(day.get_by_text('Bare 整端 (BARE-SET) × 1')).to_be_visible()
+        # What each check means is folded away until asked for (popcore-work#217).
+        await expect(page.get_by_text('不知道每端几盒 Set size not recorded')).to_be_hidden()
+        await page.get_by_text('这些核对是什么意思').click()
         await expect(page.get_by_text('不知道每端几盒 Set size not recorded')).to_be_visible()
         await expect(day.get_by_role('link', name='盘点 Count')).to_have_attribute(
             'href', f'/count?location=floor&product={fixture.item}')

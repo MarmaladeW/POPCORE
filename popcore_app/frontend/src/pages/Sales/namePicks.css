@@ -47,11 +47,18 @@
 .pc-pick-add-body label small { color: var(--text-tertiary); font-size: 11.5px; font-weight: 400; }
 .pc-pick-add-body .ant-input { min-height: 40px; }
 .pc-pick-add-body > .ant-btn { min-height: 40px; }
-.pc-pick-add > .pc-quiet { padding-top: 8px; }
+.pc-pick-add > .pc-explain { margin: 4px 16px 6px; }
 
 @media (max-width: 1100px) {
   .pc-picks-grid { grid-template-columns: minmax(0, 1fr); }
   .pc-pick-days ul { max-height: 320px; }
+}
+/* Beside the list of reports the day's panel can be narrower than a row's four columns (a 1280px window leaves it
+   about 706px, a row needs 766px): the actions go under the product, as on a narrow window, and nothing is cut off. */
+.pc-pick-day { container-type: inline-size; }
+@container (max-width: 780px) {
+  .pc-pick-row { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1.2fr); }
+  .pc-pick-actions { grid-column: 2 / -1; }
 }
 @media (max-width: 900px) {
   .pc-pick-row { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1.2fr); }

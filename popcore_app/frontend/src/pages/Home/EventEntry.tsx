@@ -50,24 +50,24 @@ function CashExchangeForm() {
     {!phone && <CheckoutTabs specialCount={specialCount} />}
     <div className="pc-exchange-body">
       {!phone && <h2 className="pc-exchange-title">换现金 <small>Cash exchange</small></h2>}
-      <p className="pc-exchange-lead">收到电子付款后，给顾客同样金额的现金。这会减少钱箱应有现金。<span>Record after receiving the digital payment and handing over the same amount in cash. This reduces the expected cash drawer.</span></p>
+      <p className="pc-exchange-lead">收到电子付款后，给顾客同样金额的现金。这会减少钱箱应有现金。</p>
       {!store || store.code === 'ALL' ? <Alert type="info" showIcon message="Choose one store before recording an event." />
         : denied ? <Alert role="alert" type="error" showIcon message="You no longer have access to record events here. Check your assigned shift in Schedule." />
         : <>
           {mutation.notice}
           <Form form={form} layout="vertical" disabled={mutation.pending} onFinish={save} requiredMark={false}>
-            <Form.Item name="tender" label="顾客用什么付 Paid by" rules={[{ required: true, message: 'Choose how the customer paid.' }]}>
+            <Form.Item name="tender" label="顾客用什么付 Paid by" rules={[{ required: true, message: '选顾客怎么付的。' }]}>
               <Radio.Group className="pc-exchange-tender" optionType="button" options={[{ value: 'card', label: <><strong>刷卡</strong><small>Card</small></>, title: 'Card' }, { value: 'e_transfer', label: <><strong>转账</strong><small>E-transfer</small></>, title: 'E-transfer' }]} />
             </Form.Item>
             <Form.Item name="amount" label="换出现金 Cash given (CAD)" rules={[{ validator: (_, value) => {
               const cents = tryParseMoneyToCents(value || '')
-              return cents != null && cents > 0 ? Promise.resolve() : Promise.reject(new Error('Enter a positive amount, with at most two decimal places.'))
+              return cents != null && cents > 0 ? Promise.resolve() : Promise.reject(new Error('填一个大于 0 的金额，最多两位小数。'))
             } }]}><Input className="pc-exchange-amount" inputMode="decimal" prefix="$" /></Form.Item>
-            <Form.Item name="note" label="付款参考号 Payment reference" rules={[{ required: true, whitespace: true, message: 'Add the payment reference or a note to identify this exchange.' }]}>
+            <Form.Item name="note" label="付款参考号 Payment reference" rules={[{ required: true, whitespace: true, message: '填付款参考号，或一句能认出这笔的备注。' }]}>
               <Input maxLength={500} />
             </Form.Item>
-            <Form.Item name="confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value === true ? Promise.resolve() : Promise.reject(new Error('Confirm the payment received and cash handed over.')) }]}>
-              <Checkbox>I received this digital payment and handed over the same amount in cash.</Checkbox>
+            <Form.Item name="confirmed" valuePropName="checked" rules={[{ validator: (_, value) => value === true ? Promise.resolve() : Promise.reject(new Error('请勾选确认已收款并给出现金。')) }]}>
+              <Checkbox>我已收到这笔电子付款，并给了顾客同样金额的现金。</Checkbox>
             </Form.Item>
             <Button className="pc-exchange-save" htmlType="submit" type="primary" size="large" loading={mutation.saving} disabled={mutation.pending}>保存记录 Save record</Button>
           </Form>

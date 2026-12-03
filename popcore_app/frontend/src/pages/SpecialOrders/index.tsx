@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Empty, Spin, Tabs } from 'antd'
+import { Alert, Button, Spin, Tabs } from 'antd'
 
 import client from '../../api/client'
 import { useHasRole } from '../../auth/useRole'
@@ -216,7 +216,7 @@ export default function SpecialOrdersPage() {
     <Spin spinning={loading}>
       <div className="so-workspace">
         <nav className="so-list" aria-label={`${status === 'open' ? 'Open' : 'Completed'} special orders`}>
-          {!orders.length && !loading && <Empty description={`No ${status} special orders`} />}
+          {!orders.length && !loading && <p className="pc-quiet">{status === 'open' ? '没有进行中的特殊订单' : '没有已取货的特殊订单'}</p>}
           {orders.map(order => <button type="button" key={order.id} className={selected?.id === order.id ? 'active' : ''} onClick={() => setSelected(order)}>
             <span><strong>{order.customer_name}</strong><b>{formatCents(order.total_cents)}</b></span>
             <em>{order.item_description}</em>
@@ -226,7 +226,7 @@ export default function SpecialOrdersPage() {
         </nav>
 
         <section className="so-detail">
-          {!selected ? <Empty description="Select an order" /> : <>
+          {!selected ? <p className="pc-quiet">{orders.length ? '点一张订单看详情' : '点右上角「新建」开一张特殊订单'}</p> : <>
             <header><div><p className="so-eyebrow">Order #{selected.id}</p><h2>{selected.customer_name}</h2><p>{selected.item_description}</p></div><span className={`so-status ${selected.status}`}>{selected.status}</span></header>
             <dl className="so-facts">
               <div><dt>Phone</dt><dd>{selected.customer_phone || <span className="so-private">Phone hidden unless you are today's Cashier or a manager.</span>}</dd></div>

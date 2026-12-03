@@ -269,16 +269,16 @@ export default function StockPage() {
   const stockColumns: ColumnsType<StockRow> = [
     {
       title: 'SKU', dataIndex: 'sku', width: 110,
-      render: v => <Text style={{ fontFamily: 'monospace', fontSize: 11, color: '#6b7280' }}>{v}</Text>,
+      render: v => <Text style={{ fontFamily: 'monospace', fontSize: 11, color: 'var(--text-secondary)' }}>{v}</Text>,
     },
     {
       title: 'Product',
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 500, color: '#111827', fontSize: 13 }}>{productLabel(r)}</div>
-          {r.product_type && <div style={{ fontSize: 11, color: '#9ca3af' }}>{r.product_type}</div>}
+          <div style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: 13 }}>{productLabel(r)}</div>
+          {r.product_type && <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{r.product_type}</div>}
           {r.identity_status && (
-            <Tag color={r.identity_status === 'verified' ? 'green' : 'orange'} style={{ fontSize: 10 }}>
+            <Tag color={r.identity_status === 'verified' ? 'green' : 'orange'} style={{ fontSize: 11 }}>
               {r.identity_status === 'verified' ? 'Verified identity' : 'Unverified identity'}
             </Tag>
           )}
@@ -345,7 +345,7 @@ export default function StockPage() {
         const total = r.upstairs_qty + r.instore_qty
         const val = r.price ? total * r.price : null
         return val != null
-          ? <Text style={{ color: '#6366F1', fontSize: 12 }}>CA${val.toFixed(2)}</Text>
+          ? <Text style={{ color: 'var(--text-secondary)', fontSize: 12 }}>CA${val.toFixed(2)}</Text>
           : <Text type="secondary">—</Text>
       },
     }] satisfies ColumnsType<StockRow> : []),
@@ -467,10 +467,10 @@ export default function StockPage() {
 
         {/* Mobile: pill-style tab switcher */}
         {isMobile ? (
-          <div style={{ padding: '12px 16px 0', borderBottom: '1px solid #f0f0f0' }}>
+          <div style={{ padding: '12px 16px 0', borderBottom: '1px solid var(--line-hair)' }}>
             <div style={{
               display: 'inline-flex',
-              background: '#f3f4f6',
+              background: 'var(--surface-soft)',
               borderRadius: 8,
               padding: 3,
             }}>
@@ -502,7 +502,7 @@ export default function StockPage() {
           </div>
         ) : (
           /* Desktop: inline tab labels */
-          <div style={{ padding: '0 20px', borderBottom: '1px solid #f0f0f0', display: 'flex', gap: 0 }}>
+          <div style={{ padding: '0 20px', borderBottom: '1px solid var(--line-hair)', display: 'flex', gap: 0 }}>
             {([
               { key: 'overview', label: 'Current Stock' },
               { key: 'history', label: `Transaction History (${txns.length})` },
@@ -572,23 +572,23 @@ export default function StockPage() {
               {isMobile ? (
                 <Spin spinning={loading}>
                   {!loading && !loadError && stock.length === 0 && (
-                    <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 16px', fontSize: 13 }}>No stock records</div>
+                    <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 16px', fontSize: 13 }}>No stock records</div>
                   )}
                   {stock.map(row => {
                     const total = row.upstairs_qty + row.instore_qty
                     const stockVal = row.price ? total * row.price : null
                     return (
-                      <div key={row.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f5f5f5' }}>
+                      <div key={row.id} style={{ padding: '12px 16px', borderBottom: '1px solid var(--line-hair)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ fontWeight: 600, fontSize: 14, color: '#20242D', overflowWrap: 'anywhere' }}>{productLabel(row)}</div>
-                            {row.name_cn_en && row.name_cn_en !== row.jizhanming && <div style={{ fontSize: 12, color: '#596273', marginTop: 2, overflowWrap: 'anywhere' }}>{row.name_cn_en}</div>}
-                            <div style={{ fontSize: 11, color: '#687386', fontFamily: 'monospace', marginTop: 2 }}>{row.sku}</div>
-                            {row.ip_series && <Tag color="blue" style={{ fontSize: 10, marginTop: 4 }}>{row.ip_series}</Tag>}
-                            {row.identity_status && <Tag color={row.identity_status === 'verified' ? 'green' : 'orange'} style={{ fontSize: 10, marginTop: 4 }}>
+                            <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{productLabel(row)}</div>
+                            {row.name_cn_en && row.name_cn_en !== row.jizhanming && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2, overflowWrap: 'anywhere' }}>{row.name_cn_en}</div>}
+                            <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace', marginTop: 2 }}>{row.sku}</div>
+                            {row.ip_series && <Tag color="blue" style={{ fontSize: 11, marginTop: 4 }}>{row.ip_series}</Tag>}
+                            {row.identity_status && <Tag color={row.identity_status === 'verified' ? 'green' : 'orange'} style={{ fontSize: 11, marginTop: 4 }}>
                               {row.identity_status === 'verified' ? `Verified · ${row.stock_unit}` : 'Unverified identity'}
                             </Tag>}
-                            {balances.filter(balance => balance.product_id === row.id).map(balance => <div key={`${balance.location_id}:${balance.disposition}`} style={{ marginTop: 4, color: '#596273', fontSize: 12 }}>
+                            {balances.filter(balance => balance.product_id === row.id).map(balance => <div key={`${balance.location_id}:${balance.disposition}`} style={{ marginTop: 4, color: 'var(--text-secondary)', fontSize: 12 }}>
                               {balance.location_name || locations.find(location => location.id === balance.location_id)?.name || balance.location_code} · {balance.disposition}: {formatUnit(balance.quantity, balance.unit)}
                             </div>)}
                           </div>
@@ -598,21 +598,21 @@ export default function StockPage() {
                         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                           <div style={{ display: 'flex', gap: 16 }}>
                             <div style={{ textAlign: 'center' }}>
-                              <div style={{ fontSize: 10, color: '#9ca3af' }}>Upstairs</div>
+                              <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Upstairs</div>
                               <div style={{ fontSize: 12, fontWeight: 700, color: row.upstairs_qty === 0 ? '#ef4444' : '#374151' }}>{formatQty(row.upstairs_qty, row)}</div>
                             </div>
                             <div style={{ textAlign: 'center' }}>
-                              <div style={{ fontSize: 10, color: '#9ca3af' }}>In-Store</div>
+                              <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>In-Store</div>
                               <div style={{ fontSize: 12, fontWeight: 700, color: row.instore_qty === 0 ? '#9ca3af' : '#374151' }}>{formatQty(row.instore_qty, row)}</div>
                             </div>
                             <div style={{ textAlign: 'center' }}>
-                              <div style={{ fontSize: 10, color: '#9ca3af' }}>Total</div>
+                              <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Total</div>
                               <div style={{ fontSize: 12, fontWeight: 700, color: total === 0 ? '#ef4444' : total <= 3 ? '#d97706' : '#16a34a' }}>{formatQty(total, row)}</div>
                             </div>
                             {admin && stockVal != null && (
                               <div style={{ textAlign: 'center' }}>
-                                <div style={{ fontSize: 10, color: '#9ca3af' }}>Value</div>
-                                <div style={{ fontSize: 12, fontWeight: 600, color: '#6366F1' }}>CA${stockVal.toFixed(0)}</div>
+                                <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Value</div>
+                                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>CA${stockVal.toFixed(0)}</div>
                               </div>
                             )}
                           </div>
@@ -658,15 +658,15 @@ export default function StockPage() {
               {isMobile ? (
                 <div>
                   {txns.length === 0 && (
-                    <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 16px', fontSize: 13 }}>No transactions</div>
+                    <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 16px', fontSize: 13 }}>No transactions</div>
                   )}
                   {txns.map(txn => (
-                    <div key={txn.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f5f5f5' }}>
+                    <div key={txn.id} style={{ padding: '12px 16px', borderBottom: '1px solid var(--line-hair)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                        <span style={{ fontWeight: 500, fontSize: 13, color: '#111827' }}>{txn.jizhanming || '—'}</span>
+                        <span style={{ fontWeight: 500, fontSize: 13, color: 'var(--text-primary)' }}>{txn.jizhanming || '—'}</span>
                         <Tag color={TXN_COLORS[txn.txn_type] ?? 'default'}>{TXN_LABELS[txn.txn_type] ?? txn.txn_type}</Tag>
                       </div>
-                      <div style={{ display: 'flex', gap: 12, fontSize: 12, color: '#6b7280', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 12, fontSize: 12, color: 'var(--text-secondary)', alignItems: 'center', flexWrap: 'wrap' }}>
                         <span>{txn.date}</span>
                         <Text code style={{ fontSize: 11 }}>{txn.sku}</Text>
                         <Text type={txn.qty < 0 ? 'danger' : 'success'} style={{ fontWeight: 600 }}>
@@ -674,7 +674,7 @@ export default function StockPage() {
                         </Text>
                         {txn.location && <span>{txn.location}</span>}
                       </div>
-                      {txn.notes && <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>{txn.notes}</div>}
+                      {txn.notes && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>{txn.notes}</div>}
                     </div>
                   ))}
                 </div>

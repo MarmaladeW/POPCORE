@@ -11,3 +11,10 @@
   .pc-report-stock .pc-row { flex-wrap: wrap; }
   .pc-report-stock .pc-row-actions { width: 100%; justify-content: flex-start; }
 }
+.pc-rs-help > summary { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer; list-style: none; }
+.pc-rs-help > summary::-webkit-details-marker { display: none; }
+.pc-rs-help > summary small { color: var(--text-tertiary); font-size: 12px; font-weight: 400; }
+.pc-rs-help > summary::after { content: ''; width: 7px; height: 7px; margin-left: auto; border-right: 1.5px solid var(--text-tertiary); border-bottom: 1.5px solid var(--text-tertiary); transform: rotate(45deg) translateY(-2px); transition: transform .15s ease-out; }
+.pc-rs-help[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+.pc-rs-help[open] > summary { border-bottom: 1px solid var(--line-hair); }
+@media (prefers-reduced-motion: reduce) { .pc-rs-help > summary::after { transition: none; } }

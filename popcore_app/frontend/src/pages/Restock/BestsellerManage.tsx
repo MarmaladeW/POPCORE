@@ -113,7 +113,7 @@ export default function BestsellerManage() {
           <div style={{ fontWeight: 500 }}>
             {r.jizhanming || r.name_cn_en}
             {r.is_bestseller === 1 && (
-              <StarOutlined style={{ color: '#F59E0B', marginLeft: 6, fontSize: 13 }} />
+              <StarOutlined style={{ color: 'var(--status-restock-ink)', marginLeft: 6, fontSize: 13 }} />
             )}
           </div>
           <Text type="secondary" style={{ fontSize: 12 }}>{r.sku}</Text>

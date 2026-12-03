@@ -78,11 +78,13 @@ export default function ReportStockPage() {
       : !notices ? <div className="pc-panel"><div className="pc-quiet"><Skeleton active /></div></div>
       : notices.length === 0 ? <p className="pc-panel pc-quiet">没有需要核对的 · Every daily report came off the floor as sold.</p>
       : <>
-        <section className="pc-panel" aria-label="What each check means">
+        {/* Closed until asked for: open, the two paragraphs pushed the first check 380 px down a phone. */}
+        <details className="pc-panel pc-rs-help">
+          <summary>这些核对是什么意思 <small>What each check means</small></summary>
           {reasons.map(reason => <p key={reason} className="pc-quiet">
             <strong>{reasonText[reason].zh} {reasonText[reason].en}</strong>{reasonText[reason].help}
           </p>)}
-        </section>
+        </details>
         {[...days.entries()].map(([key, rows]) => {
           const { store_code: storeCode, business_date: day } = rows[0]
           const retryable = rows.some(row => row.reason !== 'counted_same_day')

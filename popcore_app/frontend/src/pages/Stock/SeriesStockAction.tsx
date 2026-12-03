@@ -5,6 +5,7 @@ import type { SeriesBalance, SeriesInventoryResult, SeriesProduct } from '../../
 import useCheckoutMutation from '../Sales/useCheckoutMutation'
 import { torontoDate } from '../Dashboard/todayPresentation'
 import './seriesInventory.css'
+import './seriesStockAction.css'
 
 interface Conversion { id:number; target_product_id:number; output_per_input:number; version:number }
 interface Identity {
@@ -16,6 +17,8 @@ interface Props {
   onClose:()=>void; onSaved:()=>void
 }
 const units = (count:number, unit:string) => `${count} ${unit==='box' ? count===1?'box':'boxes' : `${unit}${count===1?'':'s'}`}`
+const unitZh:Record<string,string> = {set:'端',box:'盒',piece:'件'}
+const zhUnits = (count:number, unit:string) => `${count} ${unitZh[unit]||'件'}`
 const balanceAt = (product:SeriesProduct|undefined, location:number|undefined) => product?.balances.find(row=>row.location_id===location&&row.disposition==='saleable')
 const trusted = (balance:SeriesBalance|undefined):balance is SeriesBalance & {quantity:number;version:number} => !!balance
   && balance.quantity!=null && Number.isSafeInteger(balance.quantity) && balance.quantity>=0
@@ -99,15 +102,15 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
     })
   }
   const close = ()=>{if(!locked)onClose()}
-  return <Drawer rootClassName="pc-inventory-drawer" title={opening?'拆整端 Open a sealed set':'Move stock'} width="min(100%, 560px)" open
+  return <Drawer rootClassName="pc-inventory-drawer pc-stock-action" title={opening?'拆整端 Open a sealed set':'移货 Move stock'} width="min(100%, 560px)" open
     onClose={close} keyboard={!locked} maskClosable={!locked} closable={!locked}
-    footer={<Space wrap><Button type="primary" aria-label={opening?'Confirm opening':'Confirm move'} disabled={locked||!ready} loading={mutation.saving} onClick={save}>{opening?'确认拆开 Confirm':'Confirm move'}</Button><Button aria-label="Cancel" disabled={locked} onClick={close}>取消 Cancel</Button></Space>}>
+    footer={<Space wrap><Button type="primary" aria-label={opening?'Confirm opening':'Confirm move'} disabled={locked||!ready} loading={mutation.saving} onClick={save}>{opening?'确认拆开 Confirm':'确认移货 Confirm'}</Button><Button aria-label="Cancel" disabled={locked} onClick={close}>取消 Cancel</Button></Space>}>
     <div className="pc-series-form">
       <div ref={feedback} tabIndex={-1}>{mutation.notice}</div>
-      <p><strong>{product.name}</strong><br/>{opening?'把整端拆成散盒，留在同一个位置。':'Move saleable stock between reviewed locations in this store.'}</p>
-      {(data.mode!=='authoritative'||!singleStore||!validIdentity)&&<Alert type="warning" showIcon message={opening?'先选一家门店；这个产品要先归类，这家店要先做完开店盘点。':'Select one store with verified product identity and reviewed opening stock before continuing.'}/>}
-      {denied&&<p>{opening?'没有这家店的门店操作权限。关掉这里，请管理员在 员工 里勾上。':'Access was denied. Close this drawer and check your store access before continuing.'}</p>}
-      {mutation.error&&!mutation.pending&&!denied&&<p>{opening?'库存可能变了：关掉这里，刷新库存后再试。':'Close this drawer and refresh inventory if stock has changed before trying again.'}</p>}
+      <p><strong>{product.name}</strong><br/>{opening?'把整端拆成散盒，留在同一个位置。':'在这家店的两个位置之间移可卖的库存。'}</p>
+      {(data.mode!=='authoritative'||!singleStore||!validIdentity)&&<Alert type="warning" showIcon message="先选一家门店；这个产品要先归类，这家店要先做完开店盘点。"/>}
+      {denied&&<p>没有这家店的门店操作权限。关掉这里，请管理员在 员工 里勾上。</p>}
+      {mutation.error&&!mutation.pending&&!denied&&<p>库存可能变了：关掉这里，刷新库存后再试。</p>}
       {opening&&loadError&&<Alert type="error" message={loadError} action={<Button aria-label="Retry conversion list" disabled={locked} onClick={()=>setReload(value=>value+1)}>重试 Retry</Button>}/>}
       {opening&&!identity&&!loadError&&<Skeleton active paragraph={{rows:2}}/>}
       {opening&&identity&&!sizes.length&&<Alert type="warning" message="还没有每端几盒：请店长在 产品 → 编辑 里填 盒/端。 No reviewed conversion is available."/>}
@@ -116,22 +119,22 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
         {opening&&sizes.length>1&&<label>每端几盒 Set size<select aria-label="Reviewed conversion" value={conversionId||''} onChange={event=>setConversionId(Number(event.target.value)||undefined)}>
           <option value="">选每端几盒</option>{sizes.map(item=><option key={item.id} value={item.id}>1 set → {units(item.output_per_input,'box')} · {products.find(candidate=>candidate.id===item.target_product_id)?.name} · Review {item.version}</option>)}
         </select></label>}
-        <label>{opening?'在哪里 Place':'From location'}<select aria-label={opening?'Location':'From location'} value={fromId||''} onChange={event=>setFromId(Number(event.target.value)||undefined)}>
-          <option value="">{opening?'选位置':'Choose a reviewed location'}</option>{locations.map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
+        <label>{opening?'在哪里 Place':'从哪里 From'}<select aria-label={opening?'Location':'From location'} value={fromId||''} onChange={event=>setFromId(Number(event.target.value)||undefined)}>
+          <option value="">选位置</option>{locations.map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
         </select></label>
-        {!opening&&<label>To location<select aria-label="To location" value={toId||''} onChange={event=>setToId(Number(event.target.value)||undefined)}>
-          <option value="">Choose the destination</option>{locations.filter(location=>location.id!==fromId).map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
+        {!opening&&<label>到哪里 To<select aria-label="To location" value={toId||''} onChange={event=>setToId(Number(event.target.value)||undefined)}>
+          <option value="">选位置</option>{locations.filter(location=>location.id!==fromId).map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
         </select></label>}
         {opening&&<label>为什么拆 Why<select aria-label="Purpose" value={purpose} onChange={event=>setPurpose(event.target.value)}>
           <option value="">选原因</option><option value="customer_tray">给客人挑 Customer tray</option><option value="replenishment">补散盒 Replenish loose boxes</option>
         </select></label>}
-        <label>{opening?'拆几端 Sets':'Quantity to move'}<input aria-label={opening?'Sets to open':'Quantity to move'} type="number" min="1" step="1" max={available??undefined} value={quantity} onChange={event=>setQuantity(event.target.value)}/></label>
+        <label>{opening?'拆几端 Sets':'移几个 Quantity'}<input aria-label={opening?'Sets to open':'Quantity to move'} type="number" min="1" step="1" max={available??undefined} value={quantity} onChange={event=>setQuantity(event.target.value)}/></label>
         {opening&&from&&<p className="pc-series-have" role="status">{available==null?'这里的数量还没核对。':`${from.name} 现有 ${available} 端`}</p>}
-        <label>{opening?'备注（必填）Note':'Reason'}<textarea aria-label="Reason" rows={3} value={reason} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label>
+        <label>备注（必填）Note<textarea aria-label="Reason" rows={3} value={reason} maxLength={1000} onChange={event=>setReason(event.target.value)}/></label>
       </fieldset>
-      {!opening&&from&&<p>{available==null?'Quantity has not been verified.':`${units(available,unit)} ${!opening&&product.stock_form==='random_box'?'loose and ':''}available at ${from.name}.`}</p>}
-      {!opening&&product.stock_form==='random_box'&&<p>Retained opened sets stay tracked separately. Use the goods transfer workflow to move those sets.</p>}
-      {Number.isSafeInteger(count)&&count>0&&from&&to&&(!opening||conversion)&&<p className="pc-series-effect" aria-live="polite">{opening&&conversion ? `−${count} 端 → +${count*conversion.output_per_input} 盒` : `−${units(count,unit)} at ${from.name} → +${units(count,unit)} at ${to.name}`}</p>}
+      {!opening&&from&&<p>{available==null?'这里的数量还没核对。':`${from.name} 现有 ${zhUnits(available,unit)}${product.stock_form==='random_box'?'散盒':''}`}</p>}
+      {!opening&&product.stock_form==='random_box'&&<p>拆开留着的整端另外记，不在这里移。</p>}
+      {Number.isSafeInteger(count)&&count>0&&from&&to&&(!opening||conversion)&&<p className="pc-series-effect" aria-live="polite">{opening&&conversion ? `−${count} 端 → +${count*conversion.output_per_input} 盒` : `${from.name} −${zhUnits(count,unit)} → ${to.name} +${zhUnits(count,unit)}`}</p>}
       {opening&&conversion&&from&&<p>拆出的散盒记在 {from.name}：{targetProduct?.name}</p>}
     </div>
   </Drawer>

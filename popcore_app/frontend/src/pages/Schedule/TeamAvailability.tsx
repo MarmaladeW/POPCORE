@@ -43,21 +43,21 @@ export default function TeamAvailability() {
     getAllAvailability(period, dates[13], storeCode).then(days => {
       if (active) setResponse({ scope, days: days.filter(day => day.employee_id === employeeId) })
     }).catch(error => {
-      if (active) setResponse({ scope, days: [], error: scheduleApiErrorMessage(error, 'Could not load declared availability.') })
+      if (active) setResponse({ scope, days: [], error: scheduleApiErrorMessage(error, '可上时间没有加载出来。') })
     })
     return () => { active = false }
   }, [employeeId, storeCode, period, scope, reload])
 
   return <div>
-    <label className="pc-availability-employee">Employee <Select aria-label="Availability employee" showSearch optionFilterProp="label"
+    <label className="pc-availability-employee">员工 <Select aria-label="Availability employee" showSearch optionFilterProp="label"
       value={employeeId} onChange={setEmployeeId} style={{ width: 240, maxWidth: '100%' }}
       options={[
-        { value: 'me', label: 'My availability' },
+        { value: 'me', label: '我的可上时间' },
         ...employees.filter(employee => employee.auth0_id !== user?.sub && !employee.is_trainee).map(employee => ({
           value: employee.id, label: employee.name || employee.email || `Employee ${employee.id}`,
         })),
       ]} /></label>
-    {rosterError && <Alert type="error" message={rosterError} action={<Button onClick={() => setReload(value => value + 1)}>Retry employees</Button>} />}
+    {rosterError && <Alert type="error" message={rosterError} action={<Button onClick={() => setReload(value => value + 1)}>重试</Button>} />}
     {employeeId === 'me' ? <AvailabilityCalendar /> : <section aria-label="Declared availability">
       <div className="pc-page-actions">
         <Space wrap>
@@ -67,23 +67,23 @@ export default function TeamAvailability() {
           <Button aria-label="Next declared availability period" disabled={!canGoForward(months, dayjs(period).add(14, 'day').format('YYYY-MM-DD'))}
             title={canGoForward(months, dayjs(period).add(14, 'day').format('YYYY-MM-DD')) ? undefined : monthLimitHint(months)}
             onClick={() => setPeriod(dayjs(period).add(14, 'day').format('YYYY-MM-DD'))}>›</Button>
-          <Button onClick={() => setReload(value => value + 1)}>Refresh availability</Button>
+          <Button onClick={() => setReload(value => value + 1)}>刷新</Button>
         </Space>
-        <label>Availability store <Select aria-label="Availability store" placeholder="Choose a store" value={storeCode} style={{ minWidth: 160 }}
+        <label className="pc-availability-store">门店 <Select aria-label="Availability store" placeholder="选门店" value={storeCode} style={{ minWidth: 160 }}
           options={stores.filter(store => store.code !== 'ALL').map(store => ({ value: store.code, label: store.name || store.code }))}
           onChange={code => { const store = stores.find(item => item.code === code); if (store) setSelectedStore(store) }} /></label>
       </div>
-      <p className="text-muted-foreground">Declared availability · Read only. Assign shifts from Team schedule.</p>
-      {!storeCode ? <Alert type="info" message="Choose a store to view declared availability." /> : !current ? <Spin aria-label="Loading declared availability" /> : current.error ?
-        <Alert type="error" message={current.error} action={<Button onClick={() => setReload(value => value + 1)}>Retry availability</Button>} /> : <>
-          <p role="status">{submittedAt ? `Submitted · ${dayjs(submittedAt).format('MMM D, HH:mm')}` : 'Not submitted for this store and period.'}</p>
+      <p className="text-muted-foreground">员工交的可上时间，只能看；排班请到「团队排班」。</p>
+      {!storeCode ? <Alert type="info" message="先选门店，再看可上时间。" /> : !current ? <Spin aria-label="Loading declared availability" /> : current.error ?
+        <Alert type="error" message={current.error} action={<Button onClick={() => setReload(value => value + 1)}>重试</Button>} /> : <>
+          <p role="status">{submittedAt ? `已提交 · ${dayjs(submittedAt).format('M月D日 HH:mm')}` : '这家店这一期还没提交。'}</p>
           <div className="pc-availability-grid" aria-label="Employee two-week availability calendar">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <div key={day} className="pc-availability-weekday">{day}</div>)}
+            {['一', '二', '三', '四', '五', '六', '日'].map(day => <div key={day} className="pc-availability-weekday">{day}</div>)}
             {dates.map(date => {
               const day = current.days.find(item => item.date === date && item.submitted_at)
               return <div key={date} className={`pc-availability-day pc-availability-${day?.status ?? 'unset'}`}>
                 <strong>{dayjs(date).format('D')}{date.endsWith('-01') ? ` ${dayjs(date).format('MMM')}` : ''}</strong>
-                <span>{!day ? 'Not submitted' : day.status === 'unavailable' ? 'Unavailable' : 'Available'}</span>
+                <span>{!day ? '未交' : day.status === 'unavailable' ? '不行' : '可以'}</span>
                 {day && day.status !== 'unavailable' && <small>{day.start_time}–{day.end_time}</small>}
                 {day?.notes && <small>{day.notes}</small>}
               </div>

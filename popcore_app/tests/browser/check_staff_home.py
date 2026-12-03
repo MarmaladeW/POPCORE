@@ -58,7 +58,7 @@ async def actual_event_api(browser):
         await page.get_by_role('textbox', name='付款参考号 Payment reference').fill('LOCAL-TEST-ONLY')
         await page.locator('.pc-exchange-tender').get_by_text('Card', exact=True).click()
         await expect(page.get_by_role('textbox', name='换出现金 Cash given (CAD)')).to_have_value('20.00')
-        await page.get_by_role('checkbox', name='I received this digital payment and handed over the same amount in cash.').check()
+        await page.get_by_role('checkbox', name='我已收到这笔电子付款，并给了顾客同样金额的现金。').check()
         await page.get_by_role('button', name='保存记录 Save record', exact=True).click()
         await expect(page).to_have_url('http://127.0.0.1:5178/')
         await expect(page.get_by_role('region', name='Recent records')).to_contain_text('$20.00')
@@ -158,8 +158,8 @@ async def flow(browser, width):
         await page.locator('.pc-exchange-tender').get_by_text('E-transfer', exact=True).click()
         await expect(page.get_by_role('textbox', name='换出现金 Cash given (CAD)')).to_have_value('20.00')
         await page.get_by_role('button', name='保存记录 Save record', exact=True).click()
-        await expect(page.get_by_text('Confirm the payment received and cash handed over.', exact=True)).to_be_visible()
-        await page.get_by_role('checkbox', name='I received this digital payment and handed over the same amount in cash.').check()
+        await expect(page.get_by_text('请勾选确认已收款并给出现金。', exact=True)).to_be_visible()
+        await page.get_by_role('checkbox', name='我已收到这笔电子付款，并给了顾客同样金额的现金。').check()
         await page.screenshot(path=OUT / f'cash-exchange-{width}.png', full_page=True)
         # A save that did not get through is sent again under the same key, so one exchange is never recorded twice.
         state['status_for_path'] = {'/api/store-events': (503, {'error': 'Synthetic connection failure'})}

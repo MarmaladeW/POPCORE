@@ -89,7 +89,7 @@ async def check(browser, width):
     await page.goto(BASE + '/stock')
     overview = page.get_by_role('region', name='库存概况 Inventory overview', exact=True)
     await expect(overview.get_by_text('$888,459', exact=True)).to_be_visible()
-    await expect(overview.get_by_text('At retail · 168 without a price', exact=True)).to_be_visible()
+    await expect(overview.get_by_text('按零售价 · 168 件未定价', exact=True)).to_be_visible()
     # Each place's worth sits under its units.
     await expect(overview.get_by_text('价值 $240,926', exact=True)).to_be_visible()
     await expect(overview.get_by_text('价值 $647,534', exact=True)).to_be_visible()
@@ -116,7 +116,7 @@ async def check(browser, width):
     await page.goto(BASE + '/stock')
     overview = page.get_by_role('region', name='库存概况 Inventory overview', exact=True)
     await expect(overview.get_by_text('−5', exact=True)).to_be_visible()
-    for hidden in ('$888,459', '价值', 'At retail'):
+    for hidden in ('$888,459', '价值', '按零售价'):
         await expect(overview.get_by_text(hidden, exact=False)).to_have_count(0)
     await expect(page.locator('a[href^="/stock/value"]')).to_have_count(0)
     await page.get_by_role('link', name=re.compile('损耗')).first.click()

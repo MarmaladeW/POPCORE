@@ -44,6 +44,9 @@
 .pc-series-search > span { flex-shrink: 0; color: var(--text-secondary); font-size: 13px; }
 .pc-series-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-hair); background: var(--surface-default); overflow: hidden; }
 .pc-series-list li + li { border-top: 1px solid var(--line-hair); }
+/* A long list is drawn a block at a time (WindowedRows): each block is a list of its own inside the one box, and the
+   hairline between two blocks is the shared part's. */
+.pc-series-list-block { list-style: none; margin: 0; padding: 0; }
 .pc-series-list a { display: flex; align-items: center; gap: 16px; padding: 12px 16px; color: var(--text-primary); text-decoration: none; }
 .pc-series-list a:hover { background: var(--surface-subtle); }
 .pc-series-list-name { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
@@ -156,7 +159,7 @@
 .pc-series-phone-tools { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .pc-inv-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .pc-inv-nav .pc-btn { min-height: 36px; padding: 0 12px; font-size: 12.5px; }
-.pc-inv-nav .pc-btn small { color: var(--text-tertiary); font-size: 10.8px; font-weight: 400; }
+.pc-inv-nav .pc-btn small { color: var(--text-tertiary); font-size: 11px; font-weight: 400; }
 .pc-inv-nav-phone { margin-bottom: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 .pc-inv-nav-phone .pc-btn { flex-direction: column; gap: 2px; min-height: 48px; padding: 6px; }
 .pc-inv-nav-phone .pc-btn small { display: none; }
@@ -279,10 +282,13 @@ a.pc-inv-row:focus-visible, .pc-inv-more:focus-visible { outline: 2px solid var(
   .pc-series-list-stock { order: 3; width: 100%; justify-content: flex-start; }
 }
 
-/* Compact phone 库存 (owner, 2026-12-02): the lone refresh button shares the 概况 title's line. */
+/* Compact phone 库存 (owner, 2026-12-02): the lone refresh button shares the 概况 title's line, at its right end.
+   A phone's toolbar is as wide as the screen and starts at the left, so the lone button used to land on top of the
+   title (it hid "概况 D" and left "ashboard"): alone, it goes to the right, and the title keeps that corner free. */
 @media (max-width: 767.98px) {
+  .pc-series-phone-tools .pc-series-toolbar:has(> .pc-series-refresh:only-child) { justify-content: flex-end; }
   .pc-series-phone-tools:has(+ section.pc-inv-overview) { position: relative; z-index: 1; height: 36px; margin-bottom: -36px; pointer-events: none; }
-  .pc-series-phone-tools:has(+ section.pc-inv-overview) .ant-btn { min-height: 36px; pointer-events: auto; }
-  .pc-series-phone-tools + section.pc-inv-overview > .pc-inv-section-title { align-items: center; min-height: 36px; }
+  .pc-series-phone-tools:has(+ section.pc-inv-overview) .ant-btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; pointer-events: auto; }
+  .pc-series-phone-tools + section.pc-inv-overview > .pc-inv-section-title { min-height: 36px; padding-right: 44px; line-height: 36px; }
   .pc-inv-nav-phone { margin-bottom: 8px; }
 }

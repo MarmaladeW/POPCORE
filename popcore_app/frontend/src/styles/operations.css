@@ -1,23 +1,12 @@
 .pc-shell-operations h1, .pc-shell-operations h2, .pc-shell-operations h3 { text-wrap: balance; }
 .pc-page { width: 100%; }
-.pc-overview-actions, .pc-inventory-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 20px; }
-.pc-overview-actions a, .pc-inventory-tools a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-.pc-home-work-link { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 24px; }
-.pc-home-work-link a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
-.pc-home-work-link span { color: #536078; }
+.pc-inventory-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 20px; }
+.pc-inventory-tools a { display: inline-flex; align-items: center; min-height: 36px; font-weight: 600; }
 .pc-page-heading { margin-bottom: 20px; }
-.pc-page-heading h2, .pc-section-heading h4 { margin: 0; }
-.pc-loading-panel, .pc-today-section { margin-top: 16px; padding: 16px; border: 1px solid #DDE2EA; border-radius: 8px; background: #FFFFFF; }
-.pc-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid #EDF0F4; }
-.pc-section-heading > span { min-width: 28px; padding: 2px 8px; border-radius: 999px; background: #F0F1FF; color: #4338CA; text-align: center; font-weight: 650; }
-.pc-quiet-empty { margin: 12px 0 0; color: #687386; }
-.pc-work-title { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 650; }
+.pc-page-heading h2 { margin: 0; }
 .pc-page-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
 @media (max-width: 767px) {
-  .pc-loading-panel, .pc-today-section { padding: 14px; }
   .pc-page-actions { align-items: flex-start; }
   .pc-page-actions > .ant-space { flex-wrap: wrap; }
-  .pc-today-section .ant-list-item { align-items: flex-start; }
-  .pc-today-section .ant-list-item-action { margin-inline-start: 12px; }
 }

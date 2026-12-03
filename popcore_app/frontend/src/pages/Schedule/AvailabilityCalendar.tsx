@@ -11,8 +11,8 @@ import { cycleStart, cycleDates, emptyDays, repeatFirstWeek, finishSubmission, t
 /** Full and half days take each date's own hours, so weekend halves split at 16:30. */
 type HoursChoice = 'full' | 'first' | 'second' | 'custom'
 const HOURS_CHOICES: { value: HoursChoice; label: string }[] = [
-  { value: 'full', label: 'Full day' }, { value: 'first', label: 'Half day (AM)' },
-  { value: 'second', label: 'Half day (PM)' }, { value: 'custom', label: 'Custom hours' },
+  { value: 'full', label: '全天' }, { value: 'first', label: '上半天' },
+  { value: 'second', label: '下半天' }, { value: 'custom', label: '自己填' },
 ]
 
 export default function AvailabilityCalendar() {
@@ -69,7 +69,7 @@ export default function AvailabilityCalendar() {
   const apply = () => {
     if (!draft) return
     if (status === 'available' && hours === 'custom' && (!/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end) || start >= end)) {
-      setErrors(previous => ({ ...previous, [scope]: 'Choose valid hours. End time must be after start time.' }))
+      setErrors(previous => ({ ...previous, [scope]: '时间不对：结束要晚于开始。' }))
       return
     }
     update(draft.days.map(day => {
@@ -94,7 +94,7 @@ export default function AvailabilityCalendar() {
       setErrors(previous => ({ ...previous, [scope]: '' }))
       window.dispatchEvent(new Event('popcore:availability-submitted'))
     } catch (error) {
-      setErrors(previous => ({ ...previous, [scope]: scheduleApiErrorMessage(error, 'Submission failed. Your edits are still here; retry to submit.') }))
+      setErrors(previous => ({ ...previous, [scope]: scheduleApiErrorMessage(error, '没交上。填的内容还在，请再提交一次。') }))
     } finally { setBusy(false) }
   }
 
@@ -104,21 +104,21 @@ export default function AvailabilityCalendar() {
         <Button aria-label="Previous availability period" disabled={busy} onClick={() => setPeriod(dayjs(period).subtract(14, 'day').format('YYYY-MM-DD'))}>‹</Button>
         <strong>{dayjs(period).format('MMM D')} – {dayjs(dates[13]).format('MMM D, YYYY')}</strong>
         <Button aria-label="Next availability period" disabled={busy} onClick={() => setPeriod(dayjs(period).add(14, 'day').format('YYYY-MM-DD'))}>›</Button>
-        <Button disabled={busy} onClick={() => setPeriod(cycleStart(dayjs().format('YYYY-MM-DD')))}>Current period</Button>
+        <Button disabled={busy} onClick={() => setPeriod(cycleStart(dayjs().format('YYYY-MM-DD')))}>本期</Button>
       </Space>
-      <label className="pc-availability-store">Availability store <Select aria-label="Availability store" placeholder="Choose a store" value={storeCode} disabled={busy}
+      <label className="pc-availability-store">门店 <Select aria-label="Availability store" placeholder="选门店" value={storeCode} disabled={busy}
         style={{ minWidth: 160 }} options={stores.filter(store => store.code !== 'ALL').map(store => ({ value: store.code, label: store.name || store.code }))}
         onChange={code => { const store = stores.find(item => item.code === code); if (store) setSelectedStore(store) }} /></label>
     </div>
-    <p className="text-muted-foreground">Submit by {dayjs(period).subtract(3, 'day').format('ddd, MMM D')}. Select dates to set hours or mark unavailable. Assigned shifts stay unchanged.</p>
-    {!storeCode ? <Alert type="info" message="Choose a store to enter your availability." /> : <>
+    <p className="text-muted-foreground">请在 {dayjs(period).subtract(3, 'day').format('M月D日')} 前提交。点日期，填能上的时间或标不行；已排的班不会变。</p>
+    {!storeCode ? <Alert type="info" message="先选门店，再填可上时间。" /> : <>
       {errors[scope] && <Alert type="error" showIcon message={errors[scope]} action={<Button onClick={() => {
         setDrafts(previous => { const next = { ...previous }; delete next[scope]; return next })
         setErrors(previous => ({ ...previous, [scope]: '' })); setReload(value => value + 1)
-      }} disabled={busy}>{draft?.dirty ? 'Discard edits and reload' : 'Retry loading'}</Button>} />}
+      }} disabled={busy} aria-label={draft?.dirty ? 'Discard edits and reload' : 'Retry loading'}>{draft?.dirty ? '不要改动，重新加载' : '重试'}</Button>} />}
       {!draft ? !errors[scope] && <Spin aria-label="Loading availability" /> : <>
         <div className="pc-availability-grid" aria-label="Two-week availability calendar">
-          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <div key={day} className="pc-availability-weekday">{day}</div>)}
+          {['一', '二', '三', '四', '五', '六', '日'].map(day => <div key={day} className="pc-availability-weekday">{day}</div>)}
           {draft.days.map(day => <button type="button" key={day.date} disabled={busy}
             className={`pc-availability-day pc-availability-${day.status}`}
             aria-pressed={selected.includes(day.date)}
@@ -132,33 +132,33 @@ export default function AvailabilityCalendar() {
               setSelected(previous => previous.includes(day.date) ? previous.filter(date => date !== day.date) : [...previous, day.date])
             }}>
             <strong>{dayjs(day.date).format('D')}{day.date.endsWith('-01') ? ` ${dayjs(day.date).format('MMM')}` : ''}</strong>
-            <span>{day.status === 'unset' ? 'Not set' : day.status === 'unavailable' ? 'Unavailable' : 'Available'}</span>
+            <span>{day.status === 'unset' ? '未填' : day.status === 'unavailable' ? '不行' : '可以'}</span>
             {day.status === 'available' && <small>{day.start_time}–{day.end_time}</small>}
           </button>)}
         </div>
         <div className="pc-schedule-detail">
-          <h4>{selected.length === 1 ? dayjs(selected[0]).format('dddd, MMM D') : `${selected.length} dates selected`}</h4>
+          <h4>{selected.length === 0 ? '先点上面的日期' : selected.length === 1 ? dayjs(selected[0]).format('M月D日') : `选了 ${selected.length} 天`}</h4>
           <div className="pc-availability-editor">
-            <label>Availability <Select aria-label="Availability response" value={status} disabled={busy} onChange={setStatus} options={[{ value: 'available', label: 'Available' }, { value: 'unavailable', label: 'Unavailable' }]} /></label>
+            <label>能不能上 <Select aria-label="Availability response" value={status} disabled={busy} onChange={setStatus} options={[{ value: 'available', label: '可以上' }, { value: 'unavailable', label: '不行' }]} /></label>
             {status === 'available' && <div>
               <Radio.Group aria-label="Available hours" optionType="button" buttonStyle="solid" size="small" className="pc-shift-types"
                 value={hours} disabled={busy} onChange={event => setHours(event.target.value as HoursChoice)} options={HOURS_CHOICES} />
               {hours !== 'custom' && <small className="text-muted-foreground" style={{ display: 'block', marginTop: 4 }}>
-                Mon–Fri {presetTimes(dates[0], openHours)[hours].start}–{presetTimes(dates[0], openHours)[hours].end} · Sat–Sun {presetTimes(dates[5], openHours)[hours].start}–{presetTimes(dates[5], openHours)[hours].end}
+                周一至周五 {presetTimes(dates[0], openHours)[hours].start}–{presetTimes(dates[0], openHours)[hours].end} · 周末 {presetTimes(dates[5], openHours)[hours].start}–{presetTimes(dates[5], openHours)[hours].end}
               </small>}
             </div>}
             {status === 'available' && hours === 'custom' && <>
-              <label>From <input aria-label="Available from" type="time" value={start} disabled={busy} onChange={event => setStart(event.target.value)} /></label>
-              <label>Until <input aria-label="Available until" type="time" value={end} disabled={busy} onChange={event => setEnd(event.target.value)} /></label>
+              <label>从 <input aria-label="Available from" type="time" value={start} disabled={busy} onChange={event => setStart(event.target.value)} /></label>
+              <label>到 <input aria-label="Available until" type="time" value={end} disabled={busy} onChange={event => setEnd(event.target.value)} /></label>
             </>}
-            <label>Note (optional) <Input aria-label="Availability note" maxLength={1000} value={notes} disabled={busy} onChange={event => setNotes(event.target.value)} /></label>
-            <Button type="primary" disabled={!selected.length || busy} onClick={apply}>Apply to selected dates</Button>
+            <label>备注（选填）<Input aria-label="Availability note" maxLength={1000} value={notes} disabled={busy} onChange={event => setNotes(event.target.value)} /></label>
+            <Button type="primary" aria-label="Apply to selected dates" disabled={!selected.length || busy} onClick={apply}>填到选中的日期</Button>
           </div>
         </div>
         <div className="pc-schedule-footer">
-          <span role="status">{draft.dirty ? `${completed}/14 dates completed · Changes not submitted` : draft.submittedAt ? `Submitted · ${dayjs(draft.submittedAt).format('MMM D, HH:mm')}` : `${completed}/14 dates completed · Not submitted`}</span>
-          <Space wrap><Button disabled={busy} onClick={() => update(repeatFirstWeek(draft.days))}>Repeat first week</Button>
-            <Button type="primary" loading={busy} disabled={completed !== 14 || (!draft.dirty && !!draft.submittedAt)} onClick={submit}>{draft.submittedAt ? 'Resubmit two weeks' : 'Submit two weeks'}</Button></Space>
+          <span role="status">{draft.dirty ? `已填 ${completed}/14 天 · 改动还没提交` : draft.submittedAt ? `已提交 · ${dayjs(draft.submittedAt).format('M月D日 HH:mm')}` : `已填 ${completed}/14 天 · 还没提交`}</span>
+          <Space wrap><Button aria-label="Repeat first week" disabled={busy} onClick={() => update(repeatFirstWeek(draft.days))}>第二周照第一周</Button>
+            <Button type="primary" loading={busy} disabled={completed !== 14 || (!draft.dirty && !!draft.submittedAt)} aria-label={draft.submittedAt ? 'Resubmit two weeks' : 'Submit two weeks'} onClick={submit}>{draft.submittedAt ? '重新提交' : '提交两周'}</Button></Space>
         </div>
       </>}
     </>}

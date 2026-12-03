@@ -549,7 +549,7 @@ export default function ManagerCalendar() {
       <div className="pc-calendar-mode flex flex-wrap gap-2" aria-label="Calendar contents">
         <Button variant={showAvailability ? 'outline' : 'default'} aria-pressed={!showAvailability} aria-label="Assigned shifts" onClick={() => setShowAvailability(false)}>已排班 Shifts</Button>
         <Button variant={showAvailability ? 'default' : 'outline'} aria-pressed={showAvailability} aria-label="Availability" onClick={() => setShowAvailability(true)}>可上时间 Availability</Button>
-        {canEdit && <span className="pc-calendar-hint text-sm text-muted-foreground self-center">{showAvailability ? 'Submitted hours employees can work. Select a date to assign.' : 'Assigned shifts. Select a date to see who is available.'}</span>}
+        {canEdit && <span className="pc-calendar-hint text-sm text-muted-foreground self-center">{showAvailability ? '员工交的可上时间 · 点日期来排班' : '已排的班 · 点日期看当天谁能上'}</span>}
       </div>
 
       {/* Row 1: navigation ←→ + Today + Month|Week|Day toggle */}
@@ -595,10 +595,10 @@ export default function ManagerCalendar() {
             onValueChange={(v) => setFilterEmpId(v === '__all__' ? null : Number(v))}
           >
             <SelectTrigger className="h-8 text-sm w-44">
-              <SelectValue placeholder="All employees" />
+              <SelectValue placeholder="全部员工" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__all__">All employees</SelectItem>
+              <SelectItem value="__all__">全部员工</SelectItem>
               {schedulableEmployees.map((e) => (
                 <SelectItem key={e.id} value={String(e.id)}>
                   {(e.name || e.email || e.auth0_id) + (e.is_training ? ' · 训' : '') + (isRegularOn(e.regular_since, today) ? ` · ${regularRankInfo(e.rank).glyph}` : '')}
@@ -655,10 +655,10 @@ export default function ManagerCalendar() {
               className="size-3 rounded-sm shrink-0"
               style={{ background: UNCOVERED_COLOR, opacity: 0.35 }}
             />
-            Understaffed — needs {realStores.map(s => {
+            人手不够 · 需要 {realStores.map(s => {
               const r = staffReqs[s.code]
               return `${s.code} ${r?.weekday ?? 1}/${r?.weekend ?? 1}`
-            }).join(' · ')} (weekday/weekend)
+            }).join(' · ')}（平日/周末）
           </span>
         )}
       </div>
@@ -666,7 +666,7 @@ export default function ManagerCalendar() {
       {/* Employee filter — avatar strip on mobile, pill chips on desktop.
           Both: click to filter the calendars + show that person's hours. */}
       <details className="pc-calendar-extras" open={isMobile}>
-        <summary>Team details and notes</summary>
+        <summary>团队明细和备注 <small>Team details</small></summary>
         <div className="pc-calendar-extras-content space-y-3">
       {isMobile && schedulableEmployees.length > 0 && (
         <div
@@ -680,7 +680,7 @@ export default function ManagerCalendar() {
           >
             <span
               className={cn(
-                'flex items-center justify-center rounded-full size-10 text-[10px] font-semibold border-2 border-dashed',
+                'flex items-center justify-center rounded-full size-10 text-[11px] font-semibold border-2 border-dashed',
                 filterEmpId === null
                   ? 'border-primary text-primary'
                   : 'border-muted-foreground/40 text-muted-foreground',
@@ -690,7 +690,7 @@ export default function ManagerCalendar() {
             </span>
             <span
               className={cn(
-                'text-[10px] leading-tight',
+                'text-[11px] leading-tight',
                 filterEmpId === null ? 'text-foreground font-semibold' : 'text-muted-foreground',
               )}
             >
@@ -737,7 +737,7 @@ export default function ManagerCalendar() {
                 </span>
                 <span
                   className={cn(
-                    'text-[10px] leading-tight max-w-12 truncate',
+                    'text-[11px] leading-tight max-w-12 truncate',
                     active ? 'text-foreground font-semibold' : 'text-muted-foreground',
                   )}
                 >
@@ -837,19 +837,19 @@ export default function ManagerCalendar() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground px-1">
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-8 h-3 rounded-sm" style={{ background: '#6366f1' }} />
-          Full day
+          全天 Full day
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-8 h-3 rounded-sm bg-muted">
             <span className="block w-1/2 h-3 rounded-sm" style={{ background: '#6366f1' }} />
           </span>
-          Half day (AM)
+          上半天 Half day (AM)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-8 h-3 rounded-sm bg-muted">
             <span className="block w-1/2 h-3 rounded-sm ml-auto" style={{ background: '#6366f1' }} />
           </span>
-          Half day (PM)
+          下半天 Half day (PM)
         </span>
         <span className="flex items-center gap-1.5">
           <span className="pc-training-mark" aria-hidden="true">训</span>
@@ -947,7 +947,7 @@ export default function ManagerCalendar() {
             } : undefined}
             onEdit={canEdit ? shift => { setSelectedShift(shift); setAvailForDate(availsByDate.current[shift.date] ?? []); setModalOpen(true) } : undefined}
           />}
-        </div> : <p className="pc-assignment-placeholder">{canEdit ? 'Select a date in either calendar to assign a shift.' : '点日期看当天谁上班 · Select a date to see who works that day.'}</p>}
+        </div> : <p className="pc-assignment-placeholder">{canEdit ? '点日期来排班 · Select a date to assign a shift.' : '点日期看当天谁上班 · Select a date to see who works that day.'}</p>}
       </aside>
       </div>
       {isTimeGrid && realStores.length > 0 && (

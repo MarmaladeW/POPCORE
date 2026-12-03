@@ -8,6 +8,7 @@
 .pc-web-notify strong { color: var(--text-primary); font-size: 13.5px; font-weight: 600; }
 .pc-web-notify small { color: var(--text-tertiary); font-size: 12px; }
 .pc-web-notify-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-secondary); }
+label.pc-web-notify-row { min-height: 36px; cursor: pointer; }
 
 .pc-web-code form { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
 .pc-web-code label { display: flex; align-items: baseline; gap: 6px; flex: none; color: var(--text-primary); font-size: 13.5px; }
@@ -76,7 +77,9 @@
 .pc-web-done summary small { color: var(--text-tertiary); font-size: 12px; }
 .pc-web-done summary .pc-panel-count { margin-left: auto; }
 
-@media (max-width: 1279px) { .pc-web-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Five columns only where each keeps about 240 px beside the menu rail: at a 1280–1440 px laptop a card's order
+   number ran under its piece count. */
+@media (max-width: 1499px) { .pc-web-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1023px) { .pc-web-lookups { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .pc-web-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) {
