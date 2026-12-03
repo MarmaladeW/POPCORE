@@ -253,17 +253,12 @@ class DexBlindBoxFollowsTests(ProductDexFixture):
         self.assertEqual((after['blind_box'], after['version']), (0, before['version'] + 1))
         changed = {key for key in after if after[key] != before[key]} - {'updated_at', 'updated_by'}
         self.assertEqual(changed, {'blind_box', 'version', 'extras'})
-        self.assertEqual(dex_book.detail(closing_connection(self), entry_id)['extras'],
-                         {'format': 'Figures', 'retail_price': 15.99, 'variants_normal': 13})
+        with closing(self.connect()) as con:
+            kept = dex_book.detail(con, entry_id)['extras']
+        self.assertEqual(kept, {'format': 'Figures', 'retail_price': 15.99, 'variants_normal': 13})
         # A save that changes nothing adds no version (nothing is sent to the website again).
         self.save(entry_id, name='Unsorted')
         self.assertEqual(self.entry(entry_id)['version'], after['version'])
-
-
-def closing_connection(case):
-    con = case.connect()
-    case.addCleanup(con.close)
-    return con
 
 
 class IpBlanksScriptTests(ProductDexFixture):
@@ -292,7 +287,8 @@ class IpBlanksScriptTests(ProductDexFixture):
         with self.assertRaises(SystemExit):
             cli(['--db', self.database, '--apply', '--backup', self.database])
         before = self.snapshot(['products'])
-        columns = [row[1] for row in closing_connection(self).execute('PRAGMA table_info(products)')]
+        with closing(self.connect()) as con:  # closed before the folder goes: Windows keeps an open file
+            columns = [row[1] for row in con.execute('PRAGMA table_info(products)')]
         report, printed = cli(['--db', self.database, '--apply', '--backup', self.backup])
         self.assertLess(printed.index('WILL WRITE'), printed.index('APPLIED'))  # said before it is written
         self.assertEqual((report['filled'], len(report['rows'])), (3, 3))
