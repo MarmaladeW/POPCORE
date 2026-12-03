@@ -55,13 +55,16 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
   const from = locations.find(location=>location.id===fromId)
   const to = opening ? from : locations.find(location=>location.id===toId)
   const source = balanceAt(product,fromId)
-  const products = data.series.flatMap(series=>series.products)
+  // The set's box is among the products the page shows: a series' products, or a plain box with its set as a variation.
+  const products = [...data.series.flatMap(series=>series.products), ...(data.products??[]).flatMap(plain=>[plain,...(plain.variations??[])])]
+  // The app makes a 整端 with no series of its own (a set does not make its box a series): its reviewed conversion,
+  // read for this set from the server, is what links it to its box, so only a set that has a series must share it.
   const conversions = identity?.id===product.id && identity.stock_form==='sealed_set' && identity.stock_unit==='set'
     && identity.identity_status==='verified' && identity.series_id===product.series_id ? identity.conversions.filter(conversion=>{
       const target = products.find(candidate=>candidate.id===conversion.target_product_id)
       return Number.isSafeInteger(conversion.id) && conversion.id>0 && Number.isSafeInteger(conversion.output_per_input) && conversion.output_per_input>0
         && Number.isSafeInteger(conversion.version) && conversion.version>0 && target?.identity_status==='verified'
-        && target.stock_form==='random_box' && target.stock_unit==='box' && target.series_id===product.series_id
+        && target.stock_form==='random_box' && target.stock_unit==='box' && (product.series_id==null || target.series_id===product.series_id)
     }) : []
   // A set has one size: the newest review for its box (an older one stays for the documents made with it).
   // One size is shown, not asked again; the picker is left for a set that really has more than one.
