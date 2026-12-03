@@ -72,6 +72,17 @@
 .pc-ud-stores .ant-checkbox-wrapper { margin: 0; padding: 12px; }
 .pc-ud-stores .ant-checkbox:not(.ant-checkbox-checked) .ant-checkbox-inner { border-color: var(--text-tertiary); }
 .pc-ud-na { color: var(--text-tertiary); font-size: 11.5px; line-height: 16px; }
+/* 在这家店: one three-way pick per store (不在 / 排班 + 操作 / 只操作). Rows 40px, everything tappable 36px. */
+.pc-ud-stores--pick th, .pc-ud-stores--pick td { height: 40px; }
+.pc-ud-stores--pick small { font-size: 11px; }
+.pc-ud-stores.pc-ud-stores--pick .ant-checkbox-wrapper { padding: 10px; }
+.pc-ud-pick { display: inline-flex; vertical-align: middle; }
+.pc-ud-pick button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; height: 36px; padding: 0 10px; border: 1px solid var(--line-control); background: var(--surface-default); color: var(--text-primary); font: inherit; font-size: 12.5px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.pc-ud-pick button + button { margin-left: -1px; }
+.pc-ud-pick button[aria-checked='true'] { position: relative; border-color: var(--surface-ink); background: var(--surface-ink); color: var(--text-on-ink); }
+.pc-ud-pick button:disabled { cursor: default; }
+.pc-ud-pick button:focus-visible { position: relative; outline: 2px solid var(--surface-ink); outline-offset: 2px; }
+.pc-ud-pick svg { width: 13px; height: 13px; flex: none; color: var(--status-restock-dot); }
 .pc-ud-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 20px; border-top: 1px solid var(--line-hair); background: var(--surface-subtle); }
 .pc-ud-foot .pc-ud-hint { margin: 0; }
 .pc-users-delete { border-color: var(--status-out-line); color: var(--status-out-ink); }
@@ -87,6 +98,7 @@
   .pc-ud-inline > .ant-input, .pc-ud-inline > .ant-input-affix-wrapper, .pc-ud-inline > .ant-picker { flex: 1; width: auto; min-width: 0; }
   .pc-ud-stores th, .pc-ud-stores td { padding: 0 4px; }
   .pc-ud-stores .ant-checkbox-wrapper { padding: 13px; }
+  .pc-ud-pick button { padding: 0 8px; }
   .pc-ud-foot { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .pc-person { transition: none; } }

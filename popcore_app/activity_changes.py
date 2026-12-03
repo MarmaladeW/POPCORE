@@ -162,6 +162,13 @@ def access(con, subject):
                                              '库存查看 Inventory view': stores('inventory_viewers')}}}
 
 
+def employee_stores(con, employee_id):
+    """Saving someone's 排班 stores as an admin also gives 门店操作权限 there (blueprints/users.py), so both are read."""
+    row = con.execute('SELECT auth0_id FROM employees WHERE id=?', (employee_id,)).fetchone() \
+        if isinstance(employee_id, int) else None
+    return {**employees(con, [employee_id]), **access(con, row[0] if row else None)}
+
+
 SETTING_LABELS = {
     'schedule_month_start_day': '工资月开始日 Wage month starts', 'schedule_required_staff': '最少人数 Staff needed',
     'schedule_open_hours': '营业时间 Opening hours', 'schedule_shift_presets': '班次模板 Shift presets',
@@ -239,7 +246,7 @@ WATCH = {
     'users.patch_employee_color': lambda con, view, body, result: employees(con, [view.get('employee_id')]),
     'users.patch_employee_schedulable': lambda con, view, body, result: employees(con, [view.get('employee_id')]),
     'users.patch_employee_status': lambda con, view, body, result: employees(con, [view.get('employee_id')]),
-    'users.put_employee_stores': lambda con, view, body, result: employees(con, [view.get('employee_id')]),
+    'users.put_employee_stores': lambda con, view, body, result: employee_stores(con, view.get('employee_id')),
     'users.create_user': lambda con, view, body, result: employees(con, subjects=[_result_id(result)]),
     'users.update_user': lambda con, view, body, result: employees(con, subjects=[view.get('uid')]),
     'users.delete_user': lambda con, view, body, result: employees(con, subjects=[view.get('uid')]),
