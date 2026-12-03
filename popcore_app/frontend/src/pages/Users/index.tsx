@@ -389,6 +389,9 @@ function UserDetail({
   }
   // 在这家店: 不在 / 排班 + 操作 / 只操作, read from the two saved lists and saved at once. Someone who has not signed
   // in yet has no schedule record, so only 不在 / 只操作; a store without inventory set up has no 门店操作 to give.
+  // The mark on 排班 + 操作 is said in words under the table too: a phone has no hover to read it from.
+  const anyMissing = !!entry && !!operations.data && operations.data.stores.some(store => entry.stores.includes(store.code)
+    && !operations.data!.grants.some(grant => grant.auth0_sub === user.id && grant.store_id === store.id))
   const storePick = (code: string) => {
     if (!operations.data) return <span className="pc-ud-na" title={operations.error ? 'Access unavailable' : 'Loading access…'}>{operations.error ? '—' : '…'}</span>
     const store = operations.data.stores.find(s => s.code === code)
@@ -515,7 +518,7 @@ function UserDetail({
         </tr>)}</tbody>
       </table>
     </Group> : <Group zh="门店" en="Stores"
-      hint="排班的店自动有门店操作；只操作 = 不排班。库存查看另选。选了马上保存 · Saves at once.">
+      hint={`${anyMissing ? '带三角的店：排了班但还没有门店操作，点一下补上。' : ''}排班的店自动有门店操作；只操作 = 不排班。库存查看另选。选了马上保存 · Saves at once.`}>
       {entry
         ? <Field label="参与排班" en="Can be scheduled">
           <span className="pc-ud-switch">

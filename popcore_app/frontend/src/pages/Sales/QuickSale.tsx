@@ -360,7 +360,7 @@ function Saved({ sale, onPhoto, onClose, onUndone }: { sale: SaleRow; onPhoto: (
       {payment && <span>{tenderName(payment.tender)} {formatCents(payment.amount_cents)}{payment.cny_fen != null ? ` · ${yuan(payment.cny_fen)}` : ''}</span>}</p>
     <p className="qs-quiet">{itemsText(sale.lines)}{sale.staff_discount ? ` · 员工折扣 ${sale.staff_discount}` : ''}</p>
     {sale.prices_saved?.map((item, index) => <p key={index} className="qs-quiet">
-      已存为产品价格：{item.name} {formatCents(item.price_cents)} <small>Saved as the product's price</small></p>)}
+      已存为产品价格：{item.name} {formatCents(item.price_cents)}。撤销这一笔不会改回价格。 <small>Saved as the product's price; undoing the sale keeps it</small></p>)}
     {sale.prices_kept?.map((item, index) => <p key={index} className="qs-quiet">
       「{item.name}」已经有价格 {formatCents(item.price_cents)}，没有改。<small>It already had a price; left alone</small></p>)}
     {sale.needs_photo && payment && <PhotoButtons sale={sale} payment={payment} done={onPhoto} big />}

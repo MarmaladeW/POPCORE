@@ -51,7 +51,7 @@ function ReviewScope({storeCode}:{storeCode:string}) {
       <label><span>从 <small>From</small></span><input type="date" aria-label="From date" value={from} onChange={event=>update({from:event.target.value,page:'1'})}/></label>
       <label><span>到 <small>To</small></span><input type="date" aria-label="Through date" value={to} onChange={event=>update({to:event.target.value,page:'1'})}/></label>
       <label className="pc-match-search"><span>搜索 <small>Find a name or product</small></span><input type="search" aria-label="Find a name or product" value={search} placeholder="原名、产品或 SKU" onChange={event=>setSearch(event.target.value)}/></label>
-      <Button htmlType="submit">搜索 Search</Button><Button onClick={()=>setRetry(value=>value+1)}>刷新 Refresh</Button>
+      <Button htmlType="submit">搜索 <span className="pc-desk-only">Search</span></Button><Button onClick={()=>setRetry(value=>value+1)}>刷新 <span className="pc-desk-only">Refresh</span></Button>
     </form>
     {storeCode==='ALL'&&<p className="pc-notice">现在看的是所有门店；选一家店才能更正。 All stores are shown: choose one store to save a correction.</p>}
     {saved&&<Alert type="success" showIcon message="已更正，留了记录；库存和数量没变。 Corrected and audited. Stock and quantities were unchanged."/>}

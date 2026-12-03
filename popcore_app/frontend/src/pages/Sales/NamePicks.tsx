@@ -161,9 +161,9 @@ function AddPick({ busy, run }: { busy: string; run: Run }) {
     }
   }
   return <section className="pc-panel pc-pick-add" aria-label="Add a name">
-    <header className="pc-panel-head"><h2><span>加一个名字</span> <small>Add a name</small></h2></header>
+    <header className="pc-panel-head"><h2><span>加一个名字</span> <small>这家店、这个分区 · Add a name</small></h2></header>
     <div className="pc-pick-add-body">
-      <label>报告里写的 <small>Name as written</small><Input value={written} onChange={event => setWritten(event.target.value)} placeholder="smiski s1" /></label>
+      <label>日报里写的 <small>Name as written</small><Input value={written} onChange={event => setWritten(event.target.value)} placeholder="smiski s1" /></label>
       <label>备注 <small>Note, if written</small><Input value={note} onChange={event => setNote(event.target.value)} placeholder="秘密" /></label>
       <label>产品 <small>Product</small><ProductChooser label="Product for the new name" value={product} onChange={setProduct} seeds={[]} /></label>
       <Button type="primary" loading={busy === 'add'} disabled={!ready || (!!busy && busy !== 'add')} onClick={add}>记住 Remember</Button>

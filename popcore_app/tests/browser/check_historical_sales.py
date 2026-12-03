@@ -133,6 +133,13 @@ async def sales_checks(browser,width):
     mappings=page.get_by_role('region',name='Name mappings')
     row=mappings.get_by_role('row').filter(has_text='garden mix')
     await expect(row).to_contain_text('Generic garden');await expect(row).to_contain_text('GARDEN-GREEN');await expect(row).to_contain_text('预设 Preset')
+    # A phone opens on the list: the add form is one closed line until it is tapped. A desktop shows it open.
+    add=page.locator('details.pc-alias-add')
+    if width==390:
+        assert await add.get_attribute('open') is None
+        assert (await mappings.bounding_box())['y']<300,await mappings.bounding_box()
+        await add.locator('summary').click()
+    await expect(add).to_have_attribute('open','')
     await page.get_by_label('Name as written',exact=True).fill('green garden')
     await page.get_by_role('combobox',name='Product for the name',exact=True).fill('garden')
     await page.get_by_text('Garden · Green · Confirmed',exact=False).click()
@@ -155,6 +162,7 @@ async def sales_checks(browser,width):
         "els=>els.filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&parseFloat(getComputedStyle(e).fontSize)<11).map(e=>e.textContent.trim())")
     assert not tiny,tiny
     assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    if width==390:await add.locator('summary').click()  # the picture is the screen as a phone opens it
     await page.screenshot(path=OUT/f'names-aliases-{width}.png')
     await context.close()
 

@@ -18,6 +18,13 @@
 /* 名称对应 Name mappings. */
 .pc-alias { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .pc-alias > .ant-alert { margin: 0; }
+.pc-alias-add > summary { cursor: pointer; list-style: none; }
+.pc-alias-add > summary::-webkit-details-marker { display: none; }
+.pc-alias-add > summary svg { flex: none; color: var(--text-tertiary); transition: transform 0.15s ease-out; }
+.pc-alias-add[open] > summary svg { transform: rotate(180deg); }
+.pc-alias-add:not([open]) > summary { border-bottom: 0; }
+.pc-alias-add > summary:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .pc-alias-add > summary svg { transition: none; } }
 .pc-alias-add-body { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(240px, 1.5fr) auto; gap: 12px 16px; align-items: end; padding: 12px; }
 .pc-alias-add-body label { display: grid; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: 12px; font-weight: 500; }
 .pc-alias-add-body label small { color: var(--text-tertiary); font-size: 12px; font-weight: 400; }
@@ -39,4 +46,5 @@
   .pc-names-views a { flex: 1 1 0; justify-content: center; min-height: 40px; }
   .pc-names-views a span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .pc-alias-add-body { grid-template-columns: minmax(0, 1fr); }
+  .pc-alias-add > summary { min-height: 40px; }
 }

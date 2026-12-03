@@ -30,7 +30,7 @@
 .pc-person[data-off] .pc-person-main strong { color: var(--text-tertiary); }
 .pc-person-chevron { width: 16px; height: 16px; flex: none; color: var(--text-tertiary); }
 .pc-role { width: 52px; flex: none; padding: 1px 0; border: 1px solid var(--line-hair); color: var(--text-secondary); font-size: 11px; line-height: 16px; text-align: center; }
-.pc-users-me { flex: none; padding: 0 4px; border: 1px solid #cfe3d7; color: var(--status-ok-ink); font-size: 10px; font-weight: 500; line-height: 15px; }
+.pc-users-me { flex: none; padding: 0 4px; border: 1px solid #cfe3d7; color: var(--status-ok-ink); font-size: 11px; font-weight: 500; line-height: 15px; }
 .pc-users-empty { margin: 0; padding: 20px 14px; color: var(--text-tertiary); font-size: 12px; line-height: 18px; }
 .pc-person-skeleton { margin: 0; padding: 0; list-style: none; }
 .pc-person-skeleton li { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 12px; }
@@ -66,7 +66,7 @@
 .pc-ud-stores { width: 100%; margin-top: 8px; border-collapse: collapse; }
 .pc-ud-stores th, .pc-ud-stores td { height: 44px; padding: 0 8px; border-top: 1px solid var(--line-hair); font-weight: 400; text-align: center; }
 .pc-ud-stores thead th { height: auto; padding: 0 8px 8px; border-top: 0; color: var(--text-secondary); font-size: 12px; line-height: 16px; vertical-align: bottom; }
-.pc-ud-stores small { display: block; color: var(--text-tertiary); font-size: 10.5px; line-height: 14px; }
+.pc-ud-stores small { display: block; color: var(--text-tertiary); font-size: 11px; line-height: 14px; }
 .pc-ud-stores thead th:first-child, .pc-ud-stores tbody th { padding-left: 0; text-align: left; }
 .pc-ud-stores tbody th b { color: var(--text-primary); font-size: 13px; font-weight: 600; }
 .pc-ud-stores .ant-checkbox-wrapper { margin: 0; padding: 12px; }
