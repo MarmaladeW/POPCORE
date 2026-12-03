@@ -285,8 +285,9 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         <Form.Item name="stock_form" label="这是什么 Kind" style={{ marginBottom: 12 }}
           rules={[{ validator: (_, value) => value || form.getFieldValue('identity_status') !== 'verified'
             ? Promise.resolve() : Promise.reject(new Error('已核对要先选这是什么 Pick the kind before verifying')) }]}>
-          <Radio.Group className="pc-prod-kind" buttonStyle="solid" role="radiogroup" aria-label="这是什么 Kind"
-            onChange={e => pickKind(e.target.value)}>
+          {/* antd passes role through to the group's element, but its props do not type it. */}
+          <Radio.Group className="pc-prod-kind" buttonStyle="solid" aria-label="这是什么 Kind"
+            {...{ role: 'radiogroup' }} onChange={e => pickKind(e.target.value)}>
             {(isEdit ? KINDS : NEW_KINDS).map(option => (
               <Radio.Button key={option.value} value={option.value}>{option.zh} <small>{option.en}</small></Radio.Button>
             ))}
