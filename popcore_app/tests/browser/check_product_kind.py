@@ -135,9 +135,20 @@ async def run(browser, width):
         await open_edit('ZZ0005')
         await expect(kind.get_by_role('radio', name='盲盒 Blind box')).to_be_checked()
         await expect(modal.get_by_label('盒/端 Boxes per set')).to_have_value('8')
+        await modal.get_by_role('button', name='保存 Save').click()
+        await expect(modal).to_have_count(0)
+        assert sent == [] and row('ZZ0005') == before, (sent, before, row('ZZ0005'))
+        # Typing 盒/端 sends the number alone. It is not reviewed, so the window promises no 整端 and none is made.
+        await open_edit('ZZ0005')
+        await modal.get_by_label('盒/端 Boxes per set').fill('9')
+        await expect(modal.get_by_role('status')).to_have_count(0)
         await save('已保存 Saved')
-        assert sent == [('PATCH', f"/api/products/{ids['ZZ0005']}", {'boxes_per_dan': 8})], sent
-        assert row('ZZ0005') == before, (before, row('ZZ0005'))
+        assert sent == [('PATCH', f"/api/products/{ids['ZZ0005']}", {'boxes_per_dan': 9})], sent
+        after = row('ZZ0005')
+        assert {key for key in after if after[key] != before[key]} == {'boxes_per_dan'}, (before, after)
+        with closing(fixture.connect()) as con:
+            assert after['boxes_per_dan'] == 9 and con.execute("SELECT 1 FROM products WHERE sku='ZZ0005-SET'").fetchone() is None
+        before = after
         # Changing the kind away from 盲盒 hides 盒/端 and keeps it, and the 类型, stored; the unit follows the kind.
         sent.clear()
         await open_edit('ZZ0005')
@@ -149,7 +160,7 @@ async def run(browser, width):
         after = row('ZZ0005')
         assert {key for key in after if after[key] != before[key]} == {'stock_form', 'stock_unit'}, (before, after)
         assert (after['stock_form'], after['stock_unit'], after['boxes_per_dan'], after['product_type'],
-                after['identity_status']) == ('ordinary', 'piece', 8, '盲盒', 'unverified'), after
+                after['identity_status']) == ('ordinary', 'piece', 9, '盲盒', 'unverified'), after
 
         # 3. In the book: secret designs, the release date and the picture are the Dex's; its blank IP 系列 is offered
         # the Dex IP, and nothing the product stored is blanked.
@@ -174,7 +185,7 @@ async def run(browser, width):
         await line.scroll_into_view_if_needed()
         await fits(f'edit-dex-ip-{width}.png')
         await save('已保存 Saved')
-        assert sent == [('PATCH', f"/api/products/{ids['ZZ0001']}", {'ip_series': 'Moonlings', 'boxes_per_dan': 6})], sent
+        assert sent == [('PATCH', f"/api/products/{ids['ZZ0001']}", {'ip_series': 'Moonlings'})], sent
         after = row('ZZ0001')
         assert {key for key in after if after[key] != before[key]} == {'ip_series', 'search_blob'}, (before, after)
         assert (before['ip_series'], after['ip_series'], after['hidden_count'], after['release_date']) == \

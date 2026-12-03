@@ -216,7 +216,7 @@ WATCH = {
     'products.create_product': lambda con, view, body, result: products(
         con, [_result_id(result), *whole_sets(con, _result_id(result))]),
     'products.update_product': lambda con, view, body, result: products(
-        con, [view.get('pid'), *whole_sets(con, view.get('pid'))]),
+        con, [view.get('pid'), *sub_items(con, view.get('pid'))]),
     'products.patch_product_inventory_identity': lambda con, view, body, result: products(con, [view.get('pid')]),
     'products.edit_product_design': lambda con, view, body, result: products(con, [view.get('pid')]),
     'products.remove_product_design': lambda con, view, body, result: products(con, [view.get('pid')]),

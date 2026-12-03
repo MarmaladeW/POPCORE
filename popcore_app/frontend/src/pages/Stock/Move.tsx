@@ -61,11 +61,11 @@ export default function MoveStockPage() {
     if (!storeId) return
     setSaved(undefined); setError('')
     try {
-      const { data } = await client.get<{ product_id: number; name: string; sku: string; unit: string | null; per_set: number | null; can_have_set: boolean; movable: boolean }>(
+      const { data } = await client.get<{ product_id: number; name: string; sku: string; unit: string | null; per_set: number | null; can_have_set: boolean; set_size?: number | null; movable: boolean }>(
         `/stock-moves/products/${product.id}`, { params: { store_id: storeId }, timeout: 15000 })
       if (!data.movable) { setError(`「${data.name}」不计库存或还没核对，不用移。`); return }
       setItems(old => old.some(item => item.productId === data.product_id) ? old
-        : [...old, { productId: data.product_id, name: data.name, sku: data.sku, unit: data.unit, perSet: data.per_set, canHaveSet: data.can_have_set, sets: '', units: '', setSize: '' }])
+        : [...old, { productId: data.product_id, name: data.name, sku: data.sku, unit: data.unit, perSet: data.per_set, canHaveSet: data.can_have_set, sets: '', units: '', setSize: data.set_size ? String(data.set_size) : '' }])
     } catch (cause) { setError(errorMessage(cause)) }
   }
   // A product opened from 库存 comes already on the list.

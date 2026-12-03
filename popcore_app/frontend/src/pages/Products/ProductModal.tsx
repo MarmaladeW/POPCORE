@@ -107,13 +107,13 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
   // One key per new product: pressing Create again after a lost response returns the product
   // the first press made instead of adding it twice.
   const createKey = useRef('')
-  // 盒/端 is asked once (owner, 2026-12-02): saving it on a blind box makes its 整端 <ID>-SET, and with a set
-  // it is the set's size. The line under the field says what this save will do to the set.
+  // 盒/端 is asked once (owner, 2026-12-02): typing or changing it on a reviewed blind box makes its 整端
+  // <ID>-SET, and with a set it is the set's size. A save that leaves the number alone touches no set (the app
+  // is live: nothing changes as a side effect). The line under the field says what this save will do.
   const boxes = Form.useWatch('boxes_per_dan', form)
   const kind: StockForm | undefined = Form.useWatch('stock_form', form)
   const reviewStatus = Form.useWatch('identity_status', form)
   const typedId = Form.useWatch('sku', form)
-  const typeNow = Form.useWatch('product_type', form)
   const ipNow = Form.useWatch('ip_series', form)
   const existingSet = isEdit ? product?.sub_items?.find(item => item.stock_form === 'sealed_set') : undefined
   // The set size follows the kind, never the 类型. A sealed set's number is its box's: it is changed on the box.
@@ -126,14 +126,12 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
   const formAfter = sendsForm ? kind : storedForm
   const sizeWas = product?.boxes_per_dan ?? null
   const setId = `${(typedId || product?.sku || '').trim().toUpperCase()}-SET`
-  // As the server decides it (save_set_size): a blind box by its form makes the set when reviewed or when the
-  // number changed; a product only typed 盲盒 (no form yet) when the number changed.
   // A new blind box's 类型 is 盲盒 itself: with no stock form stored, it is the only place the kind is kept.
   const typeLocked = !isEdit && hasSetSize
-  const typedBlindBox = typeLocked || (typeof typeNow === 'string' && typeNow.trim() === '盲盒')
-  const makesSet = hasSetSize && !existingSet && validBoxes(boxes) && (formAfter === 'random_box'
-    ? reviewStatus === 'verified' || boxes !== sizeWas
-    : formAfter == null && typedBlindBox && boxes !== sizeWas)
+  // As the server decides it (save_set_size). 编辑 Edit: only a reviewed blind box, and only when the number was
+  // typed or changed here; an Edit save never reviews a product by itself. 新增 Add: a new blind box always.
+  const makesSet = hasSetSize && !existingSet && validBoxes(boxes)
+    && (!isEdit || (formAfter === 'random_box' && reviewStatus === 'verified' && boxes !== sizeWas))
   const setLine = !hasSetSize || !validBoxes(boxes) ? null
     : existingSet
       ? boxes === sizeWas || sizeWas == null
@@ -211,16 +209,16 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         : made.change === 'created' ? ` · 已生成整端 ${made.set_sku}（1 端 = ${made.boxes_per_set} 盒）`
         : ` · ${made.set_sku} 现在 1 端 = ${made.boxes_per_set} 盒`
       if (isEdit) {
-        // Only what changed. The form goes by the rule above; 盒/端 goes with its number whenever the field is
-        // shown (the save that makes or corrects the 整端), and a hidden field is never sent, so changing the
-        // kind leaves the stored 盒/端 as it is.
+        // Only what the person changed. The form goes by the rule above. 盒/端 goes only when its field is on
+        // screen and its number was changed: a save that leaves it alone touches no set, and a hidden field is
+        // never sent, so changing the kind leaves the stored 盒/端 as it is.
         const payload: Record<string, unknown> = {}
         for (const [name, value] of Object.entries(values)) {
           if (name === 'stock_form' || name === 'boxes_per_dan') continue
           if (!same(value, stored[name])) payload[name] = value ?? null
         }
         if (sendsForm) payload.stock_form = kind
-        if (hasSetSize && (validBoxes(values.boxes_per_dan) || !same(values.boxes_per_dan, stored.boxes_per_dan))) {
+        if (hasSetSize && !same(values.boxes_per_dan, stored.boxes_per_dan)) {
           payload.boxes_per_dan = values.boxes_per_dan ?? null
         }
         if (Object.keys(payload).length === 0) {
@@ -236,6 +234,7 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         const payload = { ...values }
         delete payload.stock_form
         if (hasSetSize) payload.product_type = '盲盒'
+        else delete payload.boxes_per_dan  // sent only when its field is on screen
         setSaving(true)
         if (!createKey.current) createKey.current = newRequestKey()
         const created = await client.post('/products', payload, { headers: { 'Idempotency-Key': createKey.current } })
