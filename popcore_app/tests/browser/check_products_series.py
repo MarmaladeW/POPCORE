@@ -87,7 +87,10 @@ async def flow(browser, width):
         await page.goto(BASE + '/products/series')
         tabs = page.get_by_role('navigation', name='Products sections')
         await expect(tabs.locator('a[href="/products/series"]')).to_have_attribute('aria-current', 'page')
-        await expect(tabs.locator('a[href="/products/clover-matching"]')).to_be_visible()
+        # Clover 对应, the one-off review from before the opening count, left the tabs (popcore-work#211); 销售 → 名称
+        # links to it and its address still opens (check_clover_matching.py).
+        await expect(tabs.locator('a[href="/products/clover-matching"]')).to_have_count(0)
+        await expect(tabs.get_by_role('link')).to_have_count(4)
         if width < 768:
             await page.get_by_role('button', name='Dream Series', exact=False).click()
         detail = page.get_by_role('region', name='Dream Series')

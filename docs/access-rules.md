@@ -112,6 +112,19 @@ A bookmark to a screen that was replaced goes to the current one: `/today` → `
 new screen is closed to goes home (`/`), never to the no-access page. Nothing on the server was removed: every record
 those screens made is still read where it was read before (汇总, 库存, the sale and closing record pages, 报表).
 
+### 名称 Names: one screen for the 日报 names (popcore-work#211)
+
+销售 → 历史日报 had three buttons for "which product does this 日报 name mean". They are one screen now, `/sales/names`,
+with three tabs: 名称记忆 (`/sales/names`), 名称对应 (`/sales/names/aliases`) and 核对旧名称 (`/sales/names/past`). It is the
+admin's, as each of the three was (the 名称对应 panel only ever showed inside 历史日报), and lights up 销售 in the menu.
+`/sales/name-picks` and `/sales/matching` open their tab and keep what the address asked for (a pasted day, the 记住的 view,
+dates, a page, a search); anyone else goes home (`movedToNames` in `lib/navigation.ts`). 核对旧名称 left the 报表 tabs.
+Nothing on the server changed: each tab sends the requests its screen sent before, and a product's own 别名 still edits
+the same `product_aliases` list as 名称对应.
+
+Clover 对应 (`/products/clover-matching`, managers) left the 产品 tabs: it was the one-off review before the opening count.
+Its address opens it as before, and 名称 carries one quiet link to it.
+
 Owner, 2026-11-28: "we need to get the closeout back, because 补货, 晚盘, and some other feature all belong to the
 closeout", then "yes that list, build it". 收工 (`/closeout`) is back in the menus and on Home as one page listing the
 night's jobs at the selected store, in order, each with where it stands today and who did it last, and opening the

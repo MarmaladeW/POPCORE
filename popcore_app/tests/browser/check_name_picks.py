@@ -1,4 +1,4 @@
-"""Browser regression for 名称记忆 Name picks and the pick states in the 日报 paste review (synthetic APIs).
+"""Browser regression for 名称记忆 Name picks (a tab of 名称 Names) and the pick states in the 日报 paste review (synthetic APIs).
 
 The names are the ones the owner answered in chat for DT's Nov 1-2 reports (2026-11-03); products and
 counts are synthetic. Screenshots at 1440 and 390 px go to .local/name-picks/browser/."""
@@ -13,6 +13,7 @@ from check_foundation import BASE, FRONTEND, HERE, context_with_api, wait_for_se
 from fixtures import payload as foundation_payload
 
 OUT = Path(__file__).resolve().parents[3] / '.local' / 'name-picks' / 'browser'
+NAMES = Path(__file__).resolve().parents[3] / '.local' / 'names'  # the 名称 Names screen at 1440 and 390
 
 
 def product(pid, sku, shop, name, form='random_box'):
@@ -173,8 +174,17 @@ async def no_sideways_scroll(page):
 async def desktop_flow(browser):
     state = {}
     state['api_payload'] = api_for(state)
+    # The old address opens the 名称记忆 tab of 名称 Names (popcore-work#211).
     context, page = await open_page(browser, {'width': 1440, 'height': 1000}, state)
     try:
+        await expect(page).to_have_url(BASE + '/sales/names')
+        await expect(page.get_by_role('heading', level=1)).to_have_text(['名称'])
+        tabs = page.get_by_role('navigation', name='Names sections')
+        await expect(tabs.get_by_role('link', name='名称记忆', exact=False)).to_have_attribute('aria-current', 'page')
+        assert [' '.join(text.split()) for text in await tabs.get_by_role('link').all_inner_texts()] == ['名称记忆 Name picks', '名称对应 Name mappings', '核对旧名称 Past names']
+        await expect(page.locator('.pc-sidebar-menu a[href="/summary"]')).to_have_attribute('aria-current', 'page')
+        # Clover 对应 left the 产品 tabs; one quiet link under the lists keeps it reachable.
+        await expect(page.get_by_role('link', name='Clover 对应 · 开店前的一次性核对', exact=False)).to_have_attribute('href', '/products/clover-matching')
         day = page.get_by_role('region', name='DT 2026-11-02 names')
         await expect(day).to_be_visible()
         await expect(day.get_by_text('11月2日 周一', exact=False).first).to_be_visible()
@@ -187,6 +197,7 @@ async def desktop_flow(browser):
         await expect(s1.get_by_text('待选择', exact=True)).to_be_visible()
         await expect(s1.get_by_text('A guess: nothing is saved', exact=False)).to_be_visible()
         await capture(page, 'by-report-1440.png', 1500)
+        await page.screenshot(path=NAMES / 'names-1440.png')
 
         # The matcher guessed the 球 strap; the owner's answer is Smiski Series 1.
         await choose(page, s1, 'Series 1', 'DR0033')
@@ -268,15 +279,29 @@ async def phone_flow(browser):
         pastes = page.get_by_role('region', name='Pasted reports')
         await expect(pastes).to_be_visible()
         await expect(page.locator('.pc-pick-day')).to_have_count(0)
+        await expect(page.locator('.pc-bottom-nav a[href="/summary"]')).to_have_attribute('aria-current', 'page')
+        # Nothing to tap is under 36 px and no text is under 11 px.
+        small = await page.locator('.pc-names a:visible, .pc-names button:visible').evaluate_all(
+            "els => els.map(e => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h > 1 && h < 36)")
+        assert not small, small
+        tiny = await page.locator('.pc-names *:visible').evaluate_all(
+            "els => els.filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11).map(e => e.textContent.trim())")
+        assert not tiny, tiny
         await capture(page, 'reports-390.png', 844)
+        await page.screenshot(path=NAMES / 'names-390.png')
         await pastes.get_by_role('button', name=re.compile('DT · 11月2日')).click()
-        await expect(page).to_have_url(re.compile(r'store=DT&date=2026-11-02'))
+        await expect(page).to_have_url(re.compile(r'/sales/names\?store=DT&date=2026-11-02'))
         await expect(page.get_by_role('region', name='DT 2026-11-02 names')).to_be_visible()
+        # The opened report is the whole page: the tabs step aside, and the top bar goes back to the list.
+        await expect(page.get_by_role('navigation', name='Names sections')).to_have_count(0)
+        await expect(page.locator('.pc-topbar-back')).to_have_attribute('href', '/sales/names')
         heights = await page.locator('.pc-pick-actions .ant-btn').evaluate_all('els => els.map(e => e.getBoundingClientRect().height)')
         assert heights and min(heights) >= 40, heights  # 40 since the compact pass (owner, 2026-12-02); was 44
         await no_sideways_scroll(page)
         await capture(page, 'report-390.png', 2200)
+        # The old address keeps what it asked for: the 记住的 view.
         await page.goto(BASE + '/sales/name-picks?tab=all')
+        await expect(page).to_have_url(BASE + '/sales/names?tab=all')
         await expect(page.get_by_role('region', name='Remembered names')).to_be_visible()
         await expect(page.get_by_role('link', name=re.compile('记住的.*· 5'))).to_be_visible()
         await no_sideways_scroll(page)
@@ -296,7 +321,7 @@ async def paste_review_flow(browser, viewport):
         await page.locator('textarea').fill('2026.11.2 DT\n卡机汇总：\nSA Laduree*1\nsmiski s1*2\nSA特殊订单*1')
         await page.get_by_role('button', name='Parse Report', exact=True).click()
         await expect(page.get_by_text('已记住 Remembered', exact=True)).to_be_visible()
-        await expect(page.locator('.ant-alert').get_by_role('link', name='名称记忆 Name picks')).to_be_visible()
+        await expect(page.locator('.ant-alert').get_by_role('link', name='名称记忆 Name picks')).to_have_attribute('href', '/sales/names')
         await page.get_by_role('tab', name='Review', exact=False).click()
         review = page.get_by_role('tabpanel', name='Review', exact=False)
         await expect(review.get_by_text('first time here', exact=False)).to_be_visible()
@@ -331,6 +356,7 @@ async def paste_review_flow(browser, viewport):
 
 async def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    NAMES.mkdir(parents=True, exist_ok=True)
     with (OUT / 'vite.log').open('w') as log:
         process = subprocess.Popen(['node', str(FRONTEND / 'node_modules/vite/bin/vite.js'),
                                     '--config', str(HERE / 'vite.config.mjs')], cwd=FRONTEND, stdout=log, stderr=subprocess.STDOUT)
