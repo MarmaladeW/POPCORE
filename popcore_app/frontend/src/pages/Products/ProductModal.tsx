@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Form, Input, InputNumber, Select, Divider, Radio, message } from 'antd'
-import { useIsMobile } from '../../hooks/useIsMobile'
 import client from '../../api/client'
 import { newRequestKey } from '../../api/salesDocuments'
 import { useAppStore } from '../../store'
@@ -95,7 +94,6 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
   const [form] = Form.useForm()
   const { series, productTypes } = useAppStore()
   const isEdit = !!product?.id
-  const isMobile = useIsMobile()
   const [catalogSeries, setCatalogSeries] = useState<{ id: number; name: string }[]>([])
 
   const [saving, setSaving] = useState(false)
@@ -279,7 +277,7 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
       destroyOnClose
       getContainer={false}
     >
-      <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
+      <Form form={form} layout="vertical" className="pc-prod-form" style={{ marginTop: 8 }}>
 
         {/* — 这是什么 Kind: one question (it was 产品类型 + 形态 + 单位); the unit follows it on the server — */}
         <Form.Item name="stock_form" label="这是什么 Kind" style={{ marginBottom: 12 }}
@@ -295,7 +293,7 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         </Form.Item>
 
         {/* — Core identity — */}
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0 16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
           <Form.Item name="sku" label="POPCORE ID">
             <Input placeholder="留空自动编号 Auto if blank" style={{ fontFamily: 'monospace' }} />
           </Form.Item>
@@ -308,7 +306,7 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
           <Input placeholder="例 e.g. DIMOO Memories We Hold Series" />
         </Form.Item>
 
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0 16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
           <Form.Item name="ip_series" label="IP 系列 IP line"
             extra={ipHint && <span className="pc-prod-fieldhint">{ipHint}</span>}>
             <SeriesSelect options={seriesOptions} />
@@ -349,7 +347,7 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         {isEdit && (
           <>
             <Divider className="pc-prod-form-rule">库存身份 Inventory identity</Divider>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '0 16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 16px' }}>
               <Form.Item name="series_id" label="所属系列 Series">
                 <Select allowClear options={catalogSeries.map(s => ({ value: s.id, label: s.name }))} />
               </Form.Item>

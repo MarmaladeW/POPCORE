@@ -152,13 +152,20 @@
 .pc-prod-form-rule.ant-divider { margin: 4px 0 12px; border-color: var(--line-hair); color: var(--text-secondary); font-size: 12px; font-weight: 600; }
 .pc-prod-setline { margin: 0 0 12px; color: var(--text-secondary); font-size: 12px; line-height: 18px; }
 .pc-prod-setline-warn { color: var(--status-restock-ink); font-weight: 600; }
-/* 这是什么 Kind: four choices in one row, two rows on a phone; each at least 36px tall. */
+/* 这是什么 Kind: four choices in one row; each at least 36px tall. */
 .pc-prod-kind.ant-radio-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
 .pc-prod-kind .ant-radio-button-wrapper { min-height: 36px; padding-inline: 6px; border-inline-start-width: 1px; border-radius: 6px; line-height: 34px; text-align: center; white-space: nowrap; }
 .pc-prod-kind .ant-radio-button-wrapper::before { display: none; }
 .pc-prod-kind small { color: var(--text-secondary); font-size: 11px; }
 .pc-prod-kind .ant-radio-button-wrapper-checked small { color: inherit; }
-@media (max-width: 480px) { .pc-prod-kind.ant-radio-group { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A phone keeps the four kinds on one row (Chinese only) and two short fields to a row, so the window is half as long. */
+@media (max-width: 480px) {
+  .pc-prod-kind .ant-radio-button-wrapper { position: relative; }
+  /* Still read out and found by name: only taken off the screen. */
+  .pc-prod-kind small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pc-prod-form .ant-form-item { margin-bottom: 10px; }
+  .pc-prod-form .ant-form-item-label { padding-bottom: 2px; }
+}
 .pc-prod-fieldhint { color: var(--text-secondary); font-size: 12px; line-height: 18px; }
 /* The set offered with the 盒/端 already typed: one tap saves it, 改盒数 asks the number first. */
 .pc-sub-offer { display: inline-flex; align-items: center; gap: 2px; }
