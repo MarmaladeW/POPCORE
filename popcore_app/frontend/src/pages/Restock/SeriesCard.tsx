@@ -104,7 +104,7 @@ export default function SeriesCard({ sessionId, productId, onClose }: {
     <header className="pc-rq-card-head">
       <button type="button" className="pc-rq-back" onClick={() => onClose(false)}><Icon name="back" size={14} />返回 Back</button>
       <div className="pc-rq-card-title">
-        <InventoryPhoto filename={card.image} name={card.title} />
+        <InventoryPhoto filename={card.image} url={card.image_url} name={card.title} />
         <span>
           <h3>{card.title}</h3>
           {(card.sku || card.ip_series) && <small>{[card.sku, card.ip_series].filter(Boolean).join(' · ')}</small>}

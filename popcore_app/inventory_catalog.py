@@ -9,6 +9,7 @@ import sqlite3
 import uuid
 
 import design_prices
+import product_dex
 from brands import canonical_brand
 from catalog_identity import (
     FORMS_TO_UNITS, CatalogConflict, add_conversion, normalize_design_name, official_design_label,
@@ -91,6 +92,7 @@ def series_inventory(con, actor, store_code, query='', series_id=None, product_i
     owner_series = {item['product_id']: item for item in roster.values() if item['product_id']}
     plain = {}
     loose_sets = []
+    dex_pictures = product_dex.pictures(con)  # shown where no picture was uploaded (image_filename wins)
     for row in con.execute(
         f'''SELECT id,sku,COALESCE(NULLIF(jizhanming,''),NULLIF(name_cn_en,''),sku) AS name,
                   jizhanming,name_cn_en,{product_alias_text_sql('products')} AS alias_text,
@@ -99,6 +101,7 @@ def series_inventory(con, actor, store_code, query='', series_id=None, product_i
                    ORDER BY CASE WHEN i.image_type='general' THEN 0 ELSE 1 END,i.id LIMIT 1) AS image_filename
            FROM products ORDER BY id'''):
         product = dict(row)
+        product['image_url'] = dex_pictures.get(product['id'])
         is_loose_set = product['id'] in set_box and product['series_id'] is None
         if product['series_id'] is not None and product['series_id'] not in roster:
             continue

@@ -14,6 +14,7 @@ export interface SeriesResult {
   sets: number
   designs: number
   image: string | null
+  image_url?: string | null  // the 图鉴 Dex picture, shown when no file was uploaded
   on_sheet: number
   back: Record<string, number> | null   // upstairs by unit; null without 库存查看
   stock_hidden?: boolean
@@ -41,6 +42,7 @@ export interface SeriesCardData {
   sku: string | null
   ip_series: string | null
   image: string | null
+  image_url?: string | null  // the 图鉴 Dex picture, shown when no file was uploaded
   no_whole_set: boolean
   items: SeriesItem[]
 }

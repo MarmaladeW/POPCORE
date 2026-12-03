@@ -22,6 +22,8 @@ export interface SeriesProduct {
   /** 盒/端: a blind box's boxes per sealed set, when typed. */
   boxes_per_dan?: number | null
   image_filename?: string | null
+  // The 图鉴 Dex picture, shown when no file was uploaded.
+  image_url?: string | null
   /** When the product was added (UTC); null for products added before times were recorded. */
   created_at?: string | null
   balances: SeriesBalance[]

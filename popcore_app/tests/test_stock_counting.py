@@ -86,6 +86,18 @@ class StockCountingTests(IsolatedApiCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         return response.get_json()['results']
 
+    def test_cards_carry_the_dex_picture_for_products_with_no_uploaded_one(self):
+        thumb = 'https://shop.example/img/warmth-thumb.webp'
+        with closing(self.connect()) as con:
+            company = con.execute("INSERT INTO dex_entries(kind, name) VALUES ('company', 'Maker')").lastrowid
+            con.execute("INSERT INTO dex_entries(kind, parent_id, name, product_id, thumb_url) VALUES ('product', ?, 'Warmth', ?, ?)",
+                        (company, self.box, thumb))
+            con.commit()
+        self.assertEqual([(r['image'], r['image_url']) for r in self.search('Warmth')], [(None, thumb)])
+        card = self.get('/api/counting/card', location='upstairs', product_id=self.box).get_json()
+        shown = {item['product_id']: (item['image'], item['image_url']) for item in card['items']}
+        self.assertEqual((shown[self.box], shown[self.set]), ((None, thumb), (None, thumb)))  # a set shows its box's
+
     def test_search_finds_one_card_by_design_name_barcode_or_set_sku(self):
         for query in ('rider', BARCODE, 'warm-set', 'Warmth'):
             results = self.search(query)
