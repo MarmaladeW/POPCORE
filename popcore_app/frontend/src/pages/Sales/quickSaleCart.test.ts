@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { addToCart, canSave, changeItem, itemsText, removeItem, requestLines, SaveKey, tenderName, waitingFor, type Quote } from './quickSaleCart.ts'
+import { addToCart, canSave, changeItem, itemsText, removeItem, requestLines, saveLines, SaveKey, tenderName, waitingFor, type Quote, type QuoteLine } from './quickSaleCart.ts'
 
 const santa = { id: 7, name: 'SA Santa', sku: 'DR0200' }
 const bear = { id: 9, name: '蒙奇奇', sku: 'PM0001' }
@@ -23,6 +23,25 @@ test('the request keeps only what was set', () => {
   assert.deepEqual(requestLines(cart), [{ product_id: 7, quantity: 7 }])
   cart = changeItem(cart, 0, { fromDisplay: true, priceCents: 1200 })
   assert.deepEqual(requestLines(cart), [{ product_id: 7, quantity: 7, from_display: true, unit_price_cents: 1200 }])
+})
+
+test('the 存为产品价格 tick is sent only with a typed price for a product that has none, and never with the quote', () => {
+  const priced = (product_id: number, list: number | null, typed?: number): QuoteLine => ({
+    product_id, sku: '', name: '', quantity: 1, from_display: false, unit_price_cents: typed ?? list, list_price_cents: list,
+    price_from: typed ? 'typed' : list ? 'product' : null, line_cents: typed ?? list })
+  const quote = (lines: QuoteLine[]): Quote => ({ store_id: 1, business_date: '2026-12-02', lines, missing_prices: [], discount_cents: 0, tenders: null })
+  let cart = changeItem(addToCart(addToCart([], santa), bear), 0, { priceCents: 1250, savePrice: true })
+  // The quote never carries the tick, so ticking prices nothing again.
+  assert.deepEqual(requestLines(cart), [{ product_id: 7, quantity: 1, unit_price_cents: 1250 }, { product_id: 9, quantity: 1 }])
+  assert.deepEqual(saveLines(cart, quote([priced(7, null, 1250), priced(9, 2000)])),
+    [{ product_id: 7, quantity: 1, unit_price_cents: 1250, save_price: true }, { product_id: 9, quantity: 1 }])
+  // The product gained a price since: the typed price still sells, the tick is not sent.
+  assert.deepEqual(saveLines(cart, quote([priced(7, 900, 1250), priced(9, 2000)]))[0], { product_id: 7, quantity: 1, unit_price_cents: 1250 })
+  // Not ticked, or ticked with the typed price taken back: nothing is sent.
+  cart = changeItem(cart, 0, { savePrice: false })
+  assert.deepEqual(saveLines(cart, quote([priced(7, null, 1250), priced(9, 2000)]))[0], { product_id: 7, quantity: 1, unit_price_cents: 1250 })
+  cart = changeItem(cart, 0, { savePrice: true, priceCents: undefined })
+  assert.deepEqual(saveLines(cart, quote([priced(7, null), priced(9, 2000)]))[0], { product_id: 7, quantity: 1 })
 })
 
 test('saving waits for prices and a CNY rate for WeChat and Alipay', () => {

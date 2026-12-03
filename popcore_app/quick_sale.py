@@ -28,6 +28,12 @@ an ordinary sale (it comes off stock and counts in the day's sales, which a 日�
 monthly uses are counted from it (staff_discounts.sync_month). 现金: the manager's review may record the cash counted
 that day, kept where a pasted 日报's cash line was (daily_report_metadata.cash_actual_cents).
 
+存为产品价格 (owner, 2026-12-02, popcore-work#213 B11): a price typed for a product that has none stayed on the sale
+line, so the next sale asked again. A manager may tick 也存为这个产品的价格 on such a line (`save_price`): the typed
+price is then saved on the product when the sale is recorded, in the same transaction and kept as Products → 编辑 Edit
+keeps a price. It is saved only while the product still has no price; one that gained a price is left alone and the
+answer says so. Staff never set a product's price: the flag from them is refused (`price_save_needs_manager`).
+
 撤销: the cashier (their own sale, that day) or a manager takes back a sale recorded by mistake. Nothing is deleted: each
 payment gets a correction to zero with the reason, the sale is marked undone and leaves 今天's total, the 日报 summary
 and the sales report.
@@ -38,6 +44,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 import clover_pricing as pricing
+import design_prices
 import exchange_rates
 import checkout_access as access_rules
 from checkout_access import checkout_access, require_checkout
@@ -173,6 +180,15 @@ def quote(con, data, actor):
             typed = read_int(typed, 'unit_price_cents', minimum=1)
             if typed > 10_000_00:
                 raise InventoryValidationError('Price must be at most $10,000')
+        save_price = raw.get('save_price', False)
+        if not isinstance(save_price, bool):
+            raise InventoryValidationError('save_price must be true or false')
+        if save_price and not manager(actor):
+            # Setting a product's price is a manager's job (docs/access-rules.md), also from the till.
+            raise InventoryError('把价格存到产品上要店长来做。Only a manager can save a price on the product.',
+                                 'price_save_needs_manager', 403)
+        if save_price and not typed:
+            raise InventoryValidationError('save_price goes with a typed unit_price_cents')
         own, series = _cents(product['price']), _cents(product['series_price'])
         if typed and (own or series) and not manager(actor):
             # Owner, 2026-11-26: below manager a price is typed only for a product that has none.
@@ -183,7 +199,7 @@ def quote(con, data, actor):
                       'unit': product['stock_unit'], 'quantity': quantity, 'from_display': from_display,
                       'unit_price_cents': price, 'list_price_cents': own or series,
                       'price_from': 'typed' if typed else 'product' if own else 'series' if series else None,
-                      'line_cents': price * quantity if price else None})
+                      'line_cents': price * quantity if price else None, **({'save_price': True} if save_price else {})})
     missing = [line['name'] for line in lines if line['unit_price_cents'] is None]
     discount = read_int(data.get('discount_cents') or 0, 'discount_cents', minimum=0)
     if discount and buyer is None and not manager(actor):
@@ -214,6 +230,24 @@ def quote(con, data, actor):
                   other_due_cents=other,
                   cny={'rate': rate, 'source': source, 'fen': fen} if fen is not None else None)
     return result
+
+
+def _save_prices(con, lines, actor, saved, kept):
+    """存为产品价格, inside the transaction that records the sale: each ticked line's typed price becomes its product's
+    price, written and kept as Products → 编辑 Edit does (the price trigger keeps the history; a confirmed design's is
+    kept as set by a manager, design_prices.record_edit). Only a product that has no price now, its own or its
+    series', gets one: a price it gained since the screen was priced is never overwritten (`kept`)."""
+    for line in lines:
+        product = _product(con, line['product_id'])
+        has = _cents(product['price']) or _cents(product['series_price'])
+        if has:
+            if has != line['unit_price_cents']:
+                kept.append({'product_id': product['id'], 'name': name_of(product), 'price_cents': has})
+            continue
+        price = line['unit_price_cents'] / 100
+        con.execute('UPDATE products SET price=? WHERE id=?', (price, product['id']))
+        design_prices.record_edit(con, product['id'], product['price'], price, actor['sub'])
+        saved.append({'product_id': product['id'], 'name': name_of(product), 'price_cents': line['unit_price_cents']})
 
 
 def save(con, data, actor, request_key):
@@ -260,10 +294,12 @@ def save(con, data, actor, request_key):
         'gross_cents': priced['gross_cents'], 'reduction_cents': priced['discount_cents'], 'rounding_cents': 0,
         'collected_cents': priced['total_cents'],
     }, actor, f'quick-sale:{key}:create', stock_by_report=True, staff_discount_for=buyer)
+    to_price, saved, kept = [line for line in priced['lines'] if line.get('save_price')], [], []
     if order['status'] == 'open':
         try:
             order = receive_manual(con, order['id'], {**receive, 'expected_version': order['version']}, actor,
-                                   f'quick-sale:{key}:receive')
+                                   f'quick-sale:{key}:receive',
+                                   on_sale=(lambda tx: _save_prices(tx, to_price, actor, saved, kept)) if to_price else None)
         except Exception:
             # Nothing was received: the unpaid order is cancelled, so a second tap starts clean.
             try:
@@ -277,7 +313,9 @@ def save(con, data, actor, request_key):
     if order['status'] != 'completed':
         raise InventoryConflict('这笔没有存上，请再按一次保存。This sale was not saved; tap Save again.', 'quick_sale_retry')
     # For the 动态 line only (the route takes it out of the answer): prices a manager typed over the list price.
+    # prices_saved / prices_kept: what the 存为产品价格 tick did, only on a sale that sent it.
     return {**sale_row(con, order['id'], actor),
+            **({'prices_saved': saved, 'prices_kept': kept} if to_price else {}),
             'typed_prices': [line for line in priced['lines'] if line['price_from'] == 'typed' and line['list_price_cents']]}
 
 

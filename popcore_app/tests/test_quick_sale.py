@@ -369,6 +369,125 @@ class QuickSaleTests(QuickSaleFixture):
         self.assertEqual(self.save(lines, 'cash', 'qs-next')['status'], 'completed')
 
 
+class SavePriceTests(QuickSaleFixture):
+    """存为产品价格 (owner, 2026-12-02, popcore-work#213 B11): a price typed at the till for a product that has none
+    stayed on the sale line, so the next sale asked again. A manager may tick 也存为这个产品的价格: the price is saved
+    on the product with the sale, kept as Products → 编辑 Edit keeps it, and only while the product still has none.
+    Staff never set a product's price."""
+
+    def line(self, product=None, cents=1250, **extra):
+        return [{'product_id': product or self.no_price, 'quantity': 1, 'unit_price_cents': cents, **extra}]
+
+    def price(self, product=None):
+        return self.one('SELECT price FROM products WHERE id=?', product or self.no_price)[0]
+
+    def history(self, product=None):
+        with closing(self.connect()) as con:
+            return [tuple(row) for row in con.execute(
+                'SELECT old_cents, new_cents FROM product_price_history WHERE product_id=? ORDER BY id',
+                (product or self.no_price,))]
+
+    def test_a_manager_who_ticks_it_saves_the_typed_price_on_the_product(self):
+        sale = self.save(self.line(save_price=True), 'card', 'qs-tick', role='manager')
+        self.assertEqual(sale['lines'][0]['unit_price_cents'], 1250)
+        self.assertEqual((sale['prices_saved'], sale['prices_kept']),
+                         ([{'product_id': self.no_price, 'name': '没价钱', 'price_cents': 1250}], []))
+        self.assertEqual(self.price(), 12.5)
+        self.assertEqual(self.history(), [(None, 1250)])  # kept by the price trigger, as an Edit save is
+        # The next sale asks no price, from anyone.
+        priced = self.quote([{'product_id': self.no_price, 'quantity': 1}])
+        self.assertEqual((priced['lines'][0]['price_from'], priced['lines'][0]['unit_price_cents']), ('product', 1250))
+        line = self.one("SELECT detail, changes FROM activity_log WHERE endpoint='checkout.quick_sale_save'")
+        self.assertIn('存为产品价格 Saved as product price: 没价钱 $12.50', line['detail'])
+        self.assertIn('12.50', line['changes'])  # 动态 shows the product's price before → after
+        # The same tap again is the same sale and writes nothing more.
+        again = self.save(self.line(save_price=True), 'card', 'qs-tick', role='manager', amount=sale['payments'][0]['amount_cents'])
+        self.assertEqual(again['id'], sale['id'])
+        self.assertEqual((self.price(), self.history()), (12.5, [(None, 1250)]))
+
+    def test_without_the_tick_the_price_stays_on_the_sale_line_only(self):
+        for role, key in (('manager', 'qs-no-tick'), ('staff', 'qs-no-tick-staff')):
+            sale = self.save(self.line(save_price=False) if role == 'manager' else self.line(), 'card', key, role=role)
+            self.assertEqual(sale['lines'][0]['unit_price_cents'], 1250)
+            self.assertNotIn('prices_saved', sale)
+            self.assertNotIn('prices_kept', sale)
+        self.assertIsNone(self.price())
+        self.assertEqual(self.history(), [])
+        self.assertEqual(self.quote([{'product_id': self.no_price, 'quantity': 1}])['missing_prices'], ['没价钱'])
+        self.assertNotIn('存为产品价格', self.one("SELECT group_concat(detail) FROM activity_log WHERE endpoint='checkout.quick_sale_save'")[0])
+
+    def test_staff_sending_the_tick_are_refused_and_nothing_is_saved(self):
+        self.assertEqual(self.quote(self.line(save_price=True), expect=403)['code'], 'price_save_needs_manager')
+        refused = self.save(self.line(save_price=True), 'card', 'qs-staff-tick', expect=403, amount=1413)
+        self.assertEqual(refused['code'], 'price_save_needs_manager')
+        self.assertEqual(self.one('SELECT COUNT(*) FROM checkout_orders')[0], 0)
+        self.assertIsNone(self.price())
+        # The tick goes with a typed price, and is true or false.
+        for lines in ([{'product_id': self.product_id, 'quantity': 1, 'save_price': True}], self.line(save_price='yes')):
+            self.quote(lines, role='manager', expect=400)
+
+    def test_a_product_that_gained_a_price_meanwhile_keeps_it_and_the_sale_goes_at_the_typed_price(self):
+        """The screen was priced while the product had no price; a manager set $9.00 in Products before Save. The sale
+        is recorded at the typed $12.50, the product's $9.00 is not overwritten, and the answer says so."""
+        priced = self.quote(self.line(save_price=True), role='manager')
+        with closing(self.connect()) as con:
+            con.execute('UPDATE products SET price=9 WHERE id=?', (self.no_price,))
+            con.commit()
+        sale = self.save(self.line(save_price=True), 'card', 'qs-gained', role='manager', amount=priced['tenders']['card'])
+        self.assertEqual(sale['lines'][0]['unit_price_cents'], 1250)
+        self.assertEqual((sale['prices_saved'], sale['prices_kept']),
+                         ([], [{'product_id': self.no_price, 'name': '没价钱', 'price_cents': 900}]))
+        self.assertEqual((self.price(), self.history()), (9.0, [(None, 900)]))
+        self.assertNotIn('存为产品价格', self.one("SELECT detail FROM activity_log WHERE endpoint='checkout.quick_sale_save'")[0])
+
+    def test_a_price_set_between_pricing_and_recording_the_sale_is_not_overwritten(self):
+        """The same, later: the price lands after Save priced the cart and before the sale's transaction."""
+        import quick_sale
+        create = quick_sale.create_checkout
+
+        def create_after_a_price_change(con, *args, **kwargs):
+            con.execute('UPDATE products SET price=9 WHERE id=?', (self.no_price,))
+            con.commit()
+            return create(con, *args, **kwargs)
+        with patch('quick_sale.create_checkout', side_effect=create_after_a_price_change):
+            sale = self.save(self.line(save_price=True), 'card', 'qs-race', role='manager')
+        self.assertEqual((sale['status'], sale['prices_saved'], sale['prices_kept'][0]['price_cents']), ('completed', [], 900))
+        self.assertEqual(self.price(), 9.0)
+
+    def test_a_sale_that_is_not_recorded_saves_no_price(self):
+        with patch('checkout_operations.finalize_sale', side_effect=InventoryConflict('Checkout changed.', 'checkout_state_conflict')):
+            failed = self.save(self.line(save_price=True), 'card', 'qs-fail', role='manager', expect=409, amount=1413)
+        self.assertEqual(failed['code'], 'checkout_state_conflict')
+        self.assertEqual(self.one('SELECT status FROM checkout_orders')[0], 'cancelled')
+        self.assertIsNone(self.price())
+        self.assertEqual(self.history(), [])
+
+    def test_a_design_that_takes_its_series_price_is_left_alone(self):
+        """SA Santa Reindeer has no price of its own and sells at its box's $14.99: it has a price, so the tick saves
+        nothing on it and the box's price is untouched."""
+        sale = self.save(self.line(self.design, 1800, save_price=True), 'card', 'qs-series', role='manager')
+        self.assertEqual((sale['prices_saved'], sale['prices_kept']),
+                         ([], [{'product_id': self.design, 'name': 'SA Santa Reindeer', 'price_cents': 1499}]))
+        self.assertIsNone(self.price(self.design))
+        self.assertEqual(self.price(self.head), 14.99)
+
+    def test_a_confirmed_designs_saved_price_counts_as_set_by_a_manager(self):
+        """A design whose box has no price either: the saved price is the design's own, kept in design_prices as an
+        Edit save keeps it (A3), so it may go to the website."""
+        import design_prices
+        with closing(self.connect()) as con:
+            con.execute('UPDATE products SET price=NULL WHERE id=?', (self.head,))
+            con.commit()
+        sale = self.save(self.line(self.design, 2600, save_price=True), 'cash', 'qs-design', role='manager')
+        self.assertEqual(sale['prices_saved'], [{'product_id': self.design, 'name': 'SA Santa Reindeer', 'price_cents': 2600}])
+        with closing(self.connect()) as con:
+            self.assertEqual([tuple(row) for row in con.execute(
+                'SELECT product_id, cents, previous_cents, source, set_by FROM design_prices')],
+                [(self.design, 2600, None, 'design_editor', 'auth0|manager')])
+            self.assertEqual(design_prices.confirmed(con)[self.design]['cents'], 2600)
+        self.assertEqual((self.price(self.design), self.price(self.head)), (26.0, None))
+
+
 class UndoTests(QuickSaleFixture):
     """撤销: a sale recorded by mistake is taken back by its cashier that day, or by a manager; nothing is deleted."""
 

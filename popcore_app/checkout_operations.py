@@ -394,8 +394,9 @@ def manual_block(row, actor):
                                  and (a['recorded_by'] == actor['sub'] or manager(actor))]}
 
 
-def receive_manual(con, checkout_id, data, actor, request_key):
-    """Record money received for a manual order at its automatic price; record the sale once it is all in."""
+def receive_manual(con, checkout_id, data, actor, request_key, *, on_sale=None):
+    """Record money received for a manual order at its automatic price; record the sale once it is all in.
+    `on_sale(con)` runs in the same transaction, only when this payment records the sale."""
     tender, plan = data.get('tender'), data.get('plan', 'pay')
     if tender not in TENDERS or plan not in ('pay', 'split_card'):
         raise InventoryValidationError('Choose card, cash, e-transfer, WeChat Pay or Alipay')
@@ -440,6 +441,8 @@ def receive_manual(con, checkout_id, data, actor, request_key):
             # Cash rounded to 5¢ is part of the reduction (or, above the order's total, its rounding).
             final = {**intent, **pricing.collected_money(intent['gross_cents'], due)}
             finalize_sale(con, row, final, actor=actor, key=key)
+            if on_sale:
+                on_sale(con)
         con.execute('UPDATE checkout_orders SET version=version+1 WHERE id=?', (row['id'],))
         record_late_adjustment(con, row['store_id'], row['business_date'], 'checkout', row['id'],
                                'Checkout changed after store-day close', actor['sub'])

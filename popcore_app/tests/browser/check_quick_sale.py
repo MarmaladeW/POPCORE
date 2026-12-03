@@ -163,6 +163,15 @@ async def run(browser, width):
         assert lines == ['现金 Cash $55.00 · 蒙奇奇*1，SA Santa*2', 'E-transfer $21.00 · 蒙奇奇*1 · 没有照片 No photo'], lines
         assert (fixture.balance(fixture.product_id), fixture.balance(fixture.head)) == (5, 10)
 
+        # A product with no price: staff type one for this sale, and are never offered to save it on the product.
+        await search.fill('没价钱')
+        await page.get_by_role('list', name='Products found').get_by_role('button').first.click()
+        await page.get_by_label('没价钱 price').fill('5')
+        await cart.get_by_role('button', name='好', exact=True).click()
+        await expect(cart.get_by_role('button', name='$5.00 改价')).to_be_visible()
+        await expect(page.get_by_label('也存为这个产品的价格', exact=False)).to_have_count(0)
+        await page.get_by_role('button', name='清空', exact=True).click()
+
         # 员工折扣: a tick, then who bought; Save waits for the name. The sale is a sale like any other.
         await search.fill('蒙奇')
         await page.get_by_role('list', name='Products found').get_by_role('button').first.click()
@@ -206,6 +215,44 @@ async def run(browser, width):
         with closing(fixture.connect()) as con:
             sold = [tuple(row) for row in con.execute("SELECT product_id, qty_cash, qty_sold FROM daily_sales WHERE date='2026-11-21'")]
         assert sold == [(fixture.product_id, 2, 2)], sold
+
+        # 存为产品价格 (popcore-work#213 B11): a manager types a price for the product that has none and may keep
+        # it as the product's price. The tick is off until tapped; ticking it prices nothing again.
+        find = boss.get_by_label('记账名、名字或编号 Name or code')
+        items = boss.get_by_role('list', name='Items')
+        await find.fill('没价钱')
+        await boss.get_by_role('list', name='Products found').get_by_role('button').first.click()
+        tick = boss.get_by_label('也存为这个产品的价格', exact=False)
+        await expect(tick).to_have_count(0)   # nothing to keep until a price is typed
+        await boss.get_by_label('没价钱 price').fill('12.5')
+        await items.get_by_role('button', name='好', exact=True).click()
+        await expect(tick).to_be_visible()
+        await expect(tick).not_to_be_checked()
+        box = await tick.locator('xpath=..').bounding_box()
+        assert box['height'] >= 36, box   # the whole label is the tap target
+        await boss.get_by_role('radio', name='刷卡', exact=False).click()
+        await expect(boss.get_by_role('button', name=re.compile(r'^保存 · 刷卡 \$14\.13$'))).to_be_visible()
+        await tick.check()
+        await expect(boss.get_by_role('button', name=re.compile(r'^保存 · 刷卡 \$14\.13$'))).to_be_enabled()
+        await fits(boss, f'save-price-{width}.png')
+        assert fixture.one('SELECT price FROM products WHERE id=?', fixture.no_price)[0] is None
+        await boss.get_by_role('button', name=re.compile(r'^保存 · 刷卡 \$14\.13$')).click()
+        done = boss.get_by_role('status', name='Saved')
+        await expect(done).to_contain_text('已存为产品价格：没价钱 $12.50')
+        await fits(boss, f'save-price-saved-{width}.png')
+        assert fixture.one('SELECT price FROM products WHERE id=?', fixture.no_price)[0] == 12.5
+        # The next sale asks no price, and offers nothing to save.
+        await find.fill('没价钱')
+        await boss.get_by_role('list', name='Products found').get_by_role('button').first.click()
+        await expect(items.get_by_role('button', name='$12.50 改价')).to_be_visible()
+        await expect(boss.get_by_label('没价钱 price')).to_have_count(0)
+        await expect(tick).to_have_count(0)
+        # A manager's typed price over a listed price is that sale's only: no tick.
+        await items.get_by_role('button', name='$12.50 改价').click()
+        await boss.get_by_label('没价钱 price').fill('10')
+        await items.get_by_role('button', name='好', exact=True).click()
+        await expect(items.get_by_role('button', name='$10.00 改价')).to_be_visible()
+        await expect(tick).to_have_count(0)
     finally:
         for context in contexts:
             await context.close()
@@ -246,4 +293,5 @@ if __name__ == '__main__':
     print('PASS: 记一笔 Quick sale: found by 记账名, priced by the server, saved in one tap with no stock moved; an '
           'e-transfer without a photo flagged until one is uploaded; 撤销 takes a sale back; 员工折扣 names who bought and '
           'counts the use; a manager reviews the day, writes the cash counted, and its stock comes off once, with no '
-          '日报 pasted; at 390 and 1440 px')
+          '日报 pasted; a manager keeps a typed price as the product\'s price with one tick, staff are never offered '
+          'it; at 390 and 1440 px')
