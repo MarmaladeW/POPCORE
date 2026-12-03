@@ -657,10 +657,11 @@ def update_product(pid):
     identity_fields = {
         'series_id', 'stock_form', 'stock_unit', 'design_name', 'identity_status'
     }
-    from inventory_catalog import follow_product, read_boxes_per_set, renamed_design_names, save_set_size
+    from inventory_catalog import (follow_product, keep_old_name, read_boxes_per_set, renamed_design_names,
+                                   save_set_size)
     from inventory_commands import InventoryError
     updates = {k: v for k, v in data.items() if k in allowed}
-    if 'brand' in updates:
+    if updates.get('brand') is not None:  # an empty brand stays as it is stored (never NULL -> '')
         updates['brand'] = canonical_brand(updates['brand'])
     identity_updates = {k: v for k, v in data.items() if k in identity_fields}
     if not updates and not identity_updates:
@@ -682,8 +683,10 @@ def update_product(pid):
             update_product_identity(con, pid, identity_updates)
             # A design renamed here takes its 记账名 and full name with it, unless this save typed them.
             for key, value in (renamed_design_names(con, row) or {}).items():
-                if updates.get(key, row[key]) == row[key]:
+                if updates.get(key, row[key]) == row[key] and value != row[key]:
                     updates[key] = value
+                    if key == 'jizhanming':
+                        keep_old_name(con, pid, row[key])  # the old words still find it
         if 'stock_counted' in updates:
             # 不计库存 (owner, 2026-11-21): an ordinary product sold at the counter whose stock nobody counts.
             if not isinstance(updates['stock_counted'], bool):
@@ -857,7 +860,7 @@ def create_product():
               brand, release_date, edition_size, channel, hidden, style_notes, notes, search_blob))
         new_id = cur.lastrowid
         # A new blind box with 盒/端 gets its 整端 <SKU>-SET in the same save: the size is asked once.
-        sealed_set = save_set_size(con, new_id, boxes_per_dan)
+        sealed_set = save_set_size(con, new_id, boxes_per_dan, new=True)
         result = {'ok': True, 'id': new_id, 'sku': sku, 'sealed_set': sealed_set}
         if request_key:
             _remember(con, request_key, 'product_create', new_id, request.jwt_payload, digest, result)

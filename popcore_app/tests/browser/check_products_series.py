@@ -252,17 +252,20 @@ async def set_size_flow(browser, width):
         await page.screenshot(path=OUT / f'detail-set-offer-{width}.png')
         assert await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 2')
 
-        # 编辑 Edit: the number is there, and the window says the save makes the set.
+        # 编辑 Edit: the number is there. Left alone, the save promises nothing about a set (the app is live: a
+        # save changes only what the person changed); typed, the window says the save makes the set.
         await detail.get_by_role('button', name='编辑 Edit').click()
         modal = page.locator('.ant-modal').filter(has_text='编辑产品 Edit product')
         await expect(modal.get_by_label('盒/端 Boxes per set')).to_have_value('6')
-        await expect(modal.get_by_role('status')).to_have_text('保存后生成整端 TT0015-SET · 1 端 = 6 盒')
+        await expect(modal.get_by_role('status')).to_have_count(0)
+        await modal.get_by_label('盒/端 Boxes per set').fill('8')
+        await expect(modal.get_by_role('status')).to_have_text('保存后生成整端 TT0015-SET · 1 端 = 8 盒')
         await modal.get_by_role('status').scroll_into_view_if_needed()
         await page.screenshot(path=OUT / f'edit-set-line-{width}.png')
         await modal.get_by_role('button', name='保存 Save').click()
-        await expect(page.get_by_text('已保存 Saved · 已生成整端 TT0015-SET（1 端 = 6 盒）')).to_be_visible()
+        await expect(page.get_by_text('已保存 Saved · 已生成整端 TT0015-SET（1 端 = 8 盒）')).to_be_visible()
         [saved] = [r for r in state['requests'] if r['method'] == 'PATCH']
-        assert saved['path'] == '/api/products/70' and saved['post_data']['boxes_per_dan'] == 6, saved
+        assert saved['path'] == '/api/products/70' and saved['post_data']['boxes_per_dan'] == 8, saved
 
         # A product that has its set: the window names it, and warns before the size changes.
         # (On a phone, 编辑 Edit closed the detail sheet.)

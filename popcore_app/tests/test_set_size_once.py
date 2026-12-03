@@ -48,47 +48,74 @@ class SetSizeOnceTests(IsolatedApiCase):
                            FROM product_conversions c JOIN products s ON s.id=c.source_product_id
                            WHERE c.target_product_id=? ORDER BY c.version DESC LIMIT 1""", box)
 
-    def test_saving_edit_on_a_blind_box_with_its_number_makes_the_set(self):
+    def one_tap(self, box, boxes, key='tap-1'):
+        """子项 → + 整端 · 1 端 = N 盒."""
+        return self.client.post(f'/api/products/{box}/sealed-set', json={'boxes_per_set': boxes},
+                                headers={**self.headers('manager'), 'Idempotency-Key': key})
+
+    def test_typing_the_number_on_a_reviewed_blind_box_makes_the_set(self):
         before = self.snapshot(['inventory_documents', 'inventory_balances', 'stock', 'stock_transactions'])
-        # The edit window sends every field; the number itself did not change.
-        response = self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 6})
+        response = self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 8})
         self.assertEqual(response.status_code, 200, response.get_json())
         made = response.get_json()['sealed_set']
-        self.assertEqual((made['change'], made['set_sku'], made['boxes_per_set']), ('created', 'TT0015-SET', 6))
+        self.assertEqual((made['change'], made['set_sku'], made['boxes_per_set']), ('created', 'TT0015-SET', 8))
         set_id, sku, boxes, price, _, per_set, version = self.set_of(self.box)
-        self.assertEqual((set_id, sku, boxes, price, per_set, version), (made['set_product_id'], 'TT0015-SET', 6, 125.94, 6, 1))
+        self.assertEqual((set_id, sku, boxes, price, per_set, version), (made['set_product_id'], 'TT0015-SET', 8, 167.92, 8, 1))
         self.assertEqual(self.row('SELECT stock_form, stock_unit, identity_status, jizhanming FROM products WHERE id=?', set_id),
                          ('sealed_set', 'set', 'verified', '米菲万圣节 整端'))
         # The set is a record only: no stock anywhere.
         self.assertEqual(self.snapshot(['inventory_documents', 'inventory_balances', 'stock', 'stock_transactions']), before)
         # Saving again changes nothing and makes no second set.
-        again = self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 6})
+        again = self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 8})
         self.assertEqual((again.status_code, again.get_json()['sealed_set']), (200, None))
         self.assertEqual(self.row('SELECT COUNT(*) FROM product_conversions WHERE target_product_id=?', self.box), (1,))
         # 子项 → 整端 now says the set is there.
-        twice = self.client.post(f'/api/products/{self.box}/sealed-set', json={'boxes_per_set': 6},
-                                 headers={**self.headers('manager'), 'Idempotency-Key': 's-1'})
+        twice = self.one_tap(self.box, 8)
         self.assertEqual((twice.status_code, twice.get_json()['code']), (409, 'sealed_set_exists'))
 
-    def test_a_product_only_typed_blind_box_is_reviewed_when_the_number_is_typed_not_by_another_edit(self):
-        other = self.patch(self.untyped, {'notes': 'x', 'boxes_per_dan': 6})
-        self.assertEqual((other.status_code, other.get_json()['sealed_set']), (200, None))
-        self.assertEqual(self.row('SELECT stock_form, identity_status, boxes_per_dan FROM products WHERE id=?', self.untyped),
-                         (None, 'unverified', 6))
-        typed = self.patch(self.untyped, {'boxes_per_dan': 8})
-        self.assertEqual(typed.get_json()['sealed_set']['set_sku'], 'PM0900-SET')
-        self.assertEqual(self.row('SELECT stock_form, stock_unit, identity_status, boxes_per_dan FROM products WHERE id=?',
-                                  self.untyped), ('random_box', 'box', 'verified', 8))
-        self.assertEqual(self.set_of(self.untyped)[5], 8)
+    def test_a_save_that_leaves_the_number_alone_makes_nothing(self):
+        # The app is live: the edit window sends every field, and an edit of the notes must not make a set.
+        everything = self.snapshot(['products', 'product_conversions', 'product_series', 'stock', 'inventory_balances'])
+        response = self.patch(self.box, {'boxes_per_dan': 6})
+        self.assertEqual((response.status_code, response.get_json()['sealed_set']), (200, None))
+        self.assertEqual(self.snapshot(['products', 'product_conversions', 'product_series', 'stock', 'inventory_balances']),
+                         everything)
+        self.assertEqual(self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 6}).get_json()['sealed_set'], None)
+        self.assertIsNone(self.set_of(self.box))
+        # The number already typed is one tap in 子项.
+        self.assertEqual(self.one_tap(self.box, 6).status_code, 201)
+        self.assertEqual(self.set_of(self.box)[1:6:2], ('TT0015-SET', 125.94, 6))
+
+    def test_an_edit_save_never_reviews_a_product_by_itself(self):
+        # Reviewing a product clears its uncounted legacy stock numbers: typing 盒/端 must not do that.
+        with closing(self.connect()) as con:
+            unreviewed = con.execute(
+                """INSERT INTO products (sku, jizhanming, price, product_type, stock_form, stock_unit, identity_status)
+                   VALUES ('PM0903', '没核对', 10, '盲盒', 'random_box', 'box', 'unverified')""").lastrowid
+            con.commit()
+        for pid, form in ((self.untyped, None), (unreviewed, 'random_box')):
+            before = self.snapshot(['stock', 'stock_transactions', 'inventory_balances', 'product_conversions'])
+            typed = self.patch(pid, {'notes': 'x', 'boxes_per_dan': 8})
+            self.assertEqual((typed.status_code, typed.get_json()['sealed_set']), (200, None))
+            self.assertEqual(self.row('SELECT stock_form, identity_status, boxes_per_dan FROM products WHERE id=?', pid),
+                             (form, 'unverified', 8))
+            self.assertEqual(self.snapshot(['stock', 'stock_transactions', 'inventory_balances', 'product_conversions']), before)
+        # 子项 is where a manager makes it a blind box with its set, as before.
+        self.assertEqual(self.one_tap(self.untyped, 8).status_code, 201)
+        self.assertEqual(self.row('SELECT stock_form, stock_unit, identity_status FROM products WHERE id=?', self.untyped),
+                         ('random_box', 'box', 'verified'))
 
     def test_other_products_keep_the_number_as_plain_text(self):
         saved = self.patch(self.plush, {'boxes_per_dan': 4})
         self.assertEqual((saved.status_code, saved.get_json()['sealed_set']), (200, None))
         self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', self.plush), (4,))
         self.assertIsNone(self.set_of(self.plush))
+        # The edit window does not show 盒/端 for it, so it does not send it: the number stays.
+        self.assertEqual(self.patch(self.plush, {'notes': 'x'}).status_code, 200)
+        self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', self.plush), (4,))
+        # Only a person clearing the field clears it.
         self.assertEqual(self.patch(self.plush, {'boxes_per_dan': None}).status_code, 200)
         self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', self.plush), (None,))
-        # A blind box whose number is cleared before it has a set just loses the number.
         self.assertEqual(self.patch(self.box, {'boxes_per_dan': None}).get_json()['sealed_set'], None)
         self.assertIsNone(self.set_of(self.box))
 
@@ -112,15 +139,21 @@ class SetSizeOnceTests(IsolatedApiCase):
             self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', pid), (9,))
             self.assertIsNone(self.set_of(pid))
 
-    def test_changing_the_number_corrects_a_set_nothing_was_opened_from(self):
-        made = self.patch(self.box, {'boxes_per_dan': 6}).get_json()['sealed_set']
-        conversion = self.set_of(self.box)[4]
+    def test_changing_the_number_corrects_the_set_and_keeps_the_old_size_on_record(self):
+        made = self.one_tap(self.box, 6).get_json()
+        first = self.set_of(self.box)[4]
         changed = self.patch(self.box, {'boxes_per_dan': 12}).get_json()['sealed_set']
         self.assertEqual((changed['change'], changed['set_sku'], changed['was'], changed['boxes_per_set']),
                          ('resized', 'TT0015-SET', 6, 12))
-        # The same conversion, corrected in place; the set's price was box price x 6, so it follows.
-        self.assertEqual(self.set_of(self.box), (made['set_product_id'], 'TT0015-SET', 12, 251.88, conversion, 12, 1))
+        # A new version says 12; the line that said 6 is still there. The set's price was box price x 6: it follows.
+        set_id, sku, boxes, price, conversion, per_set, version = self.set_of(self.box)
+        self.assertEqual((set_id, sku, boxes, price, per_set, version), (made['set_product_id'], 'TT0015-SET', 12, 251.88, 12, 2))
+        self.assertNotEqual(conversion, first)
+        self.assertEqual(self.row('SELECT output_per_input, version FROM product_conversions WHERE id=?', first), (6, 1))
         self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', self.box), (12,))
+        # The price it had is kept in the price history.
+        self.assertEqual(self.row('SELECT old_cents, new_cents FROM product_price_history WHERE product_id=? ORDER BY id DESC',
+                                  set_id), (12594, 25188))
         # A set price someone set by hand stays.
         with closing(self.connect()) as con:
             con.execute('UPDATE products SET price=199 WHERE id=?', (made['set_product_id'],))
@@ -129,7 +162,7 @@ class SetSizeOnceTests(IsolatedApiCase):
         self.assertEqual(self.set_of(self.box)[2:4], (6, 199))
 
     def test_a_set_keeps_its_number(self):
-        made = self.patch(self.box, {'boxes_per_dan': 6}).get_json()['sealed_set']
+        made = self.one_tap(self.box, 6).get_json()
         cleared = self.patch(self.box, {'boxes_per_dan': None})
         self.assertEqual((cleared.status_code, cleared.get_json()['code']), (409, 'set_size_required'))
         self.assertIn('TT0015-SET', cleared.get_json()['error'])
@@ -142,13 +175,32 @@ class SetSizeOnceTests(IsolatedApiCase):
         own = self.patch(made['set_product_id'], {'notes': '整端', 'boxes_per_dan': 24})
         self.assertEqual((own.status_code, own.get_json()['sealed_set']), (200, None))
         self.assertEqual(self.set_of(self.box)[2:6:3], (6, 6))
-        # A box that never had the number its set has takes it on its next save.
+        # A box that never had the number its set has takes it on its next save; the set is not touched.
         with closing(self.connect()) as con:
             con.execute('UPDATE products SET boxes_per_dan=NULL WHERE id=?', (self.box,))
             con.commit()
+        untouched = self.snapshot(['product_conversions'])
         healed = self.patch(self.box, {'notes': 'x', 'boxes_per_dan': None}).get_json()['sealed_set']
         self.assertEqual((healed['change'], healed['boxes_per_set']), ('aligned', 6))
         self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', self.box), (6,))
+        self.assertEqual(self.snapshot(['product_conversions']), untouched)
+
+    def test_a_number_that_already_differs_from_the_set_is_left_alone_until_someone_changes_it(self):
+        # A box whose typed number and set size parted before this rule: an edit of something else resizes nothing.
+        made = self.one_tap(self.box, 6).get_json()
+        with closing(self.connect()) as con:
+            con.execute('UPDATE products SET boxes_per_dan=10 WHERE id=?', (self.box,))
+            con.execute('UPDATE products SET boxes_per_dan=9 WHERE id=?', (made['set_product_id'],))
+            con.commit()
+        before = self.snapshot(['product_conversions'])
+        saved = self.patch(self.box, {'notes': 'x', 'boxes_per_dan': 10})
+        self.assertEqual((saved.status_code, saved.get_json()['sealed_set']), (200, None))
+        self.assertEqual(self.snapshot(['product_conversions']), before)
+        self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', made['set_product_id']), (9,))
+        # Typing the set's own size on the box puts the box right and replaces nothing on the set.
+        fixed = self.patch(self.box, {'boxes_per_dan': 6}).get_json()['sealed_set']
+        self.assertEqual((fixed['change'], self.snapshot(['product_conversions'])), ('aligned', before))
+        self.assertEqual(self.row('SELECT boxes_per_dan FROM products WHERE id=?', made['set_product_id']), (9,))
 
     def test_a_new_blind_box_with_its_number_gets_its_set_in_the_same_save(self):
         headers = {**self.headers('manager'), 'Idempotency-Key': 'new-1'}
@@ -174,7 +226,7 @@ class SetSizeOnceTests(IsolatedApiCase):
         self.assertIsNone(self.row("SELECT 1 FROM products WHERE sku='PM0902'"))
 
     def test_the_activity_line_shows_the_set_the_save_made(self):
-        self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 6})
+        self.patch(self.box, {'notes': '万圣节', 'boxes_per_dan': 8})
         with closing(self.connect()) as con:
             entry = con.execute("SELECT id FROM activity_log WHERE endpoint='products.update_product'").fetchone()[0]
         opened = self.client.get(f'/api/activity/{entry}', headers=self.headers('admin')).get_json()

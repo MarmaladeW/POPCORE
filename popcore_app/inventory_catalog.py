@@ -430,20 +430,25 @@ def read_boxes_per_set(value):
     return boxes
 
 
-def save_set_size(con, product_id, boxes):
+def save_set_size(con, product_id, boxes, *, new=False):
     """盒/端 saved on a product in 编辑 Edit or 新产品 Add (owner, 2026-12-02: "i have already set the box per set,
     but i have to set it again, there is still no whole set ID"), inside the caller's transaction and after the
-    product's other fields were written. The set size is asked once, so the number and the 整端 record never part:
+    product's other fields were written. The set size is asked once, so the number and the 整端 record never part.
 
-    - A blind box with a number and no set gets its <SKU>-SET here, by the path 子项 → 整端 uses (sealed_set_for:
-      no stock is added). A reviewed blind box always. A product only typed 盲盒 becomes a verified blind box, as
-      it does there, so only when the number changed in this save, never as a side effect of another edit. A box
-      with no SKU, or whose <SKU>-SET is taken, keeps the number alone, as on the count card.
-    - With a set, another number corrects the set: its conversion in place while no stock document used it, else
-      as a new version (a used conversion is immutable, and every reader takes the latest), and the box's and the
-      set's 盒/端 with it. Sets already opened keep the size they were opened at. The set's price follows only
-      while it still was box price x boxes.
-    - With a set, the number cannot be cleared.
+    The app is in production and no stored value may be lost (owner, 2026-12-02), so a save acts on the set only
+    when the person changed 盒/端 in it; a save that left the number alone writes nothing here:
+
+    - A reviewed blind box (random_box, verified) with no set gets its <SKU>-SET when its number is typed or
+      changed, by the path 子项 → 整端 uses (sealed_set_for: no stock is added). A number that was already there
+      makes nothing: the set is one tap in 子项. A product that is not reviewed is never reviewed by this save
+      (reviewing clears uncounted legacy stock numbers): it keeps the number alone, and 子项 offers its set.
+      A product being created (`new`) and typed 盲盒 is made a blind box with its set: it has nothing to lose.
+      A box with no SKU, or whose <SKU>-SET is taken, keeps the number alone, as on the count card.
+    - With a set, a changed number corrects it with a new conversion version: the old one is kept (documents
+      made with it read it, and every reader takes the latest), and the box's and the set's 盒/端 follow. Sets
+      already opened keep the size they were opened at. The set's price follows only while it still was box
+      price x boxes (products_price_history keeps the old one).
+    - With a set, the number cannot be cleared. A box whose own number is empty takes its set's.
     - A sealed set's own number is its box's: it is changed on the box, and nothing is written here.
 
     `boxes` is None or 1..100 (read_boxes_per_set). Returns what happened to the set, or None when nothing did."""
@@ -453,47 +458,62 @@ def save_set_size(con, product_id, boxes):
     form = product['stock_form']
     if form == 'sealed_set':
         return None
+    stored = product['boxes_per_dan']
     link = con.execute(
-        '''SELECT c.id, c.output_per_input, s.id AS set_id, s.sku AS set_sku, s.price AS set_price,
-                  s.boxes_per_dan AS set_boxes,
-                  EXISTS (SELECT 1 FROM inventory_document_lines l WHERE l.conversion_id=c.id) AS used
+        '''SELECT c.output_per_input, s.id AS set_id, s.sku AS set_sku, s.price AS set_price,
+                  s.boxes_per_dan AS set_boxes
            FROM product_conversions c JOIN products s ON s.id=c.source_product_id
            WHERE c.target_product_id=? AND s.stock_form='sealed_set'
            ORDER BY c.version DESC, c.id DESC LIMIT 1''', (product_id,)).fetchone()
     if link is None:
-        changed = boxes != product['boxes_per_dan']
+        if boxes == stored and not new:
+            return None
         con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, product_id))
         reviewed = (form, product['identity_status']) == ('random_box', 'verified')
-        untyped_box = form in (None, 'random_box') and (form or (product['product_type'] or '').strip() == '盲盒')
+        new_box = new and form in (None, 'random_box') and (form or (product['product_type'] or '').strip() == '盲盒')
         set_sku = f"{product['sku']}{SET_SUFFIX}" if product['sku'] else None
-        if (boxes is None or not (reviewed or (untyped_box and changed)) or not set_sku
+        if (boxes is None or not (reviewed or new_box) or not set_sku
                 or con.execute('SELECT 1 FROM products WHERE sku=?', (set_sku,)).fetchone()):
             return None
         return {'change': 'created', 'set_product_id': sealed_set_for(con, product_id, boxes),
                 'set_sku': set_sku, 'boxes_per_set': boxes}
     was = link['output_per_input']
     if boxes is None:
-        if product['boxes_per_dan'] is not None:
+        if stored is not None:
             raise InventoryConflict(
                 f"它有整端 {link['set_sku']}（1 端 = {was} 盒），盒/端 不能留空。"
                 f"It has the whole set {link['set_sku']}: boxes per set cannot be empty.", 'set_size_required')
         boxes = was  # The box never had the number its set has: it takes it.
-    if boxes == was == product['boxes_per_dan'] == link['set_boxes']:
-        return None
+    if boxes == stored:
+        return None  # 盒/端 was not changed in this save: nothing of the set is touched.
     if boxes != was:
-        if link['used']:
-            try:
-                add_conversion(con, link['set_id'], product_id, boxes)
-            except CatalogConflict as exc:
-                raise InventoryConflict(str(exc), exc.code) from exc
-        else:
-            con.execute('UPDATE product_conversions SET output_per_input=? WHERE id=?', (boxes, link['id']))
+        try:
+            add_conversion(con, link['set_id'], product_id, boxes)  # the old size stays, as the version before
+        except CatalogConflict as exc:
+            raise InventoryConflict(str(exc), exc.code) from exc
         if (product['price'] is not None and link['set_price'] is not None
                 and round(product['price'] * was, 2) == round(link['set_price'], 2)):
             con.execute('UPDATE products SET price=? WHERE id=?', (round(product['price'] * boxes, 2), link['set_id']))
-    con.execute('UPDATE products SET boxes_per_dan=? WHERE id IN (?, ?)', (boxes, product_id, link['set_id']))
+        con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, link['set_id']))
+    con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, product_id))
+    # The set's own number is only filled where it was empty, never replaced, unless the size itself changed.
+    con.execute('UPDATE products SET boxes_per_dan=? WHERE id=? AND boxes_per_dan IS NULL', (boxes, link['set_id']))
     return {'change': 'resized' if boxes != was else 'aligned', 'set_product_id': link['set_id'],
             'set_sku': link['set_sku'], 'boxes_per_set': boxes, 'was': was}
+
+
+def keep_old_name(con, product_id, old):
+    """A 记账名 a save rewrote for the person (they did not type the new one) stays one of the product's other
+    names, so a 日报 line or a search with the old words still finds it (owner, 2026-12-02: no data is lost).
+    A name another product already answers to, as its 记账名 or as an other name, is left to that product."""
+    from matcher import clean_name, normalize
+    old = (old or '').strip()
+    norm = normalize(clean_name(old)) if old else ''
+    if (not norm or con.execute('SELECT 1 FROM product_aliases WHERE alias_norm=?', (norm,)).fetchone()
+            or con.execute('SELECT 1 FROM products WHERE id<>? AND jizhanming=?', (product_id, old)).fetchone()):
+        return
+    con.execute("""INSERT OR IGNORE INTO product_aliases (product_id, alias, alias_norm, created_by)
+                   VALUES (?, ?, ?, 'renamed')""", (product_id, old, norm))
 
 
 _FOLLOWED = ('jizhanming', 'name_cn_en', 'ip_series', 'product_type', 'brand')
@@ -506,7 +526,8 @@ def follow_product(con, before):
     `before` is the product's row before the save. A design's 记账名 and official name, the set's two names,
     and the IP line, 类型 and brand of both were copied from the product when they were made. Each one still
     follows while it reads exactly what the product gave it; one somebody changed by hand is left alone, and
-    so is every price. Returns the ids it changed."""
+    so is every price. A 记账名 rewritten here stays as one of the product's other names (keep_old_name), and
+    动态 shows before → after. Returns the ids it changed."""
     after = con.execute('SELECT * FROM products WHERE id=?', (before['id'],)).fetchone()
     if after is None or all(after[key] == before[key] for key in _FOLLOWED):
         return []
@@ -542,6 +563,8 @@ def follow_product(con, before):
             if value).lower()
         con.execute(f"UPDATE products SET {', '.join(f'{key}=?' for key in updates)} WHERE id=?",
                     (*updates.values(), child['id']))
+        if 'jizhanming' in updates:
+            keep_old_name(con, child['id'], child['jizhanming'])
         changed.append(child['id'])
     return changed
 

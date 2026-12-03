@@ -105,3 +105,67 @@ class NamesFollowTests(IsolatedApiCase):
                                   'ORDER BY id DESC LIMIT 1').fetchone()[0]
         self.assertIn('南瓜派对 整端', changes)
         self.assertIn('南瓜派对 南瓜', changes)
+
+    def test_the_old_name_of_a_followed_product_still_finds_it(self):
+        with closing(self.connect()) as con:
+            # Another product already answers to the set's old name: that name is left to it.
+            other = con.execute("INSERT INTO products (sku, jizhanming) VALUES ('AC0901', '别的')").lastrowid
+            con.execute("INSERT INTO product_aliases (product_id, alias, alias_norm) VALUES (?, '南瓜节 整端', ?)",
+                        (other, self.norm('南瓜节 整端')))
+            con.commit()
+        self.assertEqual(self.patch(self.box, {'jizhanming': '南瓜派对'}).status_code, 200)
+        with closing(self.connect()) as con:
+            kept = {(row[0], row[1]) for row in con.execute('SELECT product_id, alias FROM product_aliases')}
+        self.assertEqual(kept, {(self.pumpkin, '南瓜节 南瓜'), (self.ghost, '南瓜节 隐藏 幽灵'), (other, '南瓜节 整端')})
+        # A design renamed in the edit window keeps the 记账名 it had as an other name too.
+        old = dict(zip(('jizhanming', 'name_cn_en'), self.names(self.pumpkin)))
+        self.assertEqual(self.patch(self.pumpkin, {**old, 'design_name': '南瓜灯'}).status_code, 200)
+        self.assertEqual(self.one('SELECT COUNT(*) FROM product_aliases WHERE product_id=? AND alias=?',
+                                  self.pumpkin, '南瓜派对 南瓜'), (1,))
+
+    @staticmethod
+    def norm(text):
+        from matcher import clean_name, normalize
+        return normalize(clean_name(text))
+
+    def test_an_edit_save_that_touches_nothing_changes_nothing(self):
+        """The app is in production (owner, 2026-12-02): opening 编辑 Edit and pressing Save must write nothing."""
+        with closing(self.connect()) as con:
+            plush = con.execute(
+                """INSERT INTO products (sku, jizhanming, price, brand, boxes_per_dan, release_date, hidden_count,
+                                         stock_form, stock_unit, identity_status)
+                   VALUES ('PM0960', '大娃', 99, 'POPMART', 4, '2025/01/16', 2, 'ordinary', 'piece', 'verified')""").lastrowid
+            untyped = con.execute(
+                """INSERT INTO products (sku, jizhanming, price, product_type, boxes_per_dan, release_date)
+                   VALUES ('PM0961', '没核对盲盒', 10, '盲盒（杂项）', 6, '2025-03-01')""").lastrowid
+            con.commit()
+
+        def stored():
+            with closing(self.connect()) as con:
+                rows = {}
+                for table in ('products', 'product_conversions', 'product_series', 'product_aliases', 'stock',
+                              'inventory_balances', 'product_price_history', 'design_price_history'):
+                    try:
+                        found = [dict(row) for row in con.execute(f'SELECT * FROM {table} ORDER BY 1')]
+                    except Exception:  # a table this build does not have
+                        continue
+                    for row in found:
+                        row.pop('search_blob', None)  # rebuilt from the names on every save, never typed
+                    rows[table] = found
+                return rows
+
+        # What the window sends: every field it shows, each with the value it loaded. (A brand not in the house
+        # spelling is put into it on any save, by the brand clean-up of 2026-11-21: these are already in it.)
+        shown = ('jizhanming', 'name_cn_en', 'ip_series', 'product_type', 'price', 'brand', 'release_date', 'notes',
+                 'series_id', 'identity_status', 'stock_form', 'stock_unit', 'design_name')
+        blind = ('boxes_per_dan', 'hidden_count', 'hidden_has_small', 'hidden_has_large')
+        before = stored()
+        for pid in (self.box, self.pumpkin, self.ghost, self.set, plush, untyped):
+            with closing(self.connect()) as con:
+                row = dict(con.execute('SELECT * FROM products WHERE id=?', (pid,)).fetchone())
+            is_set, is_box = row['stock_form'] == 'sealed_set', row['stock_form'] == 'random_box' or row['product_type'] == '盲盒'
+            fields = shown + (blind if is_box and not is_set else ())
+            response = self.patch(pid, {key: row[key] for key in fields})
+            self.assertEqual(response.status_code, 200, (row['sku'], response.get_json()))
+            self.assertEqual(response.get_json()['sealed_set'], None, row['sku'])
+            self.assertEqual(stored(), before, row['sku'])
