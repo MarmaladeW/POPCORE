@@ -596,7 +596,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
         <div><span>估值 <span>Saved-price estimate</span></span><strong>{estimateValue}</strong><small>按保存的价格估算</small></div>
       </div>
 
-      {topTen.length > 0 && <details className="pc-panel pc-hist-top" onToggle={event => setTopOpen(event.currentTarget.open)}>
+      {topTen.length > 0 && <details className="pc-panel pc-hist-top" open={topOpen} onToggle={event => setTopOpen(event.currentTarget.open)}>
         <summary>销量前十 <small>Top 10 by units sold</small></summary>
         {topOpen && <div className="pc-hist-chart-body">
           <ResponsiveContainer width="100%" height={topTen.length * 26 + 28}>
