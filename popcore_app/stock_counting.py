@@ -10,6 +10,7 @@ counts exactly like count sheets, so going live stays one deliberate, reviewed s
 can look over the differences afterwards.
 """
 import count_marks
+import product_dex
 from catalog_identity import (
     FORMS_TO_UNITS, normalize_design_name, product_alias_text_sql, update_product_identity,
 )
@@ -168,6 +169,11 @@ def _image(con, product_id):
     return row['filename'] if row else None
 
 
+def _image_url(con, product_id):
+    """The product's 图鉴 Dex picture, shown when no picture was uploaded for it (an upload wins)."""
+    return product_dex.picture(con, product_id)
+
+
 def _saved_counts(con, location_id, product_ids):
     """Each product's count here, versioned by the history line that saved it."""
     if not product_ids:
@@ -298,6 +304,7 @@ def search_targets(con, actor, store_code, location_code, query):
                 'designs': sum(1 for role, *_ in members if role == 'design'),
                 'members': len(members), 'counted': counted,
                 'image': _image(con, head['id']) if head is not None else None,
+                'image_url': _image_url(con, head['id']) if head is not None else None,
             })
         return {'results': results}
     return _read(con, work)
@@ -325,7 +332,7 @@ def count_card(con, actor, store_code, location_code, product_id):
                 'product_id': product['id'], 'role': role, 'sku': product['sku'], 'name': product['label'],
                 'design_name': product['design_name'], 'stock_form': product['stock_form'],
                 'stock_unit': product['stock_unit'], 'identity_status': product['identity_status'],
-                'image': _image(con, product['id']),
+                'image': _image(con, product['id']), 'image_url': _image_url(con, product['id']),
             }
             if boxes_per_set is not None:
                 item['boxes_per_set'] = boxes_per_set

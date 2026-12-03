@@ -181,6 +181,11 @@ def update_product_identity(con, product_id, updates):
         if values['design_name'] is not None and not isinstance(values['design_name'], str):
             raise ValueError('design_name must be text')
         values['design_name'] = (values['design_name'] or '').strip() or None
+    # The unit is never asked: it follows the form (FORMS_TO_UNITS). A form sent without a unit sets the unit, and
+    # clearing the form clears it. A form sent as it already is leaves a stored unit alone, so no save rewrites it.
+    if 'stock_form' in values and 'stock_unit' not in values and (
+            values['stock_form'] != product.get('stock_form') or product.get('stock_unit') is None):
+        values['stock_unit'] = FORMS_TO_UNITS.get(values['stock_form']) if values['stock_form'] else None
 
     semantic = {'series_id', 'stock_form', 'stock_unit', 'design_name'}
     changes_meaning = any(
