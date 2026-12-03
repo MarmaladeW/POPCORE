@@ -69,7 +69,7 @@ which they could still change shifts inside the window.
 - 员工折扣: the caller's own row and uses; `GET /api/staff-discounts/buyers` gives names only for the buyer picker.
 - 排班: own shifts and availability; own month from `GET /api/schedule/reports/monthly/me`.
 - The old 收工 at `/closing`: no day totals, expected drawer or variance, and today only. (It left the menus on
-  2026-11-27, see below; the rule still holds for its address.)
+  2026-11-27, see below; the rule still holds for a closing opened by its number, `/closing?closing_id=N`.)
 - 特殊订单: orders of stores the account has 门店操作权限 for, or its own.
 - 移货 day list: today only, and 不在了 moves only for whoever recorded them.
 
@@ -78,7 +78,8 @@ which they could still change shifts inside the window.
 - A typed price only for a product with no list price (`price_needs_manager`).
 - A "+ 优惠" amount only with a named 员工折扣 buyer (`discount_needs_manager`); the buyer must be eligible and
   have a use left this month (`staff_discount_none_left`).
-- 补录 (`POST /api/sale-documents`) is for managers; a staff checkout is always dated today.
+- 补录 (`POST /api/sale-documents`) is for managers; a staff checkout is always dated today. (Its screen, `/sales/entry`,
+  is gone since popcore-work#210 and the address opens 买单; the server rule stays.)
 
 ## 库存查看
 
@@ -100,6 +101,16 @@ admin changes their own name or email.
 Owner, 2026-11-27: "Drop 收工 instead". The old 收工 could not be submitted on a normal day: it wanted a manager-approved
 盘点 of every bestseller for that day (the 晚盘 does not count) and every 记一笔 cash payment verified one by one, and
 none was ever submitted on live. `/closing`, its API and every record stay; no menu, tab or page links to it any more.
+Since popcore-work#210 the bare address `/closing` opens `/closeout` and nothing in the app starts a closing; a closing
+already on record still opens at `/closing?closing_id=N` (报表 and Today rows link there).
+
+### Old addresses open the screen that took their place (popcore-work#210)
+
+A bookmark to a screen that was replaced goes to the current one: `/today` → `/` (the home shows the same lists),
+`/closing` → `/closeout`, `/sales/entry` → `/checkout`, `/incoming`, `/incoming/display`, `/claw` and `/stock/claw` →
+`/move` (the list is `movedAddresses` in `lib/navigation.ts`), and `/sales/day/:date` → `/sales?date=` (admin). Someone the
+new screen is closed to goes home (`/`), never to the no-access page. Nothing on the server was removed: every record
+those screens made is still read where it was read before (汇总, 库存, the sale and closing record pages, 报表).
 
 Owner, 2026-11-28: "we need to get the closeout back, because 补货, 晚盘, and some other feature all belong to the
 closeout", then "yes that list, build it". 收工 (`/closeout`) is back in the menus and on Home as one page listing the

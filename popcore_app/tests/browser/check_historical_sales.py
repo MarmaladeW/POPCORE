@@ -33,22 +33,31 @@ async def setup(browser,width=1440):
 
 
 async def detail_checks(browser,width):
+    """The separate day page is gone (popcore-work#210): its address opens that day in 历史日报, with its top-ten chart."""
     context,page,state=await setup(browser,width)
     await page.goto(BASE+'/sales/day/2026-09-18')
+    await expect(page).to_have_url(BASE+'/sales?date=2026-09-18')
+    await expect(page.get_by_role('heading',name='销售',exact=True)).to_be_visible()
     await expect(page.get_by_text('DT Red design',exact=True).first).to_be_visible()
+    assert any('date=2026-09-18' in req['query'] for req in state['requests'] if req['path']=='/api/sales')
     await page.get_by_label('Operations store',exact=True).select_option('MK')
-    await expect(page.get_by_text('MK Red design',exact=True)).to_be_visible()
+    await expect(page.get_by_text('MK Red design',exact=True).first).to_be_visible()
     await expect(page.get_by_text('DT Red design',exact=True)).to_have_count(0)
     await expect(page.get_by_text('Saved-price estimate',exact=True).first).to_be_visible()
     await expect(page.get_by_text('1 product has no saved price.',exact=False)).to_be_visible()
-    await expect(page.get_by_role('link',name='Historical reports',exact=True)).to_have_attribute('href','/sales?date=2026-09-18')
-    state['get_status_for_path']={'/api/sales':(503,{'error':'History unavailable'})}
-    await page.get_by_label('Operations store',exact=True).select_option('DT')
-    await expect(page.get_by_role('alert').filter(has_text='History unavailable')).to_be_visible()
-    await expect(page.get_by_text('MK Red design',exact=True)).to_have_count(0)
-    state['get_status_for_path']={}
-    await page.get_by_role('button',name='Retry',exact=True).click()
-    await expect(page.get_by_text('DT Red design',exact=True).first).to_be_visible()
+    # 销量前十 Top 10 by units, the chart the day page had: folded until asked for, one bar per product, best first.
+    top=page.locator('details.pc-hist-top')
+    await expect(top.locator('svg')).to_have_count(0)
+    await top.locator('summary').click()
+    await expect(top.get_by_role('application').or_(top.locator('svg.recharts-surface')).first).to_be_visible()
+    await expect(top.locator('.recharts-bar-rectangle')).to_have_count(2)
+    labels=[text for text in await top.locator('svg text').all_text_contents() if 'design' in text]
+    assert labels==['MK Red design','MK Blue design'],labels
+    # A recorded date opens inside 历史日报; nothing links to the old day page.
+    await expect(page.locator('a[href^="/sales/day/"]')).to_have_count(0)
+    async with page.expect_request(lambda request: '/api/sales?' in request.url and 'date=2026-09-01' in request.url):
+        await page.get_by_role('region',name='Recorded dates').get_by_role('button',name='2026-09-01',exact=False).click()
+    await expect(page).to_have_url(BASE+'/sales?date=2026-09-01')
     assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     await page.screenshot(path=OUT/f'detail-{width}.png',full_page=True)
     await context.close()
