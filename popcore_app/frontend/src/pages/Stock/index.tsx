@@ -695,7 +695,7 @@ export default function StockPage() {
 
       <RestockModal
         open={restockOpen}
-        initialProduct={quickProduct ? { id: quickProduct.id, jizhanming: quickProduct.jizhanming, sku: quickProduct.sku, product_type: quickProduct.product_type, boxes_per_dan: quickProduct.boxes_per_dan } : undefined}
+        initialProduct={quickProduct ? { id: quickProduct.id, jizhanming: quickProduct.jizhanming, sku: quickProduct.sku, product_type: quickProduct.product_type, stock_form: quickProduct.stock_form, boxes_per_dan: quickProduct.boxes_per_dan } : undefined}
         onClose={() => { setRestockOpen(false); setQuickProduct(null) }}
         onDone={() => { setRestockOpen(false); setQuickProduct(null); loadStock() }}
       />

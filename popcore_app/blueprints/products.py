@@ -403,9 +403,18 @@ def get_product(pid):
     for item in sub_items:
         item['aliases'] = [dict(r) for r in cur.execute(
             'SELECT id, alias FROM product_aliases WHERE product_id=? ORDER BY id', (item['id'],))]
+    # dex: what the 图鉴 Dex holds for this product (secret designs, release date, IP), read instead of typed again;
+    # null when it is not in the book, and the page then shows the product's own stored values. Its picture is the
+    # file uploaded for it (image_filename, which wins) or else its Dex picture (image_url).
+    import product_dex
+    dex = product_dex.facts(con, pid)
+    image_url = product_dex.picture(con, pid)
+    uploaded = cur.execute("""SELECT filename FROM hidden_images WHERE product_id=?
+                              ORDER BY CASE WHEN image_type='general' THEN 0 ELSE 1 END, id LIMIT 1""", (pid,)).fetchone()
     con.close()
     return jsonify({**dict(row), 'aliases': aliases, 'barcodes': barcodes,
-                    'conversions': conversions, 'parent': parent, 'sub_items': sub_items})
+                    'conversions': conversions, 'parent': parent, 'sub_items': sub_items,
+                    'dex': dex, 'image_filename': uploaded[0] if uploaded else None, 'image_url': image_url})
 
 
 # ─── Aliases ──────────────────────────────────────────────────────────────────

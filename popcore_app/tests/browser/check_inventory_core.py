@@ -231,11 +231,13 @@ async def stock_dialog_checks(browser):
     await dialog.get_by_role('button', name='完成').click()
     await expect(dialog).to_have_count(0)
 
-    # Sealed Set, later: the dialog opens on 入库（楼上） again, so receiving 6 boxes is not an absolute in-store set.
+    # Sealed Set, later: the dialog opens on 入库（楼上） again, so receiving 6 is not an absolute in-store set.
+    # Its kind is its stock form (整端), not its 类型 盲盒: one quantity, no 端数 / 散盒 pair.
     await page.get_by_role('row').filter(has_text='Sealed Set').get_by_role('button', name='Adjust').click()
     await expect(dialog.locator('.ant-select-selection-item').first).to_have_text('入库（楼上）')
     await expect(dialog.get_by_text('店内', exact=True)).to_have_count(0)
-    await quantities.nth(1).fill('6')
+    await expect(quantities).to_have_count(1)
+    await quantities.nth(0).fill('6')
     await dialog.get_by_role('button', name='提交').click()
     await dialog.get_by_role('button', name='完成').click()
 
@@ -248,7 +250,7 @@ async def stock_dialog_checks(browser):
     await page.set_viewport_size({'width': 700, 'height': 800})   # the page switches to its phone layout
     await page.wait_for_timeout(300)
     await expect(search).to_have_value('Sealed Set (SET-1)')
-    await quantities.nth(1).fill('3')
+    await quantities.nth(0).fill('3')
     await dialog.get_by_role('button', name='提交').click()
     await expect(dialog.get_by_role('button', name='完成')).to_be_visible()
 
@@ -294,7 +296,8 @@ async def product_detail_checks(browser):
     await modal.get_by_label('款式 Design name').fill('Typed while loading')
     await page.wait_for_timeout(2000)
     await expect(modal.get_by_label('POPCORE ID')).to_have_value('SET-1')
-    await expect(modal.locator('.ant-form-item').filter(has_text='形态 Stock form').locator('.ant-select-selection-item')).to_have_text('整端 Sealed set')
+    await expect(modal.get_by_role('radio', name='整端 Whole set')).to_be_checked()  # one Kind control: no 形态, no 单位
+    await expect(modal.get_by_text('单位 Unit')).to_have_count(0)
     await expect(modal.get_by_label('款式 Design name')).to_have_value('Typed while loading')
     # A sealed set's 盒/端 is its blind box's: its own window does not ask for it.
     await expect(modal.get_by_label('盒/端 Boxes per set')).to_have_count(0)

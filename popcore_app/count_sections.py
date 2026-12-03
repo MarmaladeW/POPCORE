@@ -28,7 +28,7 @@ from checkout_access import business_date
 from dex_load import suggest_ip
 from goods_operations import _begin
 from inventory_commands import InventoryConflict, InventoryError, InventoryValidationError
-from stock_counting import BOXES_ONLY, LABEL_SQL, _image, _names, _read, _scope, _suggested_form
+from stock_counting import BOXES_ONLY, LABEL_SQL, _image, _image_url, _names, _read, _scope, _suggested_form
 from validation import read_int
 
 KINDS = ('display', 'blind_box', 'design', 'other')
@@ -552,7 +552,7 @@ def count_view(con, actor, section_count_id):
             key = (row['location_id'], row['card_product_id'])
             card = cards.setdefault(key, {'product_id': row['card_product_id'], 'title': row['label'],
                                           'sku': row['sku'], 'lines': 0, 'counted': 0, 'kinds': set(), 'added': False,
-                                          'image': None, 'marks': []})
+                                          'image': None, 'image_url': None, 'marks': []})
             card['lines'] += 1
             card['kinds'].add(row['kind'])
             card['added'] = card['added'] or bool(row['added'])
@@ -567,6 +567,7 @@ def count_view(con, actor, section_count_id):
             place = places.get(location_id) or {'id': location_id, 'code': '', 'name': ''}
             card['roles'] = _roles(card.pop('kinds'), place['code'])
             card['image'] = _image(con, card['product_id'])
+            card['image_url'] = _image_url(con, card['product_id'])
             by_place[location_id].append(card)
         ordered = sorted(by_place, key=lambda location_id: (_placed((places.get(location_id) or {}).get('code')), location_id))
         names = _names(con, [record['started_by'], record['finished_by']])

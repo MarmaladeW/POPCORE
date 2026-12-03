@@ -25,7 +25,8 @@ export interface DexEntry {
 export interface DexSearchHit extends DexEntry { path: DexStep[] }
 export interface DexDetail extends DexEntry {
   path: DexStep[]; allowed_children: DexKind[]; allowed_parents: DexKind[]
-  product: { id: number; sku: string; name: string } | null
+  // stock_form: with one, a book product's 盲盒 follows the item.
+  product: { id: number; sku: string; name: string; stock_form: string | null } | null
   // ip_above: the IP the entry sits under, or is (its characters are the ones the editor offers).
   partner: DexStep | null; character: DexStep | null; ip_above: DexStep | null
   // On an IP: the products and designs elsewhere in the book that name it.

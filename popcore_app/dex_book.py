@@ -10,6 +10,10 @@ Rules (docs/dex-book.md):
 - A name is required; two live entries of one kind under one parent cannot share a name (any case).
 - partner_id on series and products, a live partner; character_id on series, products and designs, a live
   character; blind_box on products; rarity on designs (the website's words).
+- blind_box follows the product (owner, 2026-12-02: asked once): a book product linked to a POPCORE item that has a
+  stock form is a blind box exactly when that item is one (random_box), on every create and update of that entry,
+  whatever was sent. Unlinked entries and items with no form yet keep the value typed. Nothing is rewritten for an
+  entry nobody saves.
 - ip_id (contract 1.3, owner 2026-11-13): on a product or design with no IP above it (a series with several IPs
   stays straight under its company), the live IP it belongs to, so it also shows on that IP's page. Refused when
   an IP sits above: its IP is the one above. Moving a parent does not re-check what sits under it.
@@ -425,8 +429,12 @@ def detail(con, entry_id):
     entry['path'] = _path(con, entry)
     entry['allowed_children'] = list(CHILDREN[entry['kind']])
     entry['allowed_parents'] = list(PARENTS[entry['kind']])
+    # stock_form: with one, a book product's 盲盒 follows the item and the editor shows it read-only.
+    form = con.execute('SELECT stock_form FROM products WHERE id=?', (entry['product_id'],)).fetchone() \
+        if entry['product_id'] is not None else None
     entry['product'] = None if entry['product_id'] is None else {
-        'id': entry['product_id'], 'sku': entry['product_sku'], 'name': entry['product_name']}
+        'id': entry['product_id'], 'sku': entry['product_sku'], 'name': entry['product_name'],
+        'stock_form': form['stock_form'] if form else None}
     entry['partner'] = _brief(con, entry['partner_id'])
     entry['character'] = _brief(con, entry['character_id'])
     # The IP the entry sits under (or is): its characters are the ones the editor offers. (`ip` is the tag.)
@@ -544,6 +552,22 @@ def _check(con, row, entry_id=None):
         raise DexError('Those details are too long.', 'invalid_input')
 
 
+def product_blind_box(con, product_id):
+    """Whether the POPCORE item is a blind box, as 不在图鉴里 → 放入图鉴 decides it (stock_form random_box); None when
+    nothing is linked or the item has no stock form yet, and the entry then keeps its own value."""
+    if product_id is None:
+        return None
+    item = con.execute('SELECT stock_form FROM products WHERE id=?', (product_id,)).fetchone()
+    return None if item is None or item['stock_form'] is None else item['stock_form'] == 'random_box'
+
+
+def _follow_product(con, row):
+    """A book product's blind_box is its linked item's, when that item has a stock form."""
+    follows = product_blind_box(con, row['product_id']) if row['kind'] == 'product' else None
+    if follows is not None:
+        row['blind_box'] = int(follows)
+
+
 def _actor(actor):
     return (actor or {}).get('sub')
 
@@ -632,6 +656,7 @@ def create(con, data, actor):
 
     def work():
         _check(con, row)
+        _follow_product(con, row)
         cur = con.execute(
             """INSERT INTO dex_entries(kind, parent_id, partner_id, character_id, ip_id, name, sort_order, blind_box,
                                        rarity, product_id, extras, updated_by)
@@ -659,6 +684,7 @@ def update(con, entry_id, data, actor):
                 raise DexError('extras is an object of named values.', 'invalid_input')
             row['extras'] = {**entry['extras'], **data['extras']}  # keys sent replace; the rest stay
         _check(con, row, entry_id)
+        _follow_product(con, row)
         if row['blind_box'] is not None:
             row['blind_box'] = bool(row['blind_box'])
         if all(row[field] == entry[field] for field in EDITABLE):
