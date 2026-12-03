@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { adjust, effectText, parseMoney, percent, placePaste, readPaste, setDay, setTime } from './designPriceMath.ts'
+import { adjust, effectText, parseMoney, percent, placePaste, readPaste, setAge, setDay, setTime } from './designPriceMath.ts'
+
+test('how recent a price is counts Toronto days, and a week-old price is due for another look', () => {
+  const now = new Date('2026-12-03T17:00:00Z') // noon on 3 Dec in Toronto
+  const age = (utc: string) => { const found = setAge(utc, now); return found && [found.zh, found.stale] }
+  assert.deepEqual(age('2026-12-03 06:00:00'), ['今天', false])
+  assert.deepEqual(age('2026-12-03 02:59:00'), ['昨天', false]) // 9:59 pm on 2 Dec in Toronto
+  assert.deepEqual(age('2026-11-30 20:00:00'), ['3天前', false])
+  assert.deepEqual(age('2026-11-27 20:00:00'), ['6天前', false])
+  assert.deepEqual(age('2026-11-26 20:00:00'), ['7天前', true])
+  assert.deepEqual(age('2026-11-20 20:00:00'), ['13天前', true])
+  assert.deepEqual(age('2026-11-14 07:28:41'), ['2周前', true])
+  assert.deepEqual(age('2026-10-02 12:00:00'), ['8周前', true])
+  assert.deepEqual(age('2026-09-30 12:00:00'), ['2个月前', true])
+  assert.deepEqual(age('2025-11-30 12:00:00'), ['1年前', true])
+  assert.deepEqual(age('2026-12-04 12:00:00'), ['今天', false]) // a clock that is ahead never gives a negative age
+  assert.equal(setAge(null, now), null)
+  assert.equal(setAge('never', now), null)
+})
 
 test('the day a price was last set is the Toronto day, with its year once that is not this year', () => {
   const now = new Date('2026-12-03T03:00:00Z')

@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-C8212kph.js";import{s as t}from"./client-B-rbZKrE.js";import"./index-BEOjn5ZJ.js";var n=e();function r({at:e}){return(0,n.jsxs)(`span`,{className:`pc-refreshing`,role:`status`,children:[(0,n.jsx)(`span`,{children:`正在更新`}),(0,n.jsxs)(`small`,{children:[`Refreshing`,e?` · ${t(e)} 的数字`:``]})]})}export{r as t};

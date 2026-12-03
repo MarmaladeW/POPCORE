@@ -30,6 +30,24 @@ export function setDay(utc: string | null | undefined, now: Date = new Date()) {
   if (!time) return ''
   return (yearFormat.format(time) === yearFormat.format(now) ? dayFormat : dayYearFormat).format(time)
 }
+// How recent a price is (owner, 2026-12-03: "just show how recent are they"): whole Toronto days since it was set,
+// and the words for it. Days up to two weeks (he reprices weekly, so days matter there), then weeks, months, years.
+// STALE_DAYS: a price this old is due for another look, and is shown in the warning colour.
+export const STALE_DAYS = 7
+const keyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+const dayNumber = (time: Date) => {
+  const [year, month, day] = keyFormat.format(time).split('-').map(Number)
+  return Date.UTC(year, month - 1, day) / 86_400_000
+}
+export function setAge(utc: string | null | undefined, now: Date = new Date()): { days: number; zh: string; stale: boolean } | null {
+  const time = utcTime(utc)
+  if (!time) return null
+  const days = Math.max(0, dayNumber(now) - dayNumber(time))
+  const zh = days === 0 ? '今天' : days === 1 ? '昨天' : days < 14 ? `${days}天前` : days < 63 ? `${Math.floor(days / 7)}周前`
+    : days < 365 ? `${Math.floor(days / 30)}个月前` : `${Math.floor(days / 365)}年前`
+  return { days, zh, stale: days >= STALE_DAYS }
+}
+
 // The same moment in full, for the hover text: "2026-11-14 02:28".
 const fullFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-C8212kph.js";import{r as t}from"./index-BEOjn5ZJ.js";var n=e();function r(){return(0,n.jsx)(t,{zh:`没有这一页`,en:`This page does not exist`,why:`地址可能打错了，或者这一页已经搬走。`,whyEn:`The address may be mistyped, or the page has moved.`})}export{r as default};
