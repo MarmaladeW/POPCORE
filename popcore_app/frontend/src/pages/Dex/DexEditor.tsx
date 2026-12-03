@@ -50,6 +50,8 @@ export default function DexEditor({ editing, onClose, onSaved }: {
   const [characters, setCharacters] = useState<Option[]>([])
   const [parents, setParents] = useState<Option[]>([])
   const [items, setItems] = useState<Option[]>([])
+  // Each offered POPCORE item's stock form: with one, a book product's 盲盒 follows the item (the server stores it).
+  const [itemForms, setItemForms] = useState<Record<number, string | null>>({})
   // The Add Product form's starting values while it is open (kept stable: the form resets when they change).
   const [newItem, setNewItem] = useState<{ name_cn_en: string; jizhanming: string } | null>(null)
   const askedParents = useRef(0)
@@ -79,6 +81,7 @@ export default function DexEditor({ editing, onClose, onSaved }: {
   useEffect(() => {
     if (!editing || !kind) return
     setItems(entry?.product ? [{ value: entry.product.id, label: itemLabel({ sku: entry.product.sku, name_cn_en: entry.product.name, jizhanming: null }) }] : [])
+    setItemForms(entry?.product ? { [entry.product.id]: entry.product.stock_form } : {})
     const parentStep = entry?.path[entry.path.length - 1]
     setParents(parentStep ? [{ value: parentStep.id, label: `${parentStep.name} · ${kindText(parentStep.kind)}` }] : [])
     let live = true
@@ -94,6 +97,8 @@ export default function DexEditor({ editing, onClose, onSaved }: {
   const partnerId = kind && PARTNER_KINDS.includes(kind) ? watchedPartner : context?.partner?.id
   const watchedIp: number | undefined = Form.useWatch('ip_id', form)
   const namedIpId = namesIp ? watchedIp : undefined
+  const linkedItem: number | undefined = Form.useWatch('product_id', form)
+  const followsForm = kind === 'product' && linkedItem != null ? itemForms[linkedItem] ?? null : null
   useEffect(() => {
     if (!editing || !kind || !CHARACTER_KINDS.includes(kind)) { setCharacters([]); return }
     let live = true
@@ -121,7 +126,9 @@ export default function DexEditor({ editing, onClose, onSaved }: {
     const ask = ++askedItems.current
     client.get<ItemHit[]>('/products/search', { params: { q: text, limit: 30 } }).then(({ data }) => {
       if (ask !== askedItems.current) return
-      setItems(data.filter(item => linkable(kind, item.stock_form)).map(item => ({ value: item.id, label: itemLabel(item) })))
+      const offered = data.filter(item => linkable(kind, item.stock_form))
+      setItems(offered.map(item => ({ value: item.id, label: itemLabel(item) })))
+      setItemForms(known => ({ ...known, ...Object.fromEntries(offered.map(item => [item.id, item.stock_form])) }))
     }).catch(() => {})
   }
 
@@ -139,7 +146,8 @@ export default function DexEditor({ editing, onClose, onSaved }: {
     if (CHARACTER_KINDS.includes(kind)) body.character_id = values.character_id ?? null
     // With an IP above, the IP is that one: a stale named IP is cleared.
     if (IP_KINDS.includes(kind)) body.ip_id = namesIp ? values.ip_id ?? null : null
-    if (kind === 'product') body.blind_box = !!values.blind_box
+    // Linked to an item with a stock form, 盲盒 is the item's: nothing is sent and the server stores it.
+    if (kind === 'product' && !followsForm) body.blind_box = !!values.blind_box
     if (kind === 'design') body.rarity = values.rarity ?? null
     if (kind === 'product' || kind === 'design') body.product_id = values.product_id ?? null
     const extras = extrasChange(kind, entry?.extras ?? {},
@@ -194,7 +202,11 @@ export default function DexEditor({ editing, onClose, onSaved }: {
           : 'Characters come from the IP above; this entry has none.'}>
         <Select allowClear showSearch optionFilterProp="label" options={characters} disabled={!ip && !partnerId && !namedIpId} placeholder="—" />
       </Form.Item>}
-      {kind === 'product' && <Form.Item name="blind_box" label="盲盒 Blind box" valuePropName="checked"><Switch /></Form.Item>}
+      {kind === 'product' && (followsForm
+        ? <Form.Item label="盲盒 Blind box" extra="跟随产品 Follows the product">
+          <span>{followsForm === 'random_box' ? '是 Yes' : '否 No'}</span>
+        </Form.Item>
+        : <Form.Item name="blind_box" label="盲盒 Blind box" valuePropName="checked"><Switch /></Form.Item>)}
       {kind === 'design' && <Form.Item name="rarity" label="稀有度 Rarity"><Select allowClear options={RARITIES} placeholder="—" /></Form.Item>}
       {(kind === 'product' || kind === 'design') && <Form.Item label="POPCORE 商品 POPCORE item"
         extra={kind === 'design' ? 'A design links a confirmed design (确认款).' : 'A box or an ordinary item, not a design or a sealed set.'}>

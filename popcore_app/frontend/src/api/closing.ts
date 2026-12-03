@@ -62,12 +62,6 @@ export interface ClosingSession {
   }
 }
 
-export async function createClosing(storeId: number, businessDate: string, key: string) {
-  return (await client.post('/closing', {
-    store_id: storeId, business_date: businessDate,
-  }, { headers: { 'Idempotency-Key': key } })).data as ClosingSession
-}
-
 export async function updateClosing(
   id: number, version: number, intakeComplete: boolean, key: string,
 ) {

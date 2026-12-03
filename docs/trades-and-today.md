@@ -8,6 +8,11 @@ Condition photos are decoded, normalized, stripped of metadata, stored privately
 
 Today is calculated from current source documents and filtered on the server by the signed-in role and explicit inventory access. Viewer/staff responses omit tender totals, cash variance, evidence identifiers, and other staff's private details. Staff get only their own work and store work; managers and admins get every section, including catalog and out-of-stock notices (redesign, 2026-10-24). All Stores includes authorized stores only. Personal shifts use the existing `/api/schedule/shifts/me` read with `store_code=ALL`, remain independent from the selected operations store, and appear first for staff. Today refreshes on page load; personal shifts also refresh when the window regains focus.
 
+Since popcore-work#210 (2026-12-02) Today has no page of its own: `/today` opens the home (`/`), which reads the same
+`/api/today` answer. Staff see 我的班次 first, then the whole 待处理 list (on a phone the 待处理 row opens it in place); a
+failed read shows there with a retry. Managers and admins see every section on 门店概览. The store computer's account
+has no home list; its catalog and out-of-stock notices are read in 产品 and 库存.
+
 Verification on 2026-09-08 used the project-local D: environment. `pip check` reported no broken requirements. The final-tree full backend run passed 319 tests in 222.885 seconds; the focused review-fix runs also passed 27 trade tests and 5 Today/shift tests. Frontend tests passed 18 of 18. The isolated production build completed under `.local/frontend-build-build5`. Foundation, inventory-core, goods-flow, store-day, and Trades/Today browser checks all passed. `git diff --check` passed, and tracked `popcore_app/static`, Schedule source, and the Schedule blueprint had no changes.
 
 The browser checks use canned API responses and prove interface behavior rather than a live Flask/SQLite store day. They cover four roles, DT/MK/ALL selection, shifts first, independent MK shift/DT operations, no-shift and failed-fetch states, focus refresh, View Schedule, 390/768/1440 widths, keyboard entry, and 200% zoom. Transaction concurrency and stale-version behavior are proved in backend tests. Build 6 supplies integrated real-backend pilot proof and the remaining review-screen wiring.

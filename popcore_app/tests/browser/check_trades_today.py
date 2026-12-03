@@ -32,20 +32,32 @@ async def checks(browser):
         state={'mode':'data'};state['api_payload']=api_for(role,state)
         context,page=await context_with_api(browser,state,viewport={'width':390,'height':844},auth={'role':role})
         await context.add_init_script("localStorage.setItem('popcore_selected_store',JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))")
-        await page.goto(BASE+'/today');await expect(page.get_by_text('Today / 今日')).to_be_visible()
-        if role=='viewer': await expect(page.get_by_text('我的班次',exact=True)).to_have_count(0)
+        # The Today page is gone (popcore-work#210): its old address opens 首页, where each role's Today lists live.
+        await page.goto(BASE+'/today');await expect(page).to_have_url(BASE+'/');await expect(page.get_by_text('Today / 今日')).to_have_count(0)
+        if role=='viewer':
+            # The store computer's home: no shifts and no work lists.
+            await expect(page.get_by_role('heading',name='店铺电脑')).to_be_visible()
+            await expect(page.get_by_text('我的班次',exact=True)).to_have_count(0);await expect(page.get_by_text('Store tasks',exact=False)).to_have_count(0)
         else:
+            await expect(page.get_by_role('heading',name='开始工作' if role=='staff' else '门店概览')).to_be_visible()
             shifts=page.get_by_text('我的班次',exact=True);await expect(shifts).to_be_visible()
             assert (await shifts.bounding_box())['y'] < (await page.get_by_text('Store tasks',exact=False).first.bounding_box())['y']
             await expect(page.get_by_role('main').get_by_text('MK',exact=True)).to_be_visible()
             before=state['shift_reads'];await page.evaluate("window.dispatchEvent(new Event('focus'))");await page.wait_for_timeout(100);assert state['shift_reads']>before
-            await page.get_by_role('link',name='排班表',exact=True).click();await expect(page.get_by_text('Schedule',exact=True).first).to_be_visible();await page.goto(BASE+'/today')
+            await page.get_by_role('link',name='排班表',exact=True).click();await expect(page.get_by_text('Schedule',exact=True).first).to_be_visible();await page.goto(BASE+'/')
+        if role=='staff':
+            # On the phone the staff home shows 待处理 as one row; 显示全部 opens the whole list in place.
+            tasks=page.get_by_role('region',name='Store tasks');row=tasks.get_by_role('button',name='待处理 Store tasks',exact=False)
+            await expect(row).to_have_attribute('aria-expanded','false');await expect(row).to_contain_text('显示全部')
+            await expect(page.get_by_role('link',name='Resume sale #41',exact=True)).to_have_count(0)
+            await row.click();await expect(row).to_have_attribute('aria-expanded','true')
+            await expect(page.locator('a[href="/today"]')).to_have_count(0)
         if role!='viewer':
             await expect(page.get_by_role('link',name='Resume sale #41',exact=True)).to_have_attribute('href','/sales/documents/41')
             await expect(page.get_by_text('Store 1',exact=True)).to_have_count(0)
         if role=='admin': await expect(page.get_by_text('Sales and tender checks',exact=False)).to_be_visible()
         else: await expect(page.get_by_text('Sales and tender checks',exact=False)).to_have_count(0)
-        if role=='manager': await page.screenshot(path=evidence/'today-390.png',full_page=True)
+        if role in ('manager','staff'): await page.screenshot(path=evidence/f'today-{role}-390.png',full_page=True)
         width=await page.evaluate('document.body.scrollWidth');assert width<=392
         await context.close()
     state={'mode':'data'}
@@ -53,13 +65,16 @@ async def checks(browser):
     state['api_payload']=lambda path,query,request: [] if path=='/api/schedule/shifts/me' else normal(path,query,request)
     context,page=await context_with_api(browser,state,auth={'role':'staff'})
     await context.add_init_script("localStorage.setItem('popcore_selected_store',JSON.stringify({id:0,code:'ALL',name:'All Stores',color:'#6366f1'}))")
-    await page.goto(BASE+'/today');await expect(page.get_by_text('No shift today',exact=True)).to_be_visible()
+    await page.goto(BASE+'/');await expect(page.get_by_text('No shift today',exact=True)).to_be_visible()
     selector=page.locator('select').first
     for code in ('DT','MK','ALL'):
-        await selector.select_option(code);await expect(page.get_by_text('Today / 今日')).to_be_visible()
+        # Personal shifts do not follow the selected store: the same answer under every store.
+        await selector.select_option(code);await expect(page.get_by_role('heading',name='开始工作')).to_be_visible();await expect(page.get_by_text('No shift today',exact=True)).to_be_visible()
+        await expect(page.get_by_role('region',name='Store tasks').get_by_role('link',name='Resume sale #41',exact=True)).to_be_visible()
     await context.close()
     context,page=await context_with_api(browser,{'mode':'error'},auth={'role':'staff'})
-    await page.goto(BASE+'/today');await expect(page.get_by_text('synthetic failure',exact=True)).to_be_visible();await context.close()
+    await page.goto(BASE+'/');tasks=page.get_by_role('region',name='Store tasks')
+    await expect(tasks.get_by_text('synthetic failure',exact=True)).to_be_visible();await expect(tasks.get_by_role('button',name='Retry tasks')).to_be_visible();await context.close()
     state={'mode':'data','delay_first_today':True}
     def account_api(path,query,request):
         result=api_for('manager' if state.get('today_reads',0)>0 else 'staff',state)(path,query,request)
@@ -69,7 +84,7 @@ async def checks(browser):
     state['api_payload']=account_api
     context,page=await context_with_api(browser,state,auth={'role':'staff'})
     await context.add_init_script("localStorage.setItem('popcore_selected_store',JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))")
-    await page.goto(BASE+'/today')
+    await page.goto(BASE+'/')
     for _ in range(50):
         if state.get('today_reads',0)>=1: break
         await asyncio.sleep(.05)
@@ -85,13 +100,14 @@ async def checks(browser):
     state['api_payload']=downgrade_api
     context,page=await context_with_api(browser,state,auth={'role':'manager'})
     await context.add_init_script("localStorage.setItem('popcore_selected_store',JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))")
-    await page.goto(BASE+'/today')
+    await page.goto(BASE+'/')
     for _ in range(50):
         if state.get('today_reads',0)>=1: break
         await asyncio.sleep(.05)
     assert state.get('today_reads',0)>=1
     await page.evaluate("window.__FOUNDATION_AUTH={role:'viewer'};window.dispatchEvent(new Event('foundation-auth'))")
-    await expect(page.get_by_text('Catalog identity',exact=True)).to_be_visible();await page.wait_for_timeout(700)
+    # Down to the store computer's account: its home has no work lists, and nothing of the manager's stays on screen.
+    await expect(page.get_by_role('heading',name='店铺电脑')).to_be_visible();await page.wait_for_timeout(700)
     await expect(page.get_by_text('Old manager work',exact=True)).to_have_count(0);await expect(page.get_by_text('Store tasks',exact=True)).to_have_count(0);await context.close()
     state={'mode':'data'};state['api_payload']=api_for('staff',state)
     context,page=await context_with_api(browser,state,viewport={'width':768,'height':900},auth={'role':'staff'})

@@ -7,9 +7,6 @@ import {
   forgetPick, getNamePicks, getPastedDay, ignoreName, savePick,
   type NameStatus, type PastedDay, type PastedName, type PickProduct, type RememberedPick,
 } from '../../api/namePicks'
-import Icon from '../../components/pc/Icon'
-import Explain from '../../components/pc/Explain'
-import PageHeader from '../../components/pc/PageHeader'
 import { Panel } from '../../components/pc/Panel'
 import { useIsPhone } from '../../components/pc/useIsPhone'
 import { productLabel } from '../../lib/productLabel'
@@ -19,6 +16,7 @@ import { bySection, dayCounts, firstDay, placeText, quantityText, SECTION_TEXT, 
 import { dayTitle } from './SalesNav'
 import './historicalReports.css'
 import './namePicks.css'
+import './names.css'
 
 type Run = (key: string, action: () => Promise<unknown>, done: string) => Promise<boolean>
 
@@ -219,7 +217,8 @@ function PickRow({ pick, busy, run }: { pick: RememberedPick; busy: string; run:
 
 // 名称记忆 Name picks (owner, 2026-11-03): the paste, answered. Each pasted report's names sit under its own
 // section headings; a pick confirms a line by itself only at the same store and section.
-export default function NamePicksPage() {
+// A tab of 名称 Names (popcore-work#211), which draws the header, the back link and the one line of what it is for.
+export default function NamePicks() {
   const store = useAppStore(state => state.selectedStore)
   const code = store?.code || 'ALL'
   const phone = useIsPhone()
@@ -277,17 +276,10 @@ export default function NamePicksPage() {
     .some(text => text.toLowerCase().includes(terms)))
 
   return <div className="pc-picks">
-    <PageHeader title="名称记忆" sub={`Name picks · ${store?.name || 'All stores'}`}
-      back={showDay ? { label: '日报 Pastes', to: '/sales/name-picks' } : { label: '历史日报', to: '/sales' }} />
-    {!phone && <Link className="pc-hist-back" to="/sales"><Icon name="back" size={14} />历史日报 Historical reports</Link>}
-    {!showDay && <>
-      <Explain>告诉 POPCORE 一次，日报里的名字是哪个产品。同一家店、同一个分区再出现时自动确认；换了店或分区，粘贴时先问一次，已经选好。
-        Tell POPCORE once which product a report name means. It confirms by itself at the same store and section; anywhere else the paste asks once, already picked.</Explain>
-      <nav className="pc-page-tabs" aria-label="Name picks views">
-        <Link to="/sales/name-picks" aria-current={tab === 'days' ? 'page' : undefined}>按日报 <span>By report</span></Link>
-        <Link to="/sales/name-picks?tab=all" aria-current={tab === 'all' ? 'page' : undefined}>记住的 <span>All picks</span>{data ? ` · ${data.picks.length}` : ''}</Link>
-      </nav>
-    </>}
+    {!showDay && <nav className="pc-names-views" aria-label="Name picks views">
+      <Link to="/sales/names" aria-current={tab === 'days' ? 'page' : undefined}>按日报 <span>By report</span></Link>
+      <Link to="/sales/names?tab=all" aria-current={tab === 'all' ? 'page' : undefined}>记住的 <span>All picks</span>{data ? ` · ${data.picks.length}` : ''}</Link>
+    </nav>}
     {error && <Alert role="alert" type="error" showIcon message={error} action={<Button onClick={() => setAttempt(value => value + 1)}>Retry</Button>} />}
     {!data ? !error && <div className="pc-panel"><div className="pc-quiet"><Skeleton active /></div></div>
       : tab === 'all' ? <div className="pc-picks-all">

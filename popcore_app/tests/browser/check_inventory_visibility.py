@@ -72,7 +72,12 @@ async def unpicked(browser, fixture, width, session):
             await expect(rail.locator('a[href="/stock"], a[href="/incoming"]')).to_have_count(0)
         await fits(page, f'unpicked-home-{width}.png')
 
-        for path in ('/stock', '/stock/products', '/count', '/incoming', '/goods/receiving', '/stock/claw'):
+        # 入店 and the claw page gave way to 移货 (popcore-work#210), which needs no 库存查看: their old addresses open it.
+        for path in ('/incoming', '/incoming/display', '/claw', '/stock/claw'):
+            await page.goto(BASE + path)
+            await expect(page).to_have_url(BASE + '/move')
+            await expect(page.get_by_role('heading', name='移货', exact=True)).to_be_visible()
+        for path in ('/stock', '/stock/products', '/count', '/goods/receiving'):
             await page.goto(BASE + path)
             await expect(page.get_by_text('库存查看未开启', exact=True)).to_be_visible()
         notice = page.get_by_role('main')

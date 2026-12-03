@@ -49,6 +49,11 @@ website number, the list row it came from (`ip-list:<name>`), so later load runs
 - A name is required. Two live entries of one kind under one parent cannot share a name, in any case (409).
 - `partner_id` only on series and products, and it must be a live partner. `character_id` only on series,
   products and designs, and it must be a live character. `blind_box` only on products. `rarity` only on designs.
+- `blind_box` follows the POPCORE item (owner, 2026-12-02, popcore-work#209: each fact is asked once). A product
+  entry linked to an item that has a stock form stores `blind_box` = (the form is `random_box`) on any save of that
+  entry, whatever was sent (`dex_book.product_blind_box`), and the editor shows it read-only, 跟随产品 Follows the
+  product. An entry nobody saves is not rewritten (no migration, no resend), and an entry with no linked item, or
+  an item with no stock form yet, keeps the switch.
 - `ip_id` (owner, 2026-11-13: a series with several IPs, such as POP MART's 15th Anniversary set, stays straight
   under its company, and each design names its own IP, so it also shows on that IP's page): only on products and
   designs, only when no IP sits above the entry (its parents are walked), and it must be a live IP. With an IP

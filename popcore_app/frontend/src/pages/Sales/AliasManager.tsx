@@ -1,18 +1,21 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Table, Button, Space, Tag, Popconfirm, AutoComplete, Input, Typography, Alert } from 'antd'
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
+import { Table, Button, Popconfirm, AutoComplete, Input, Alert } from 'antd'
+import { DeleteOutlined } from '@ant-design/icons'
 import client from '../../api/client'
 import RoleGuard from '../../components/RoleGuard'
+import { Panel } from '../../components/pc/Panel'
 import { productLabel } from '../../lib/productLabel'
+import './names.css'
 
-const { Text } = Typography
 interface AliasRow {
   id:number; alias:string; created_by:string|null; product_id:number; jizhanming:string; sku:string
   series_name?:string; design_name?:string; stock_form?:string
 }
 interface ProductOption {value:string;label:string;product:{id:number}}
 
-export default function AliasManager({onBusyChange}:{onBusyChange?:(busy:boolean)=>void}) {
+// 名称对应 Name mappings: a name staff write in a 日报 and the one product it means, at every store (the same list a
+// product's own 别名 edits). A tab of 名称 Names (popcore-work#211).
+export default function AliasManager() {
   const [aliases,setAliases] = useState<AliasRow[]>([])
   const [loading,setLoading] = useState(false)
   const [loadError,setLoadError] = useState('')
@@ -32,7 +35,7 @@ export default function AliasManager({onBusyChange}:{onBusyChange?:(busy:boolean
       const response = await client.get('/products/aliases')
       if (mounted.current && request === loadRequest.current) setAliases(response.data)
     } catch (cause:any) {
-      if (mounted.current && request === loadRequest.current) setLoadError(cause?._serverMessage || 'Unable to load saved name mappings.')
+      if (mounted.current && request === loadRequest.current) setLoadError(cause?._serverMessage || '没读到名称对应 Unable to load the name mappings.')
     } finally { if (mounted.current && request === loadRequest.current) setLoading(false) }
   }, [])
 
@@ -48,16 +51,16 @@ export default function AliasManager({onBusyChange}:{onBusyChange?:(busy:boolean
     try {
       const response = await client.get('/products/search',{params:{q:query,limit:10}})
       if (mounted.current && request === searchRequest.current) setProductOpts(response.data.map((product:any) => ({value:String(product.id),label:`${productLabel(product)} (${product.sku})`,product})))
-    } catch { if (mounted.current && request === searchRequest.current) setError('Unable to search products. Try again.') }
+    } catch { if (mounted.current && request === searchRequest.current) setError('没搜到产品，再试一次 Unable to search products. Try again.') }
   }
 
   async function mutate(action:()=>Promise<unknown>,afterSave?:()=>void) {
     if (savingRef.current || denied) return
-    savingRef.current = true; setSaving(true); setError(''); onBusyChange?.(true)
+    savingRef.current = true; setSaving(true); setError('')
     window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:true}))
     try { await action(); if (mounted.current) { afterSave?.(); load() } }
-    catch (cause:any) { if (mounted.current) { setError(cause?._serverMessage || 'Unable to save the name mapping. Your entries are still here.'); if (cause?.response?.status===403) setDenied(true) } }
-    finally { if (mounted.current) { savingRef.current=false;setSaving(false);onBusyChange?.(false);window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:false})) } }
+    catch (cause:any) { if (mounted.current) { setError(cause?._serverMessage || '没保存，填的内容还在 That did not save. Your entries are still here.'); if (cause?.response?.status===403) setDenied(true) } }
+    finally { if (mounted.current) { savingRef.current=false;setSaving(false);window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:false})) } }
   }
 
   async function handleAdd() {
@@ -69,21 +72,25 @@ export default function AliasManager({onBusyChange}:{onBusyChange?:(busy:boolean
   }
 
   const columns = [
-    {title:'Staff name',dataIndex:'alias',width:180,render:(value:string)=><Text>{value}</Text>},
-    {title:'Mapped product',key:'product',render:(_:unknown,row:AliasRow)=><Space wrap size={4}><span>{productLabel({...row,id:row.product_id})}</span><Tag>{row.sku}</Tag></Space>},
-    {title:'Source',dataIndex:'created_by',width:110,render:(value:string|null)=><Tag>{value==='system_seed'?'Preset':'Staff saved'}</Tag>},
-    {title:'',key:'delete',width:60,render:(_:unknown,row:AliasRow)=><Popconfirm title={`Delete mapping for "${row.alias}"?`} onConfirm={()=>mutate(()=>client.delete(`/products/${row.product_id}/aliases/${row.id}`))}><Button aria-label={`Delete mapping for ${row.alias}`} disabled={saving||denied} type="text" danger icon={<DeleteOutlined/>}/></Popconfirm>},
+    {title:<>日报里写的 <small>Name as written</small></>,dataIndex:'alias',render:(value:string,row:AliasRow)=><span className="pc-alias-cell"><strong>{value}</strong><small>{row.created_by==='system_seed'?'预设 Preset':'员工保存 Staff saved'}</small></span>},
+    {title:<>产品 <small>Product</small></>,key:'product',render:(_:unknown,row:AliasRow)=><span className="pc-alias-cell"><span>{productLabel({...row,id:row.product_id})}</span><small>{row.sku}</small></span>},
+    {title:'',key:'delete',width:52,render:(_:unknown,row:AliasRow)=><Popconfirm title={`删除 Delete “${row.alias}”?`} description="下次粘贴会重新匹配这个名字。 The next paste matches this name as new."
+      okText="删除 Delete" okButtonProps={{danger:true}} cancelText="取消 Cancel" onConfirm={()=>mutate(()=>client.delete(`/products/${row.product_id}/aliases/${row.id}`))}><Button aria-label={`Delete mapping for ${row.alias}`} disabled={saving||denied} type="text" icon={<DeleteOutlined/>}/></Popconfirm>},
   ]
 
-  return <RoleGuard minRole="manager"><div>
-    <Typography.Title level={4}>Saved name mappings</Typography.Title>
-    <p>Choose the exact product for a name staff type in pasted reports. This mapping applies across stores to future matching. Use Review past names to review existing report rows.</p>
-    {(error||loadError)&&<Alert role="alert" type="error" showIcon message={error||loadError} action={loadError?<Button onClick={load} disabled={saving}>Retry name mappings</Button>:undefined} style={{marginBottom:12}}/>}
-    <div style={{background:'#f9fafb',borderRadius:8,padding:12,marginBottom:16,display:'flex',flexWrap:'wrap',alignItems:'flex-end',gap:10}}>
-      <label style={{maxWidth:'100%'}}>Staff name<Input aria-label="Staff name" value={aliasInput} disabled={saving||denied} onChange={event=>setAliasInput(event.target.value)} placeholder="e.g. smiski hipper" style={{width:180,maxWidth:'100%'}} onPressEnter={handleAdd}/></label>
-      <label style={{maxWidth:'100%'}}>Mapped product<AutoComplete aria-label="Mapped product" value={productSearch} disabled={saving||denied} options={productOpts} onSearch={searchProducts} placeholder="Search exact product..." style={{display:'block',width:250,maxWidth:'100%'}} onSelect={(_:string,option:any)=>{searchRequest.current+=1;setSelectedPid(option.product.id);setProductSearch(option.label);setProductOpts([])}}/></label>
-      <Button type="primary" aria-label="Save name mapping" icon={<PlusOutlined/>} loading={saving} disabled={saving||denied||!aliasInput.trim()||!selectedPid} onClick={handleAdd}>Save name mapping</Button>
-    </div>
-    <Table rowKey="id" size="small" loading={loading} dataSource={aliases} columns={columns} scroll={{x:500}} pagination={{pageSize:20,showTotal:total=>`${total} mappings`}}/>
+  return <RoleGuard minRole="manager"><div className="pc-alias">
+    {(error||loadError)&&<Alert role="alert" type="error" showIcon message={error||loadError} action={loadError?<Button onClick={load} disabled={saving}>重试 Retry</Button>:undefined}/>}
+    <section className="pc-panel pc-alias-add" aria-label="Add a name mapping">
+      <header className="pc-panel-head"><h2><span>加一个名称对应</span> <small>Add a name mapping</small></h2></header>
+      <div className="pc-alias-add-body">
+        <label><span>日报里写的 <small>Name as written</small></span><Input aria-label="Name as written" value={aliasInput} disabled={saving||denied} onChange={event=>setAliasInput(event.target.value)} placeholder="smiski hipper" onPressEnter={handleAdd}/></label>
+        <label><span>产品 <small>Product</small></span><AutoComplete aria-label="Product for the name" value={productSearch} disabled={saving||denied} options={productOpts} onSearch={searchProducts} placeholder="打字搜索 记账名、名称或 SKU" onSelect={(_:string,option:any)=>{searchRequest.current+=1;setSelectedPid(option.product.id);setProductSearch(option.label);setProductOpts([])}}/></label>
+        <Button type="primary" aria-label="Save name mapping" loading={saving} disabled={saving||denied||!aliasInput.trim()||!selectedPid} onClick={handleAdd}>保存 Save</Button>
+      </div>
+    </section>
+    <Panel zh="名称对应" en={`Name mappings · ${aliases.length}`} label="Name mappings">
+      <Table rowKey="id" size="small" loading={loading} dataSource={aliases} columns={columns} locale={{emptyText:'还没有名称对应 No name mappings yet'}}
+        pagination={{pageSize:20,showSizeChanger:false,hideOnSinglePage:true,showTotal:total=>`共 ${total} 条`}}/>
+    </Panel>
   </div></RoleGuard>
 }

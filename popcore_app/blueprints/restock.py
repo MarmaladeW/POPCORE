@@ -18,7 +18,7 @@ from inventory_commands import (
 )
 from goods_operations import act_on_delivery, create_delivery, delivery_detail
 from inventory_visibility import can_see_inventory, hide_balances, hide_quantities
-from stock_counting import _image, family_anchors, family_members
+from stock_counting import _image, _image_url, family_anchors, family_members
 
 bp = Blueprint('restock', __name__)
 
@@ -150,6 +150,7 @@ def search_restock_series(sid):
                 'sets': sum(1 for role, *_ in family['members'] if role == 'set'),
                 'designs': sum(1 for role, *_ in family['members'] if role == 'design'),
                 'image': _image(con, head['id']) if head is not None else None,
+                'image_url': _image_url(con, head['id']) if head is not None else None,
                 'on_sheet': sum(1 for product_id in family['roles'] if product_id in on_sheet),
                 'back': back,
             }
@@ -203,6 +204,7 @@ def restock_series_card(sid):
             'sku': head['sku'] if head is not None else None,
             'ip_series': head['ip_series'] if head is not None else None,
             'image': _image(con, head['id']) if head is not None else None,
+            'image_url': _image_url(con, head['id']) if head is not None else None,
             # A blind box with no sealed set has no whole sets recorded upstairs (盘点 adds the set).
             'no_whole_set': 'box' in roles and 'set' not in roles,
             'items': items,

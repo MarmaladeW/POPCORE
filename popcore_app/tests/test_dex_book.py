@@ -163,7 +163,8 @@ class DexBookTests(IsolatedApiCase):
         self.assertEqual(self.patch(series, product_id=items['PM0100']).get_json()['code'], 'field_not_allowed')
         self.assertEqual(self.patch(product, product_id=99999).status_code, 404)
         linked = self.patch(product, product_id=items['PM0100']).get_json()
-        self.assertEqual(linked['product'], {'id': items['PM0100'], 'sku': 'PM0100', 'name': 'Echo PM0100'})
+        self.assertEqual(linked['product'], {'id': items['PM0100'], 'sku': 'PM0100', 'name': 'Echo PM0100',
+                                             'stock_form': 'random_box'})
         self.assertEqual(self.patch(sun, product_id=items['PM0100-01']).status_code, 200)
         # One POPCORE item, one live entry.
         other = self.add('product', 'Echo again', series)

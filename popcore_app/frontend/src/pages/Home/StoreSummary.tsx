@@ -10,10 +10,20 @@ import { allCheckouts, itemsText, methodGroups, methodLabel, torontoTime, type S
 import { DayStepper, SalesTabs } from '../Sales/SalesNav'
 import { WebOrderRow } from '../Sales/WebOrderRecords'
 import { countText, type WebOrderRecords } from '../Sales/webOrderRecordsView'
-import { Status } from './Incoming'
 import { useStoreDay, type StoreDay, type StoreEvent } from './storeDay'
 import './Home.css'
 import './Summary.css'
+
+// Receipt and transfer states as labels of one width (Figma 草稿中 / 运输中 / 已入库).
+const statusLabels: Record<string, [string, 'warn' | 'ok' | 'out']> = {
+  draft: ['草稿中', 'warn'], posted: ['已入库', 'ok'], cancelled: ['已取消', 'out'],
+  planned: ['待发出', 'warn'], active: ['运输中', 'warn'], partial: ['部分收', 'warn'], completed: ['已收齐', 'ok'],
+}
+
+function Status({ status }: { status: string }) {
+  const [zh, tone] = statusLabels[status] || [status, 'warn']
+  return <span className="pc-hm-status"><i className={`pc-dot pc-dot-${tone}`} aria-hidden="true" />{zh}<span className="pc-sr"> {status}</span></span>
+}
 
 const kindNames: Record<string, string> = {
   claw_prize: '娃娃机出奖', claw_refill: '入娃娃机', cash_exchange: '换现金', display_in: '入 display',
