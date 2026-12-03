@@ -23,11 +23,11 @@ async def fits(page, name):
     await page.screenshot(path=OUT / name, animations='disabled', full_page=True)
 
 
-async def open_as(browser, fixture, width, role):
+async def open_as(browser, fixture, width, role, who=None, store='DT'):
     context = await browser.new_context(viewport={'width': width, 'height': 900})
     await context.add_init_script(
         f"window.__FOUNDATION_AUTH={{role:'{role}',token:'{role}'}};"
-        f"localStorage.setItem('popcore_selected_store',JSON.stringify({{id:{fixture.dt},code:'DT',name:'Downtown'}}));")
+        f"localStorage.setItem('popcore_selected_store',JSON.stringify({{id:{fixture.mk if store == 'MK' else fixture.dt},code:'{store}',name:'{store}'}}));")
     page = await context.new_page()
 
     async def flask_boundary(route):
@@ -38,7 +38,7 @@ async def open_as(browser, fixture, width, role):
             await route.continue_(); return
         body = route.request.post_data_json if route.request.post_data else None
         response = fixture.client.open(parsed.path + ('?' + parsed.query if parsed.query else ''),
-                                       method=route.request.method, headers=fixture.headers(role), json=body)
+                                       method=route.request.method, headers=fixture.headers(who or role), json=body)
         await route.fulfill(status=response.status_code, body=response.data, content_type=response.content_type)
     await page.route('**/*', flask_boundary)
     return context, page
@@ -67,6 +67,20 @@ async def run(browser, width):
                     (json.dumps(sent),))
         con.commit()
     try:
+        # Nobody is shown a link they cannot open (popcore-work#210). MK's 店长 reads the cash gap, but 历史日报 and 设置
+        # are the admin's: the line has no 查看 button and the page no link to either.
+        context, page = await open_as(browser, fixture, width, 'manager', who='manager:mkmanager', store='MK')
+        await page.goto(BASE + '/watch')
+        quiet = page.locator('details', has_text='Claude 认为正常')
+        await quiet.locator('summary').click()
+        await expect(quiet).to_contain_text('日报现金少 $30.00')
+        await expect(quiet.get_by_role('button', name='已查看 Checked')).to_be_visible()
+        await expect(quiet.get_by_role('link')).to_have_count(0)
+        for closed in ('/sales', '/settings', '/website', '/sales/report-stock'):
+            await expect(page.locator(f'a[href="{closed}"]')).to_have_count(0)
+        await fits(page, f'manager-cash-gap-{width}.png')
+        await context.close()
+
         context, page = await open_as(browser, fixture, width, 'admin')
         await page.goto(BASE + '/watch')
         status = page.get_by_role('region', name='Watcher status')
@@ -81,6 +95,9 @@ async def run(browser, width):
         quiet = page.locator('details', has_text='Claude 认为正常')
         await quiet.locator('summary').click()
         await expect(quiet).to_contain_text('日报现金少 $30.00')
+        # The admin can open all of them: the cash gap opens 历史日报, the watcher's panel opens 设置.
+        await expect(quiet.get_by_role('link', name='查看 Open')).to_have_attribute('href', '/sales')
+        await expect(page.get_by_role('region', name='Watcher status').get_by_role('link', name='设置 Settings')).to_have_attribute('href', '/settings')
         sent_box = page.locator('details', has_text='发给 Claude 的全部内容')
         await sent_box.locator('summary').click()
         await expect(sent_box.locator('pre')).to_contain_text('"store": "S1"')
@@ -100,6 +117,8 @@ async def run(browser, width):
         else:
             await tab.click()
         await expect(tab).to_have_attribute('aria-selected', 'true')
+        # 员工 is its own page in the menus (/users), no longer a second copy inside 设置.
+        await expect(page.get_by_role('tab', name=re.compile('员工'))).to_have_count(0)
         panel = page.get_by_role('tabpanel', name='异常提醒 / Alerts')
         await expect(panel.get_by_role('switch').first).to_be_checked()
         await expect(panel.get_by_text('Claude sees only stand-in codes')).to_be_visible()
@@ -112,6 +131,9 @@ async def run(browser, width):
         await expect(open_alerts).to_contain_text('坐坐派对 损耗 1盒')
         await expect(open_alerts).not_to_contain_text('图鉴')                    # a sync alert is for admins
         await expect(page.get_by_role('region', name='Watcher status')).to_have_count(0)
+        # 损耗 is a page the 店长 can open, so that line keeps its button; 设置 is not, so nothing links to it.
+        await expect(open_alerts.get_by_role('link', name='查看 Open')).to_have_attribute('href', '/stock/loss')
+        await expect(page.locator('a[href="/settings"]')).to_have_count(0)
         await fits(page, f'manager-{width}.png')
         await page.goto(BASE + '/')
         await expect(page.get_by_text('1 条异常提醒')).to_be_visible()

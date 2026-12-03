@@ -87,6 +87,25 @@ class InventorySeriesTests(IsolatedApiCase):
         self.assertEqual(rows[self.products['Blue']]['image_filename'], 'blue-design.webp')
         self.assertIsNone(rows[self.products['Set']]['image_filename'])
 
+    def test_the_dex_picture_is_listed_beside_an_uploaded_file(self):
+        site = 'https://shop.example/img'
+        with closing(self.connect()) as con:
+            con.execute("INSERT INTO hidden_images(product_id,image_type,filename) VALUES (?,'general','red-design.webp')", (self.products['Red'],))
+            company = con.execute("INSERT INTO dex_entries(kind,name) VALUES ('company','Maker')").lastrowid
+            box = con.execute("INSERT INTO dex_entries(kind,parent_id,name,product_id,picture_url,thumb_url) VALUES ('product',?,'Garden',?,?,?)",
+                              (company, self.products['Blind'], f'{site}/garden.webp', f'{site}/garden-thumb.webp')).lastrowid
+            con.execute("INSERT INTO dex_entries(kind,parent_id,name,product_id,picture_url) VALUES ('design',?,'Red',?,?)",
+                        (box, self.products['Red'], f'{site}/red.webp'))
+            con.execute("INSERT INTO product_conversions(source_product_id,target_product_id,output_per_input,version) VALUES (?,?,12,1)",
+                        (self.products['Set'], self.products['Blind']))
+            con.commit()
+        rows = {row['id']:row for row in self.get().get_json()['series'][0]['products']}
+        # The uploaded file is still named, and the screens show it first; the Dex picture is a second field.
+        self.assertEqual((rows[self.products['Red']]['image_filename'], rows[self.products['Red']]['image_url']), ('red-design.webp', f'{site}/red.webp'))
+        self.assertEqual((rows[self.products['Blind']]['image_filename'], rows[self.products['Blind']]['image_url']), (None, f'{site}/garden-thumb.webp'))
+        self.assertEqual(rows[self.products['Set']]['image_url'], f'{site}/garden-thumb.webp')  # a set shows its box's
+        self.assertIsNone(rows[self.products['Blue']]['image_url'])
+
     def test_legacy_quantities_unknown_and_design_search_keeps_roster(self):
         with closing(self.connect()) as con:
             con.execute("UPDATE inventory_scope_state SET opening_verified=0")  # no store has gone live

@@ -8,6 +8,7 @@ import DesignEditor from './DesignEditor'
 import RemoveDesigns from './RemoveDesigns'
 import SubItemAdd from './SubItemAdd'
 import { useInventoryVisible } from '../../auth/useInventoryVisible'
+import InventoryPhoto from '../Stock/InventoryPhoto'
 import type { StockFigureValue } from '../../lib/inventoryView'
 
 export interface ProductDetailData {
@@ -46,6 +47,13 @@ export interface ProductDetailData {
   sub_items?: { id: number; sku: string; jizhanming: string | null; name_cn_en: string | null
     stock_form: string | null; design_name: string | null; price: number | null
     aliases?: { id: number; alias: string }[] }[]
+  // What the 图鉴 Dex holds for this product, read instead of typed again (a design and a set read their box's);
+  // null when it is not in the book, and the product's own stored values are shown.
+  dex?: { entry_id: number; secrets: number; secret_odds: string | null; release: string | null
+    ip: { id: number; kind: 'ip' | 'partner'; name: string } | null } | null
+  // Its picture: the uploaded file when there is one, else the Dex picture.
+  image_filename?: string | null
+  image_url?: string | null
 }
 
 /** 不计库存 (owner, 2026-11-21: "we are not going to count their stock. and yes we do sell them"): an accessory such as
@@ -110,7 +118,7 @@ export function useProductDetail(productId: number | null) {
     await deleteAlias(product.id, aliasId)
     setAliases(prev => prev.filter(a => a.id !== aliasId))
   }
-  // Only the open product's facts are shown: never the previous product's (nor its Edit and Images buttons) while
+  // Only the open product's facts are shown: never the previous product's (nor its Edit button) while
   // another loads or after its load failed.
   const shown = product?.id === productId ? product : null
   return { product: shown, loading, error, aliases, aliasInput, setAliasInput, addAlias, removeAlias, reload }
@@ -174,9 +182,15 @@ export function ProductDetailBody({ detail, stockTotal, onOpen, onChanged }: {
 }) {
   const { product, loading, error, aliases, aliasInput, setAliasInput, addAlias, removeAlias, reload } = detail
   const hasSecrets = product && product.hidden_count && product.hidden_count !== '0'
+  // From the Dex when it has them; the product's own stored values otherwise, so nothing shown before is gone.
+  const dexSecrets = product?.dex?.secrets || 0
   return <Spin spinning={loading}>
     {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={reload}>Retry</Button>} />}
     {product && <div className="pc-prod-detail-body">
+      {(product.image_filename || product.image_url) && <div className="pc-prod-photo">
+        <InventoryPhoto key={product.id} filename={product.image_filename} url={product.image_url}
+          name={product.jizhanming || product.name_cn_en || product.sku} large />
+      </div>}
       <div className="pc-prod-facts">
         <div><span>价格 Price (CA$)</span><strong>{product.price != null ? `$${product.price.toFixed(2)}` : '—'}</strong></div>
         <div><span>库存 Stock</span><strong>{product.stock_counted === 0 ? '不计' : <StockFigure value={stockTotal} />}</strong></div>
@@ -199,12 +213,16 @@ export function ProductDetailBody({ detail, stockTotal, onOpen, onChanged }: {
       <StockCounted product={product} onSaved={() => { reload(); onChanged?.() }} />
       <h3 className="pc-prod-section">详情 <small>Details</small></h3>
       <dl className="pc-prod-dl">
-        <Fact label="发售日期" value={product.release_date} />
+        <Fact label="发售日期" value={product.dex?.release || product.release_date} />
         <Fact label="盒/端 Boxes / Dan" value={product.boxes_per_dan} />
         <Fact label="限量 Edition" value={product.edition_size} />
         <Fact label="渠道 Channel" value={product.channel} />
         <Fact label="款式备注" value={product.style_notes} />
-        {hasSecrets && <Fact label={`隐藏款 Secrets (${product.hidden_count})`} value={<>
+        {dexSecrets > 0 && <Fact label={`隐藏款 Secrets (${dexSecrets})`} value={<>
+          {product.dex?.secret_odds ? `概率 ${product.dex.secret_odds} ` : ''}<span>图鉴 Dex</span>
+          {product.hidden && <div>{product.hidden}</div>}
+        </>} />}
+        {!dexSecrets && hasSecrets && <Fact label={`隐藏款 Secrets (${product.hidden_count})`} value={<>
           {product.hidden_has_small ? <span className="pc-prod-secret">小隐藏{product.hidden_prob_small ? ` (${product.hidden_prob_small})` : ''}</span> : null}{' '}
           {product.hidden_has_large ? <span className="pc-prod-secret">大隐藏{product.hidden_prob_large ? ` (${product.hidden_prob_large})` : ''}</span> : null}
           {product.hidden && <div>{product.hidden}</div>}
@@ -229,9 +247,9 @@ export function ProductDetailBody({ detail, stockTotal, onOpen, onChanged }: {
 }
 
 // Desktop: the detail beside the catalog table (Figma Products · Catalog).
-export function ProductDetailPane({ productId, stockTotal, onClose, onEdit, onImages, onOpen, onChanged }: {
+export function ProductDetailPane({ productId, stockTotal, onClose, onEdit, onOpen, onChanged }: {
   productId: number; stockTotal: StockFigureValue; onClose: () => void
-  onEdit: (p: ProductDetailData) => void; onImages: (p: ProductDetailData) => void; onOpen?: (id: number) => void
+  onEdit: (p: ProductDetailData) => void; onOpen?: (id: number) => void
   onChanged?: () => void
 }) {
   const detail = useProductDetail(productId)
@@ -239,7 +257,6 @@ export function ProductDetailPane({ productId, stockTotal, onClose, onEdit, onIm
   return <aside className="pc-prod-detail" aria-label="Product detail">
     <header className="pc-prod-detail-head">
       <span><strong>{product ? product.jizhanming || product.name_cn_en || '—' : 'Product Detail'}</strong>{product && <small>{product.sku}</small>}</span>
-      {product && <Button onClick={() => onImages(product)}>图片 Images</Button>}
       {product && <RoleGuard minRole="manager"><Button type="primary" onClick={() => onEdit(product)}>编辑 Edit</Button></RoleGuard>}
       <Button type="text" aria-label="Close product detail" onClick={onClose}>×</Button>
     </header>

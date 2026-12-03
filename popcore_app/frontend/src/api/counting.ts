@@ -18,6 +18,7 @@ export interface CountResult {
   members: number
   counted: number
   image: string | null
+  image_url?: string | null  // the 图鉴 Dex picture, shown when no file was uploaded
 }
 
 export interface CountItem {
@@ -30,6 +31,7 @@ export interface CountItem {
   stock_unit: 'box' | 'set' | 'piece' | null
   identity_status: 'verified' | 'unverified'
   image: string | null
+  image_url?: string | null  // the 图鉴 Dex picture, shown when no file was uploaded
   boxes_per_set?: number
   // On the floor a blind box is boxes only: its set size shows them as about so many whole sets.
   set_size?: number

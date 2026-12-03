@@ -194,14 +194,12 @@ export default function CheckoutPage() {
   const storeName=stores?.find(s=>s.id===selectedStore?.id)?.name||selectedStore?.name||''
   const refreshButton=<Button icon={<Icon name="refresh" size={18}/>} aria-label="Refresh orders" disabled={busy} onClick={()=>setRefresh(n=>n+1)}>{phone?null:'刷新'}</Button>
   const startManual=<Button type="primary" icon={<Icon name="plus" size={18}/>} disabled={busy} onClick={()=>navigate('/checkout/new')}>{phone?<>手动开单<span className="pc-sr"> Manual checkout</span></>:'手动开单 Manual checkout'}</Button>
-  // 补录 is a manager's (owner, 2026-11-26): it takes the phone's own date and prices. Staff record today's sales in 记一笔.
-  const recordSale=role==='manager'||role==='admin'?<Link className="pc-btn" to="/sales/entry" aria-disabled={busy} onClick={event=>{if(busy)event.preventDefault()}}>补录 Record sale</Link>:null
   const canStart=!history&&!orderId&&!!scoped
   const header=<PageHeader
     title={orderId?(phone&&current?.status==='open'?'收款':'订单详情'):history?'订单记录':'买单'}
     sub={orderId?undefined:`${history?'Order history':'Checkout'}${storeName?` · ${storeName}`:''}`}
     back={phone&&orderId?{label:history?'订单记录':'当前订单',to:back}:undefined}
-    actions={<>{refreshButton}{canStart&&<>{recordSale}{startManual}</>}</>}/>
+    actions={<>{refreshButton}{canStart&&startManual}</>}/>
   if(manual&&access&&checkoutStores(access).length)return <div className="co-workspace">{header}{!phone&&<CheckoutTabs specialCount={specialCount}/>}<ManualCheckout key={`${user?.sub}|${role}`} allowedStoreIds={checkoutStores(access).map(store=>store.id)} cloverStoreId={access.clover_store_id}/></div>
   const locationPicker=!!stores?.length&&(!orderId||!scoped)&&(stores.length>1||history)&&<div className="co-location"><label htmlFor="checkout-store">Location</label><select id="checkout-store" className="co-select" value={scoped?selectedStore?.id:''} disabled={busy} onChange={e=>{const store=stores.find(s=>s.id===Number(e.target.value));if(store){chooseStore(store);if(!orderId)navigate(checkoutLink(history?'/checkout/history':'/checkout'))}}}><option value="" disabled>Choose location</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>{history&&!orderId&&<label className="co-date-filter">Order date<input type="date" disabled={busy} value={date} onChange={e=>{setDate(e.target.value);setCursor(null)}}/></label>}</div>
   const ready=!!stores?.length&&scoped&&!!queue&&queueScope===scopeKey
@@ -227,7 +225,7 @@ export default function CheckoutPage() {
           <label>Paid by<select className="co-select" value={tender} disabled={busy} onChange={e=>setTender(e.target.value)}><option value="">Any method</option>{TENDER_FILTERS.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
           <label className="co-history-search">Search<Input allowClear value={search} maxLength={80} placeholder="Item, Clover order ID or note" onChange={e=>setSearch(e.target.value)}/></label>
         </div>}
-        {phone&&canStart&&<div className="co-start">{startManual}{recordSale}</div>}
+        {phone&&canStart&&<div className="co-start">{startManual}</div>}
         {shortcuts}
         {!ready?<Skeleton active/>:<>
           {!!queue!.orders.length&&<h2 className="co-list-title">{history?'订单记录':'当前订单'} <small>{history?'Order history':'Current orders'} · {queue!.orders.length}</small></h2>}

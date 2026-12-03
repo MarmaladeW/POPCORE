@@ -24,8 +24,6 @@ PRODUCT = {
     'name_cn_en': 'Store Day Product', 'stock_unit': 'piece',
     'identity_status': 'verified', 'upstairs_qty': 10, 'instore_qty': 10,
 }
-BOX = {**PRODUCT, 'id': 5, 'product_id': 5, 'sku': 'BOX-12', 'jizhanming': 'Series Box', 'name_cn_en': 'Series Box',
-       'stock_unit': 'box', 'stock_form': 'random_box'}
 BOX_OPTIONS = {'options': {'set_size': 12, 'loose_units': 9, 'open_sets': [{'id': 31, 'remaining_qty': 5}],
                            'fresh_set': {'product_id': 6, 'conversion_id': 2, 'conversion_factor': 12,
                                          'name': 'Series Set', 'sets_on_hand': 1}}}
@@ -117,37 +115,18 @@ def api_payload(path, query, request):
 
 async def staff_flow(browser, viewport):
     state = {'mode': 'data', 'api_payload': api_payload}
-    # 补录 is a manager's (owner, 2026-11-26: it takes the phone's own date and prices); staff record today's sales
-    # in 记一笔, add payment evidence and close the day.
-    context, page = await context_with_api(
-        browser, state, viewport=viewport, auth={'role': 'manager'},
-    )
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await expect(page.get_by_text('Enter completed sale', exact=True)).to_be_visible()
-    await page.get_by_label('Receipt or order reference').fill('CLOVER-100')
-    await page.get_by_label('Product').click()
-    await page.get_by_text('Store Day Product', exact=True).last.click()
-    await page.get_by_label('Quantity').fill('2')
-    await page.get_by_label('Actual unit price ($)').fill('20.00')
-    await page.get_by_label('Actual tax ($)').fill('5.20')
-    await page.get_by_label('Actual collected total ($)').fill('45.20')
-    await page.get_by_label('Cash ($)').fill('20.00')
-    await page.get_by_label('Card ($)').fill('25.20')
-    await page.get_by_role('button', name='Save draft').click()
-    await expect(page.get_by_text('Draft saved', exact=True)).to_be_visible()
-    await page.get_by_role('button', name='Record sale').click()
-    await expect(page.get_by_text('Sale recorded', exact=True)).to_be_visible()
-    await context.close()
-
-    context, page = await context_with_api(
-        browser, state, viewport=viewport, auth={'role': 'staff'},
-    )
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_be_visible()
+    # 补录 is gone (popcore-work#210): its old address opens 买单 Checkout. Sales it recorded stay readable
+    # at /sales/documents/:id; staff record today's sales in 记一笔, add payment evidence and close the day.
+    for role in ('manager', 'staff'):
+        context, page = await context_with_api(browser, state, viewport=viewport, auth={'role': role})
+        await context.add_init_script("""localStorage.setItem('popcore_selected_store',
+          JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
+        await page.goto(BASE + '/sales/entry')
+        await expect(page).to_have_url(BASE + '/checkout')
+        await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_have_count(0)
+        await expect(page.locator('a[href="/sales/entry"]')).to_have_count(0)
+        if role == 'manager':
+            await context.close()
     await page.goto(BASE + '/sales/payments/61/evidence')
     png = base64.b64decode(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -158,9 +137,12 @@ async def staff_flow(browser, viewport):
     await page.get_by_role('button', name='Upload privately').click()
     await expect(page.get_by_text('Evidence saved for review', exact=True)).to_be_visible()
 
+    # The old 收工 address opens the night's jobs; a closing already on record still opens by its number.
     await page.goto(BASE + '/closing')
+    await expect(page).to_have_url(BASE + '/closeout')
+    await expect(page.get_by_role('button', name='Start closing')).to_have_count(0)
+    await page.goto(BASE + '/closing?closing_id=71')
     await expect(page.get_by_text('Store closing', exact=True)).to_be_visible()
-    await page.get_by_role('button', name='Start closing').click()
     await expect(page.get_by_text('Source completeness', exact=True)).to_be_visible()
     await expect(page.get_by_text('Cash activity', exact=True)).to_be_visible()
     await expect(page.get_by_text('Cash count', exact=True)).to_be_visible()
@@ -175,9 +157,12 @@ async def permission_and_zoom_checks(browser):
     context, page = await context_with_api(
         browser, {'mode': 'data', 'api_payload': api_payload}, auth={'role': 'viewer'},
     )
-    await page.goto(BASE + '/sales/entry')
-    await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_be_visible()
-    await page.goto(BASE + '/closing')
+    # The store computer has neither screen: the old addresses take it home, and a closing record stays closed to it.
+    for old in ('/sales/entry', '/closing'):
+        await page.goto(BASE + old)
+        await expect(page).to_have_url(BASE + '/')
+        await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_have_count(0)
+    await page.goto(BASE + '/closing?closing_id=71')
     await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_be_visible()
     await context.close()
 
@@ -217,137 +202,7 @@ async def manager_review_checks(browser):
     await context.close()
 
 
-async def payment_retry_checks(browser):
-    state = {'mode': 'data', 'api_payload': api_payload,
-             'status_for_path': {'/api/sale-documents/41/payments':
-                                 (503, {'error': 'payment save interrupted'})}}
-    context, page = await context_with_api(
-        browser, state, viewport={'width': 768, 'height': 900}, auth={'role': 'manager'},
-    )
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.evaluate("""history.pushState({...history.state, idx: history.state.idx + 1}, '', '/future'); history.back()""")
-    await page.wait_for_url(BASE + '/sales/entry')
-    await page.get_by_label('Receipt or order reference').fill('PAYMENT-RETRY')
-    await page.get_by_label('Product').click()
-    await page.get_by_text('Store Day Product', exact=True).last.click()
-    await page.get_by_label('Quantity').fill('1')
-    await page.get_by_label('Actual collected total ($)').fill('20.00')
-    await page.get_by_label('Cash ($)').fill('20.00')
-    await page.get_by_role('button', name='Save draft').click()
-    await page.get_by_role('button', name='Record sale', exact=True).click()
-    await expect(page.get_by_text(
-        'Sale recorded; payment facts not confirmed.', exact=True)).to_be_visible()
-    retry = page.get_by_role('button', name='Retry payment save', exact=True)
-    await expect(retry).to_be_visible()
-    await expect(page.get_by_role('button', name='View sale', exact=True)).to_be_disabled()
-    dismissed_back = asyncio.Event()
-    async def dismiss_back(dialog):
-        await dialog.dismiss()
-        dismissed_back.set()
-    page.once('dialog', lambda dialog: asyncio.create_task(dismiss_back(dialog)))
-    await page.evaluate('history.back()')
-    await asyncio.wait_for(dismissed_back.wait(), timeout=2)
-    await expect(retry).to_be_visible()
-    assert page.url == BASE + '/sales/entry'
-    dismissed_forward = asyncio.Event()
-    async def dismiss_forward(dialog):
-        await dialog.dismiss()
-        dismissed_forward.set()
-    page.once('dialog', lambda dialog: asyncio.create_task(dismiss_forward(dialog)))
-    await page.evaluate('history.forward()')
-    await asyncio.wait_for(dismissed_forward.wait(), timeout=2)
-    await expect(retry).to_be_visible()
-    assert page.url == BASE + '/sales/entry'
-    state['status_for_path'].pop('/api/sale-documents/41/payments')
-    await retry.click()
-    await expect(page.get_by_text('Sale recorded', exact=True)).to_be_visible()
-    posts = [request for request in state['requests']
-             if request['path'] == '/api/sale-documents/41/post']
-    payments = [request for request in state['requests']
-                if request['path'] == '/api/sale-documents/41/payments']
-    assert len(posts) == 1, posts
-    assert len(payments) == 2, payments
-    assert payments[0]['post_data'] == payments[1]['post_data']
-    assert payments[0]['idempotency_key'] == payments[1]['idempotency_key']
-    await context.close()
-
-
 async def sale_safety_checks(browser):
-    state = {'mode': 'data', 'api_payload': api_payload}
-    context, page = await context_with_api(browser, state, auth={'role': 'manager'})
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.get_by_label('Receipt or order reference').fill('ZERO-UNKNOWN')
-    await page.get_by_label('Product').click()
-    await page.get_by_text('Store Day Product', exact=True).last.click()
-    await page.get_by_label('Actual tax ($)').fill('0.00')
-    await page.get_by_label('Actual collected total ($)').fill('0.00')
-    await page.get_by_label('Cash ($)').fill('0.00')
-    await page.get_by_role('button', name='Save draft').click()
-    body = next(request['post_data'] for request in state['requests']
-                if request['path'] == '/api/sale-documents')
-    assert body['subtotal_cents'] is None and body['source_tax_cents'] == 0
-    assert body['gross_cents'] is None and body['collected_cents'] == 0
-    await expect(page.get_by_text('Unknown', exact=True).first).to_be_visible()
-    await expect(page.get_by_text('cash · $0.00', exact=True)).to_be_visible()
-    await context.close()
-
-    state = {'mode': 'data', 'api_payload': api_payload}
-    context, page = await context_with_api(browser, state, auth={'role': 'manager'})
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.get_by_label('Receipt or order reference').fill('OVERFLOW')
-    await page.get_by_label('Product').click()
-    await page.get_by_text('Store Day Product', exact=True).last.click()
-    await page.get_by_label('Quantity').fill('2')
-    await page.get_by_label('Actual unit price ($)').fill('90071992547409.91')
-    await page.get_by_role('button', name='Save draft').click()
-    await expect(page.get_by_text('Calculated sale total is too large.', exact=True)).to_be_visible()
-    assert not [request for request in state['requests']
-                if request['path'] == '/api/sale-documents' and request['method'] == 'POST']
-    await context.close()
-
-    state = {'mode': 'data', 'api_payload': api_payload,
-             'status_for_path': {'/api/sale-documents':
-                                 (503, {'error': 'draft response lost'})}}
-    context, page = await context_with_api(browser, state, auth={'role': 'manager'})
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.get_by_label('Receipt or order reference').fill('STORE-GUARD')
-    await page.get_by_label('Product').click()
-    await page.get_by_text('Store Day Product', exact=True).last.click()
-    await page.get_by_role('button', name='Save draft').click()
-    await expect(page.get_by_role('button', name='Retry draft save', exact=True)).to_be_visible()
-    await page.locator('select').first.select_option('MK')
-    await expect(page.get_by_text('Resolve or acknowledge the unconfirmed sale request before changing stores.', exact=True)).to_be_visible()
-    await expect(page.get_by_role('button', name='Retry draft save', exact=True)).to_be_visible()
-    assert await page.locator('select').first.input_value() == 'DT'
-    await context.close()
-
-    def scoped_products(path, query, request):
-        if path == '/api/stock':
-            item = dict(PRODUCT)
-            item.update({'id': 2, 'product_id': 2, 'jizhanming': 'MK Product', 'name_cn_en': 'MK Product'})
-            return {'items': [item], 'total': 1} if 'store_code=MK' in query else {'items': [PRODUCT], 'total': 1}
-        return api_payload(path, query, request)
-
-    state = {'mode': 'data', 'api_payload': scoped_products, 'delay_dt': True}
-    context, page = await context_with_api(browser, state, auth={'role': 'manager'})
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.locator('select').first.select_option('MK')
-    await page.get_by_label('Product').click()
-    await expect(page.get_by_text('MK Product', exact=True).last).to_be_visible()
-    await page.wait_for_timeout(700)
-    await expect(page.get_by_text('Store Day Product', exact=True)).to_have_count(0)
-    await context.close()
-
     state = {'mode': 'data', 'api_payload': api_payload,
              'get_status_for_path': {'/api/payment-evidence/81/content':
                                      (403, {'error': 'Evidence access denied'})},
@@ -431,36 +286,6 @@ async def sale_safety_checks(browser):
         await allocate.click()
     assert (await sent.value).post_data_json['mappings'] == [
         {'line_no': 1, 'product_id': 5, 'open_set_id': None, 'fresh_set': None, 'loose_boxes': True}]
-    await context.close()
-
-    # 补录 Record sale asks the same question before it saves the draft.
-    def box_entry_payload(path, query, request):
-        if path == '/api/stock':
-            return {'items': [BOX], 'total': 1}
-        if path == '/api/sale-documents/box-options':
-            return BOX_OPTIONS
-        return api_payload(path, query, request)
-
-    state = {'mode': 'data', 'api_payload': box_entry_payload}
-    context, page = await context_with_api(browser, state, auth={'role': 'manager'})
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.get_by_label('Receipt or order reference').fill('BOXES-7')
-    await page.get_by_label('Product').click()
-    await page.get_by_text('Series Box · Blind box', exact=True).last.click()
-    await page.get_by_label('Quantity').fill('7')
-    await expect(page.get_by_text('Where did these 7 boxes come from?', exact=False)).to_be_visible()
-    await page.get_by_role('button', name='Save draft').click()
-    await expect(page.get_by_text('Say where the blind boxes came from', exact=False)).to_be_visible()
-    assert not [item for item in state['requests'] if item['path'] == '/api/sale-documents' and item['method'] == 'POST']
-    await page.get_by_role('button', name=re.compile('From an opened set')).click()  # the one opened set
-    async with page.expect_request(lambda item: item.url.endswith('/api/sale-documents') and item.method == 'POST') as sent:
-        await page.get_by_role('button', name='Save draft').click()
-    line = (await sent.value).post_data_json['lines'][0]
-    assert (line['open_set_id'], line['fresh_set'], line['loose_boxes']) == (31, None, False), line
-    await expect(page.get_by_text('Draft saved', exact=True)).to_be_visible()
-    await expect(page.get_by_text('From an opened set #31', exact=True)).to_be_visible()
     await context.close()
 
 
@@ -805,20 +630,6 @@ async def report_checks(browser):
     assert 'page=' not in export_query and 'page_size=' not in export_query
     await context.close()
 
-    context, page = await context_with_api(
-        browser, {'mode': 'data', 'api_payload': api_payload},
-        viewport={'width': 768, 'height': 900}, auth={'role': 'manager'},
-    )
-    await context.add_init_script("""localStorage.setItem('popcore_selected_store',
-      JSON.stringify({id:1,code:'DT',name:'Downtown',color:'#6366f1'}))""")
-    await page.goto(BASE + '/sales/entry')
-    await page.evaluate("document.documentElement.style.zoom='2'")
-    await expect(page.get_by_text('Enter completed sale', exact=True)).to_be_visible()
-    await page.get_by_label('Receipt or order reference').focus()
-    await page.keyboard.type('KEYBOARD-ENTRY')
-    await expect(page.get_by_label('Receipt or order reference')).to_have_value('KEYBOARD-ENTRY')
-    await context.close()
-
 
 async def closing_target_checks(browser):
     count_state = {'version': 1, 'status': 'draft', 'observed': 4}
@@ -914,7 +725,6 @@ async def main():
                     await staff_flow(browser, viewport)
                 await permission_and_zoom_checks(browser)
                 await manager_review_checks(browser)
-                await payment_retry_checks(browser)
                 await sale_safety_checks(browser)
                 await closing_resume_checks(browser)
                 await owner_rule_checks(browser)

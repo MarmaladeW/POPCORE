@@ -4,7 +4,7 @@ import {
   Switch, message, Checkbox, Alert, DatePicker,
 } from 'antd'
 import dayjs from 'dayjs'
-import { AlertTriangle, ChevronLeft, ChevronRight, Pipette, Plus, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Pipette, Plus, RefreshCw, Search } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useHasRole } from '../../auth/useRole'
@@ -571,7 +571,7 @@ function UserDetail({
   </div>
 }
 
-export default function UsersPage({ embedded = false }: { embedded?: boolean }) {
+export default function UsersPage() {
   const isAdmin   = useHasRole('admin')
   const { user: me } = useAuth0()
   const isMobile  = useIsMobile()
@@ -855,12 +855,11 @@ export default function UsersPage({ embedded = false }: { embedded?: boolean }) 
   const showDetailOnly = isMobile && !!selected
   const selectedName = selected ? (empStoreMap[selected.id]?.name || selected.username) : ''
 
-  const header = embedded ? null
-    : showDetailOnly
-      ? <PageHeader title={selectedName} sub="员工 Users" back={{ label: '员工', to: '/users' }} />
-      : isMobile
-        ? <PageHeader title="员工" sub={`Users · ${users.length} 个账户 · 只有管理员`} />
-        : <PageHeader title="员工" sub={`Users · ${users.length} 个账户 · 只有管理员`} actions={actions} />
+  const header = showDetailOnly
+    ? <PageHeader title={selectedName} sub="员工 Users" back={{ label: '员工', to: '/users' }} />
+    : isMobile
+      ? <PageHeader title="员工" sub={`Users · ${users.length} 个账户 · 只有管理员`} />
+      : <PageHeader title="员工" sub={`Users · ${users.length} 个账户 · 只有管理员`} actions={actions} />
 
   const list = <section className="pc-users-list" aria-label="员工列表 People">
     <label className="pc-users-search">
@@ -877,16 +876,13 @@ export default function UsersPage({ embedded = false }: { embedded?: boolean }) 
   </section>
 
   const detail = selected && <section className="pc-users-detail" aria-label={`${selectedName} 详情 Details`}>
-    {isMobile && embedded && <button type="button" className="pc-users-back" onClick={closeDetail}>
-      <ChevronLeft className="h-4 w-4" aria-hidden="true" />员工 Users
-    </button>}
     <UserDetail
       key={selected.id}
       user={selected}
       entry={empStoreMap[selected.id]}
       isSelf={me?.sub === selected.id}
       isMobile={isMobile}
-      showName={!isMobile || embedded}
+      showName={!isMobile}
       stores={storeRows}
       operations={operations}
       view={view}
@@ -911,7 +907,7 @@ export default function UsersPage({ embedded = false }: { embedded?: boolean }) 
   return (
     <div className="pc-users">
       {header}
-      {(embedded || isMobile) && !showDetailOnly && <div className="pc-users-actions">{actions}</div>}
+      {isMobile && !showDetailOnly && <div className="pc-users-actions">{actions}</div>}
       {accessError && <Alert type="error" showIcon message={accessError} style={{ marginBottom: 16 }}
         action={<Button variant="outline" disabled={accessSaving} onClick={() => void loadAccess()}>Retry access</Button>} />}
 

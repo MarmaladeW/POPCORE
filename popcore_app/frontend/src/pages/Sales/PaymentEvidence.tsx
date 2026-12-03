@@ -68,7 +68,7 @@ export default function PaymentEvidencePage() {
   if (saved) {
     return <Result status="success" title="Evidence saved for review"
       subTitle={`Private attachment #${saved}. Payment verification remains separate.`}
-      extra={<Button onClick={() => navigate(Number.isInteger(saleId) && saleId > 0 ? `/sales/documents/${saleId}` : '/sales/entry')}>Back to sale</Button>} />
+      extra={<Button onClick={() => navigate(Number.isInteger(saleId) && saleId > 0 ? `/sales/documents/${saleId}` : '/checkout')}>Back to sale</Button>} />
   }
   return (
     <div style={{ maxWidth: 600, margin: '0 auto' }}>

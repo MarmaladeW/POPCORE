@@ -15,6 +15,7 @@ interface InitialProduct {
   jizhanming: string
   sku: string
   product_type?: string
+  stock_form?: string | null
   boxes_per_dan?: number | null
 }
 
@@ -49,7 +50,8 @@ export default function RestockModal({ open, onClose, onDone, initialProduct }: 
   const [newQty, setNewQty] = useState<number>(0)
   const [location, setLoc]  = useState<'upstairs' | 'instore'>('upstairs')
 
-  const isBlindBox = product?.product_type === '盲盒'
+  // A blind box by its stock form; a product with none yet, by its 类型 as before.
+  const isBlindBox = product?.stock_form ? product.stock_form === 'random_box' : product?.product_type === '盲盒'
   const bpd: number = (isBlindBox && product?.boxes_per_dan) ? product.boxes_per_dan : 1
 
   // Total qty in base unit (盒 for blind box, units for non-blind box)
@@ -363,7 +365,7 @@ export default function RestockModal({ open, onClose, onDone, initialProduct }: 
           />
           {product && (
             <div style={{ fontSize: 11, color: '#9ca3af', background: '#f9fafb', borderRadius: 6, padding: '4px 10px' }}>
-              {product.product_type === '盲盒'
+              {isBlindBox
                 ? `盲盒 · ${product.boxes_per_dan ?? '?'}盒/端`
                 : `非盲盒 · ${product.product_type || '—'}`}
             </div>

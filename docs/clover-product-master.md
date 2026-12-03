@@ -38,7 +38,7 @@ by item ID when present, else by exact name, so a later rename is recognised by 
   never re-points it). A row loads only when its legacy id still has the same 记账名 and name; an
   unknown or ambiguous Clover name loads as undecided with a note. Rows already edited or applied in
   the app are left alone (`--replace` overwrites edits, never applied rows).
-- Products → **Clover matching** (`/products/clover-matching`, manager) lists every row with its
+- **Clover matching** (`/products/clover-matching`, manager; no longer a Products tab since popcore-work#211, linked from 销售 → 名称 Names) lists every row with its
   status (no decision, ready, keep, applied, old product gone). Changing a decision saves at once and
   marks the row "edited here". Nothing merges until a manager selects ready rows and applies them;
   each row then runs the same merge as the script in its own transaction and records who applied it

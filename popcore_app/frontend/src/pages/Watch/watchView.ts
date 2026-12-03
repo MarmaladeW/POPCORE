@@ -9,9 +9,14 @@ export const kindLabels: Record<WatchKind, { zh: string; en: string }> = {
 }
 
 // Where to go to look into one alert.
-export const kindLinks: Record<WatchKind, string> = {
+const kindLinks: Record<WatchKind, string> = {
   stock_loss: '/stock/loss', count_gap: '/count', cash_gap: '/sales', floor_short: '/sales/report-stock', sync_stuck: '/website',
 }
+// 历史日报, 日报库存核对 and 网站 are the admin's pages (docs/access-rules.md). Nobody is shown a link they cannot open:
+// a 店长 reads those lines as they are, with no 查看 button.
+const adminPages: WatchKind[] = ['cash_gap', 'floor_short', 'sync_stuck']
+export const kindLink = (kind: WatchKind, admin: boolean): string | undefined =>
+  admin || !adminPages.includes(kind) ? kindLinks[kind] : undefined
 
 // Open alerts in two groups: what needs a look, and what Claude thought looked normal (shown folded, never hidden).
 export function splitAlerts(alerts: WatchAlert[]) {

@@ -8,6 +8,7 @@ product is in. It closes by itself when a saved count covers that product at tha
 without a section count) or an approved inventory count. A manager can also take a mark off. Closed marks are kept
 with who counted it and when, so a notice can show its mark was counted.
 """
+import product_dex
 from inventory_commands import InventoryConflict, InventoryError, InventoryValidationError, require_inventory_access
 from validation import read_int
 
@@ -41,6 +42,7 @@ def _shown(con, rows):
                                ORDER BY CASE WHEN image_type='general' THEN 0 ELSE 1 END, id LIMIT 1""",
                             (row['product_id'],)).fetchone()
         row['image'] = image[0] if image else None
+        row['image_url'] = product_dex.picture(con, row['product_id'])  # shown when nothing was uploaded
     return rows
 
 
