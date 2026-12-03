@@ -22,6 +22,7 @@ export interface CountMark {
   closed_by: string | null
   closed_at: string | null
   image: string | null
+  image_url?: string | null  // the 图鉴 Dex picture, shown when no file was uploaded
 }
 
 export interface MarkResult { added: string[]; already: string[]; marks: CountMark[] }

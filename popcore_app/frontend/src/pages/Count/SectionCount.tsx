@@ -90,7 +90,7 @@ export default function SectionCountPage() {
           <ul className="pc-count-results">
             {marked.map(({ place, card }) => <li key={`${place.id}:${card.product_id}`}>
               <button type="button" onClick={() => openCard(place, card)}>
-                <InventoryPhoto filename={card.image} name={card.title} />
+                <InventoryPhoto filename={card.image} url={card.image_url} name={card.title} />
                 <span className="pc-count-result-text"><strong>{card.title}</strong>
                   <small><MarkFlag>{placeName(place.code, place.name)}</MarkFlag></small><small>{marksLine(card)}</small></span>
                 <CardDone card={card} />
@@ -105,7 +105,7 @@ export default function SectionCountPage() {
           <ul className="pc-count-results">
             {cards.map(card => <li key={card.product_id}>
               <button type="button" onClick={() => openCard(place, card)}>
-                <InventoryPhoto filename={card.image} name={card.title} />
+                <InventoryPhoto filename={card.image} url={card.image_url} name={card.title} />
                 <span className="pc-count-result-text"><strong>{card.title}</strong>
                   <small>{[card.sku, card.added ? '架上找到 Found on the shelf' : null].filter(Boolean).join(' · ')}</small></span>
                 <CardDone card={card} />
@@ -159,7 +159,7 @@ function FoundOnShelf({ storeCode, onOpen }: { storeCode: string; onOpen: (place
     {results && location && (results.length ? <ul className="pc-count-results">
       {results.map(result => <li key={result.product_id}>
         <button type="button" onClick={() => { setQuery(''); onOpen(location.id, location.code, result.product_id) }}>
-          <InventoryPhoto filename={result.image} name={result.title} />
+          <InventoryPhoto filename={result.image} url={result.image_url} name={result.title} />
           <span className="pc-count-result-text"><strong>{result.title}</strong><small>{result.sku}</small></span>
         </button>
       </li>)}

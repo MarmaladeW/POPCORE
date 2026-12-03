@@ -176,7 +176,7 @@ export default function RequestStep({ session, onRefresh, live = false }: Props)
               ? <ul className="pc-rq-results" aria-label="系列 Series">
                 {results.map(result => <li key={result.product_id}>
                   <button type="button" onClick={() => setOpenId(result.product_id)}>
-                    <InventoryPhoto filename={result.image} name={result.title} />
+                    <InventoryPhoto filename={result.image} url={result.image_url} name={result.title} />
                     <span className="pc-rq-result-text">
                       <strong>{result.title}</strong>
                       <small>{[result.sku, kindOf(result)].filter(Boolean).join(' · ')}</small>
