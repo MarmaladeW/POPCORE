@@ -1,4 +1,5 @@
-"""User access checkboxes with real Flask APIs, disposable data and mocked Auth0."""
+"""员工 store access (the 在这家店 pick, 库存查看, the store computer tick) with real Flask APIs, disposable data and
+mocked Auth0."""
 import asyncio
 from contextlib import closing
 from datetime import date, timedelta
@@ -27,13 +28,39 @@ async def pick(page, name):
     await page.get_by_role('region', name='员工列表 People').get_by_role('button').filter(has_text=re.compile(rf'\b{name}\b')).click()
 
 
+# 在这家店 (owner, 2026-12-02, popcore-work#212): one pick per store instead of a 排班 tick and a 门店操作 tick.
+NONE, BOTH, OPS = '不在 Not here', '排班 + 操作 Schedule + operations', '只操作 Operations only'
+MISSING = BOTH + '：还没有门店操作，点一下补上 · Operations missing, tap to add'
+
+
+def choice(page, who, code, option=None):
+    group = page.get_by_role('radiogroup', name=f'{who}: {code} 在这家店 At this store', exact=True)
+    return group.get_by_role('radio', name=option, exact=True) if option else group
+
+
+def saved(case, subject='fixture|worker'):
+    """What is stored for one account: its 排班 stores, 门店操作权限 and 库存查看, as store codes."""
+    with closing(case.connect()) as con:
+        codes = lambda sql: sorted(row[0] for row in con.execute(sql, (subject,)))
+        return (codes("""SELECT s.code FROM employee_stores es JOIN employees e ON e.id=es.employee_id
+                         JOIN stores s ON s.id=es.store_id WHERE e.auth0_id=?"""),
+                codes('SELECT s.code FROM inventory_access a JOIN stores s ON s.id=a.store_id WHERE a.auth0_sub=?'),
+                codes('SELECT s.code FROM inventory_viewers v JOIN stores s ON s.id=v.store_id WHERE v.auth0_sub=?'))
+
+
 async def check(browser, case):
-    state = {'fail_read': False, 'fail_write': False}
+    state = {'fail_read': False, 'fail_write': False, 'writes': []}
+    with closing(case.connect()) as con:
+        # Admin and Worker have signed in (a schedule record each); Staff and Counter never have.
+        con.executemany('INSERT INTO employees(auth0_id, name) VALUES (?, ?)',
+                        [('fixture|admin', 'Admin'), ('fixture|worker', 'Worker')])
+        con.commit()
     context, page = await context_with_api(browser, {'mode': 'data'}, auth={'role': 'admin'})
     await context.add_init_script("localStorage.setItem('popcore_selected_store',JSON.stringify({id:1,code:'DT',name:'Downtown'}))")
     async def users(route):
         await route.fulfill(json=[{'id': 'fixture|admin', 'username': 'Admin', 'role': 'admin', 'is_active': 1},
                                  {'id': 'fixture|staff', 'username': 'Staff', 'role': 'staff', 'is_active': 1},
+                                 {'id': 'fixture|worker', 'username': 'Worker', 'role': 'staff', 'is_active': 1},
                                  {'id': 'fixture|counter', 'username': 'Counter', 'role': 'viewer', 'is_active': 1}])
     async def api(route):
         parsed = urlparse(route.request.url)
@@ -41,6 +68,8 @@ async def check(browser, case):
         if parsed.path == '/api/inventory/access' and method == 'GET' and state['fail_read']:
             await route.fulfill(status=503, json={'error': 'Access service unavailable'})
             return
+        if method != 'GET':
+            state['writes'].append((method, parsed.path))
         with patch('auth._decode_token', return_value={'sub': 'fixture|admin', 'https://popcore/role': 'admin'}):
             response = case.client.open(parsed.path + ('?' + parsed.query if parsed.query else ''), method=method,
                 headers=case.headers('admin'), json=route.request.post_data_json if route.request.post_data else None)
@@ -52,6 +81,7 @@ async def check(browser, case):
     await page.route(BASE + '/api/users', users)
     await page.route(BASE + '/api/inventory/access', api)
     await page.route(BASE + '/api/inventory/viewers', api)
+    await page.route(re.compile(r'/api/employees/(\d+/)?stores$'), api)
     await page.route(BASE + '/api/today*', api)
     await page.goto(BASE + '/today')
     # Without store access Today shows only what is not tied to a store: no work lists, no access error.
@@ -63,44 +93,60 @@ async def check(browser, case):
     await expect(page.get_by_role('dialog').get_by_text('Promote trainee (optional)')).to_have_count(0)
     await expect(page.get_by_role('dialog').get_by_label('用户名')).to_be_visible()
     await page.get_by_role('button', name='取消', exact=True).click()
-    dt = page.get_by_role('checkbox', name='Admin: DT operations access', exact=True)
-    staff_dt = page.get_by_role('checkbox', name='Staff: DT operations access', exact=True)
-    await expect(dt).not_to_be_checked()
+    dt, dt_none = choice(page, 'Admin', 'DT', OPS), choice(page, 'Admin', 'DT', NONE)
+    await expect(dt_none).to_be_checked()
     await dt.click()
     await expect(dt).to_be_checked()
+    await expect(page.get_by_text('DT 只操作 · 已保存 Saved', exact=True)).to_be_visible()
+    assert saved(case, 'fixture|admin') == ([], ['DT'], []), saved(case, 'fixture|admin')
+    # Someone who has never signed in has no schedule record: 不在 or 只操作 only.
     await pick(page, 'Staff')
-    await expect(staff_dt).not_to_be_checked()
+    await expect(choice(page, 'Staff', 'DT').get_by_role('radio')).to_have_count(2)
+    await expect(choice(page, 'Staff', 'DT', NONE)).to_be_checked()
+    await expect(choice(page, 'Staff', 'DT', BOTH)).to_have_count(0)
     await pick(page, 'Admin')
     await page.goto(BASE + '/today')
     await expect(page.get_by_role('region', name='Store tasks')).to_be_visible()
     await expect(page.get_by_text('No inventory store access', exact=True)).to_have_count(0)
+    # An existing 只操作 survives being looked at: opening people, closing them and loading the page again saves
+    # nothing and leaves what is stored as it was.
+    writes = len(state['writes'])
+    for width in (1440, 390):
+        await page.set_viewport_size({'width': width, 'height': 980})
+        await page.goto(BASE + '/users')
+        for name in ('Worker', 'Admin'):
+            await pick(page, name)
+            if width < 768 and name == 'Worker':
+                await page.go_back()
+        await expect(dt).to_be_checked()
+        await expect(choice(page, 'Admin', 'MK', NONE)).to_be_checked()
+    assert len(state['writes']) == writes, state['writes'][writes:]
+    assert saved(case, 'fixture|admin') == ([], ['DT'], []), saved(case, 'fixture|admin')
+    await page.set_viewport_size({'width': 1280, 'height': 800})
     await page.goto(BASE + '/users')
     await expect(dt).to_be_checked()
-    await dt.click()
-    await expect(dt).not_to_be_checked()
+    await dt_none.click()
+    await expect(dt_none).to_be_checked()
     state['fail_read'] = True
     await page.get_by_role('button', name='刷新', exact=True).click()
     await expect(page.get_by_role('alert')).to_contain_text('Access service unavailable')
-    await expect(dt).to_have_count(0)
+    await expect(choice(page, 'Admin', 'DT')).to_have_count(0)
     state['fail_read'] = False
     await page.get_by_role('button', name='Retry access', exact=True).click()
-    await expect(dt).not_to_be_checked()
+    await expect(dt_none).to_be_checked()
     state['fail_write'] = True
     await dt.click()
     await expect(page.get_by_text('Could not confirm access change', exact=True)).to_be_visible()
     await expect(dt).to_be_checked()
     state['fail_write'] = False
-    await dt.click()
-    await expect(dt).not_to_be_checked()
-    for width in (1440, 390):
-        await page.set_viewport_size({'width': width, 'height': 980})
-        if width < 768:
-            await pick(page, 'Admin')
-        await expect(dt).to_be_visible()
-        assert await page.evaluate('document.body.scrollWidth') <= width + 2
-        await page.screenshot(path=OUT/f'users-{width}.png', full_page=True, animations='disabled')
+    await dt_none.click()
+    await expect(dt_none).to_be_checked()
     with closing(case.connect()) as con:
         assert con.execute('SELECT COUNT(*) FROM inventory_access').fetchone()[0] == 0
+    await store_pick(page, case)
+    with closing(case.connect()) as con:
+        for table in ('inventory_access', 'inventory_viewers', 'employee_stores'):
+            assert con.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0] == 0, table
     await store_computer(page, case)
     await page.goto(BASE + '/today')
     # Without store access Today shows only what is not tied to a store: no work lists, no access error.
@@ -113,7 +159,96 @@ async def check(browser, case):
         await page.goto(BASE + '/users')
         await expect(page.get_by_text('这一页没有对你开放', exact=True)).to_be_visible()
         await expect(page.get_by_role('checkbox')).to_have_count(0)
+        await expect(page.get_by_role('radio')).to_have_count(0)
         await context.close()
+
+
+async def store_pick(page, case):
+    """在这家店 for someone with a schedule record: 不在 / 排班 + 操作 / 只操作, saved at once into the two lists it
+    replaces; 库存查看 stays its own tick."""
+    none, both, ops = (choice(page, 'Worker', 'DT', option) for option in (NONE, BOTH, OPS))
+    view = page.get_by_role('checkbox', name='Worker: DT inventory view', exact=True)
+    for width in (1440, 390):
+        await page.set_viewport_size({'width': width, 'height': 980})
+        await page.goto(BASE + '/users')
+        await pick(page, 'Worker')
+        await expect(page.get_by_role('columnheader', name='在这家店 At this store')).to_be_visible()
+        for gone in ('Worker: DT scheduling', 'Worker: DT operations access'):
+            await expect(page.get_by_label(gone, exact=True)).to_have_count(0)
+        await expect(choice(page, 'Worker', 'DT').get_by_role('radio')).to_have_count(3)
+        await expect(none).to_be_checked()
+        # 排班 gives 门店操作 at the same store; nothing at the other store, and no 库存查看.
+        await both.click()
+        await expect(both).to_be_checked()
+        await expect(page.get_by_text('DT 排班 + 操作 · 已保存 Saved', exact=True)).to_be_visible()
+        assert saved(case) == (['DT'], ['DT'], []), saved(case)
+        await expect(choice(page, 'Worker', 'MK', NONE)).to_be_checked()
+        await view.click()
+        await expect(view).to_be_checked()
+        # 只操作 takes the schedule away and keeps the grant; back again; the 库存查看 tick is never touched.
+        await ops.click()
+        await expect(ops).to_be_checked()
+        assert saved(case) == ([], ['DT'], ['DT']), saved(case)
+        await both.click()
+        await expect(both).to_be_checked()
+        assert saved(case) == (['DT'], ['DT'], ['DT']), saved(case)
+        await expect(page.locator('.pc-ud-pick [data-warn]')).to_have_count(0)
+        # Compact: rows about 40 px, nothing to tap under 36 px, no text under 11 px, nothing wider than the screen.
+        sizes = await page.evaluate("""() => {
+          const table = document.querySelector('.pc-ud-stores--pick'), box = el => el.getBoundingClientRect()
+          const text = [...table.querySelectorAll('*'), table.parentElement.querySelector('.pc-ud-hint')]
+            .filter(el => [...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()))
+          return {rows: [...table.querySelectorAll('tbody tr')].map(row => box(row).height),
+                  taps: [...table.querySelectorAll('.pc-ud-pick button, .ant-checkbox-wrapper')].map(el => Math.min(box(el).height, box(el).width)),
+                  fonts: text.map(el => parseFloat(getComputedStyle(el).fontSize))}
+        }""")
+        assert len(sizes['rows']) >= 2 and all(height <= 42 for height in sizes['rows']), sizes
+        assert len(sizes['taps']) >= 8 and min(sizes['taps']) >= 36, sizes
+        assert min(sizes['fonts']) >= 11, sizes
+        assert await page.evaluate('document.body.scrollWidth') <= width + 2
+        await page.screenshot(path=OUT/f'users-{width}.png', full_page=True, animations='disabled')
+        # 不在: the schedule first, then the grant. 库存查看 is cleared by its own tick only.
+        await none.click()
+        await expect(none).to_be_checked()
+        assert saved(case) == ([], [], ['DT']), saved(case)
+        await view.click()
+        await expect(view).not_to_be_checked()
+        assert saved(case) == ([], [], []), saved(case)
+    await page.set_viewport_size({'width': 1280, 'height': 800})
+    # An older record, on the schedule without 门店操作: shown as 排班 + 操作 with a mark, unchanged by being looked at;
+    # a tap gives what is missing.
+    with closing(case.connect()) as con:
+        mk = con.execute("SELECT id FROM stores WHERE code='MK'").fetchone()[0]
+        con.execute("""INSERT INTO employee_stores(employee_id, store_id)
+                       SELECT id, ? FROM employees WHERE auth0_id='fixture|worker'""", (mk,))
+        con.commit()
+    await page.goto(BASE + '/users')
+    await pick(page, 'Worker')
+    marked = choice(page, 'Worker', 'MK', MISSING)
+    await expect(marked).to_be_checked()
+    await expect(page.locator('.pc-ud-pick [data-warn] svg')).to_have_count(1)
+    assert saved(case) == (['MK'], [], []), saved(case)
+    await page.screenshot(path=OUT/'users-schedule-without-operations.png', full_page=True, animations='disabled')
+    await marked.click()
+    await expect(choice(page, 'Worker', 'MK', BOTH)).to_be_checked()
+    await expect(page.locator('.pc-ud-pick [data-warn]')).to_have_count(0)
+    assert saved(case) == (['MK'], ['MK'], []), saved(case)
+    # Someone else put them on DT's schedule since this page was read: 不在 from 只操作 only asks to take the grant
+    # away, the server keeps it, and the page shows what is really stored.
+    await ops.click()
+    await expect(ops).to_be_checked()
+    with closing(case.connect()) as con:
+        con.execute("""INSERT INTO employee_stores(employee_id, store_id)
+                       SELECT id, ? FROM employees WHERE auth0_id='fixture|worker'""", (case.store_id,))
+        con.commit()
+    await none.click()
+    await expect(page.get_by_text('先取消这家店的排班', exact=False)).to_be_visible()
+    await expect(both).to_be_checked()
+    assert saved(case) == (['DT', 'MK'], ['DT', 'MK'], []), saved(case)
+    for code in ('DT', 'MK'):
+        await choice(page, 'Worker', code, NONE).click()
+        await expect(choice(page, 'Worker', code, NONE)).to_be_checked()
+    assert saved(case) == ([], [], []), saved(case)
 
 
 async def store_computer(page, case):
