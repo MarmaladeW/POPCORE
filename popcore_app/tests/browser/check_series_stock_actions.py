@@ -86,8 +86,9 @@ async def open_set_checks(browser,width):
     await expect(page.get_by_text('Conversion list unavailable',exact=True)).to_be_visible()
     state['get_status_for_path']={}
     await page.get_by_role('button',name='Retry conversion list',exact=True).click()
-    await page.get_by_label('Reviewed conversion',exact=True).select_option('71')
-    await expect(page.get_by_label('Reviewed conversion',exact=True).locator('option[value="72"]')).to_have_count(0)
+    # A set has one size: it is said, not picked again (the other conversion is not this box's).
+    await expect(page.get_by_role('status').filter(has_text='1 端 = 9 盒')).to_be_visible()
+    await expect(page.get_by_label('Reviewed conversion',exact=True)).to_have_count(0)
     await page.get_by_label('Location',exact=True).select_option('1')
     await page.get_by_label('Purpose',exact=True).select_option('customer_tray')
     await page.get_by_label('Sets to open',exact=True).fill('1')
@@ -207,7 +208,7 @@ async def mounted_flask_checks(browser):
         await page.get_by_label('Stock details for Reviewed set',exact=True).click()
         await page.get_by_role('button',name='拆整端 Open sealed set',exact=True).click()
         await expect(page.get_by_role('dialog',name='Stock details',exact=True)).not_to_be_visible()
-        await page.get_by_label('Reviewed conversion',exact=True).select_option(str(conversion))
+        await expect(page.get_by_role('status').filter(has_text='1 端 = 6 盒')).to_be_visible()
         await page.get_by_label('Location',exact=True).select_option(str(fixture.floor))
         await page.get_by_label('Purpose',exact=True).select_option('customer_tray')
         await page.get_by_label('Reason',exact=True).fill('Open a reviewed six-box customer tray')

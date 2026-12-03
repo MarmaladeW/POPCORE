@@ -127,7 +127,8 @@ function SeriesDetail({ series, locations, manager, phone, onBack, onSaved }: {
     <div className="pc-panel">
       <header className="pc-panel-head"><h2><span>{series.name}</span> <small>{designs.length} 款确认款</small></h2>
         {series.product_id && <Link className="pc-btn" to={`/products?product_id=${series.product_id}`}>产品详情 Product</Link>}</header>
-      {manager && series.product_id && <SubItemAdd key={series.id} productId={series.product_id} canAddSealedSet={canAddSealedSet} onSaved={onSaved} />}
+      {manager && series.product_id && <SubItemAdd key={series.id} productId={series.product_id} canAddSealedSet={canAddSealedSet}
+        boxesPerSet={owner?.boxes_per_dan} onSaved={onSaved} />}
       <div className="pc-ser-table-wrap"><table className="pc-ser-table">
         <thead><tr><th>#</th><th>款式 Design</th><th>SKU</th><th>库存身份</th>{locations.map(location => <th key={location.id} className={isBack(location.code) ? 'pc-ser-num pc-kraft-cell' : 'pc-ser-num'}>{location.name}</th>)}<th className="pc-ser-num">合计</th></tr></thead>
         <tbody>

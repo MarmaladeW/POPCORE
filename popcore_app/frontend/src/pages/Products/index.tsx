@@ -47,7 +47,7 @@ interface Product {
   hidden_count?: string
   hidden_has_small?: number
   hidden_has_large?: number
-  stock_form?: 'sealed_set' | 'random_box' | 'confirmed_design' | 'piece' | null
+  stock_form?: 'sealed_set' | 'random_box' | 'confirmed_design' | 'ordinary' | null
   stock_unit?: 'set' | 'box' | 'piece' | null
   identity_status?: 'unverified' | 'verified'
   sub_item_count?: number
@@ -220,6 +220,8 @@ export default function ProductsPage() {
   const [exporting,      setExporting]      = useState(false)
   const [editProduct,    setEditProduct]    = useState<Product | null>(null)
   const [modalOpen,      setModalOpen]      = useState(false)
+  // The open detail is read again after 编辑 Edit saves: its facts and its 子项 (a set the save made) are current.
+  const [detailVersion,  setDetailVersion]  = useState(0)
   const [imagesProduct,  setImagesProduct]  = useState<Product | null>(null)
   const [pasteOpen,      setPasteOpen]      = useState(false)
   const [identityExportOpen, setIdentityExportOpen] = useState(false)
@@ -618,7 +620,7 @@ export default function ProductsPage() {
           )}
         </div>
         {showPane && <ProductDetailPane
-          key={detailId}
+          key={`${detailId}:${detailVersion}`}
           productId={detailId!}
           stockTotal={stockMap ? stockMap.get(detailId!) ?? noStock : null}
           onClose={() => setDetailId(null)}
@@ -633,7 +635,7 @@ export default function ProductsPage() {
         open={modalOpen}
         product={editProduct}
         onClose={() => setModalOpen(false)}
-        onSaved={() => { setModalOpen(false); load() }}
+        onSaved={() => { setModalOpen(false); setDetailVersion(value => value + 1); load() }}
       />
       <HiddenImagesModal
         open={!!imagesProduct}

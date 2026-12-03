@@ -92,7 +92,16 @@ def sub_items(con, pid):
         return []
     return [row[0] for row in con.execute(
         """SELECT p.id FROM products p JOIN product_series s ON s.id=p.series_id
-           WHERE s.product_id=? AND p.id<>?""", (pid, pid))]
+           WHERE s.product_id=? AND p.id<>?""", (pid, pid))] + whole_sets(con, pid)
+
+
+def whole_sets(con, pid):
+    """A blind box's 整端: linked by its conversion, not by a series."""
+    if not isinstance(pid, int):
+        return []
+    return [row[0] for row in con.execute(
+        """SELECT DISTINCT c.source_product_id FROM product_conversions c JOIN products s ON s.id=c.source_product_id
+           WHERE c.target_product_id=? AND s.stock_form='sealed_set'""", (pid,))]
 
 
 def shifts(con, ids):
@@ -203,8 +212,11 @@ def _result_id(result, key='id'):
 
 # endpoint: what it may change, read the same way before (result None) and after the route.
 WATCH = {
-    'products.create_product': lambda con, view, body, result: products(con, [_result_id(result)]),
-    'products.update_product': lambda con, view, body, result: products(con, [view.get('pid')]),
+    # Saving 盒/端 on a blind box also makes or resizes its 整端 (inventory_catalog.save_set_size).
+    'products.create_product': lambda con, view, body, result: products(
+        con, [_result_id(result), *whole_sets(con, _result_id(result))]),
+    'products.update_product': lambda con, view, body, result: products(
+        con, [view.get('pid'), *sub_items(con, view.get('pid'))]),
     'products.patch_product_inventory_identity': lambda con, view, body, result: products(con, [view.get('pid')]),
     'products.edit_product_design': lambda con, view, body, result: products(con, [view.get('pid')]),
     'products.remove_product_design': lambda con, view, body, result: products(con, [view.get('pid')]),

@@ -19,6 +19,8 @@ export interface SeriesProduct {
   stock_unit: NativeUnit | null
   design_name: string | null
   identity_status: string
+  /** 盒/端: a blind box's boxes per sealed set, when typed. */
+  boxes_per_dan?: number | null
   image_filename?: string | null
   /** When the product was added (UTC); null for products added before times were recorded. */
   created_at?: string | null

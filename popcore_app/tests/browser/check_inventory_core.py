@@ -279,23 +279,25 @@ async def product_detail_checks(browser):
     await page.goto(BASE + '/products')
     table = page.locator('.ant-table')
     pane = page.get_by_role('complementary', name='Product detail')
-    modal = page.locator('.ant-modal').filter(has_text='Edit Product')
+    modal = page.locator('.ant-modal').filter(has_text='编辑产品 Edit product')
 
     # Random Box's edit dialog is closed before its inventory identity answers.
     await table.get_by_text('Random Box', exact=True).first.click()
     await pane.get_by_role('button', name='编辑 Edit').click()
-    await expect(modal.get_by_label('SKU')).to_have_value('RANDOM-1')
+    await expect(modal.get_by_label('POPCORE ID')).to_have_value('RANDOM-1')
     await modal.get_by_role('button', name='Cancel').click()
     # Sealed Set's dialog: an identity field typed before its own identity answers is kept, and Random Box's
     # late answer never reaches this form.
     await table.get_by_text('Sealed Set', exact=True).first.click()
     await pane.get_by_role('button', name='编辑 Edit').click()
-    await expect(modal.get_by_label('SKU')).to_have_value('SET-1')
-    await modal.get_by_label('Confirmed Design Name').fill('Typed while loading')
+    await expect(modal.get_by_label('POPCORE ID')).to_have_value('SET-1')
+    await modal.get_by_label('款式 Design name').fill('Typed while loading')
     await page.wait_for_timeout(2000)
-    await expect(modal.get_by_label('SKU')).to_have_value('SET-1')
-    await expect(modal.locator('.ant-form-item').filter(has_text='Stock Form').locator('.ant-select-selection-item')).to_have_text('Sealed set')
-    await expect(modal.get_by_label('Confirmed Design Name')).to_have_value('Typed while loading')
+    await expect(modal.get_by_label('POPCORE ID')).to_have_value('SET-1')
+    await expect(modal.locator('.ant-form-item').filter(has_text='形态 Stock form').locator('.ant-select-selection-item')).to_have_text('整端 Sealed set')
+    await expect(modal.get_by_label('款式 Design name')).to_have_value('Typed while loading')
+    # A sealed set's 盒/端 is its blind box's: its own window does not ask for it.
+    await expect(modal.get_by_label('盒/端 Boxes per set')).to_have_count(0)
     await modal.get_by_role('button', name='Cancel').click()
     assert not [r for r in state['requests'] if r['method'] != 'GET'], 'no product was saved'
 

@@ -63,7 +63,10 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
         && Number.isSafeInteger(conversion.version) && conversion.version>0 && target?.identity_status==='verified'
         && target.stock_form==='random_box' && target.stock_unit==='box' && target.series_id===product.series_id
     }) : []
-  const conversion = conversions.find(item=>item.id===conversionId)
+  // A set has one size: the newest review for its box (an older one stays for the documents made with it).
+  // One size is shown, not asked again; the picker is left for a set that really has more than one.
+  const sizes = conversions.filter(item=>!conversions.some(other=>other.target_product_id===item.target_product_id && other.version>item.version))
+  const conversion = sizes.length===1 ? sizes[0] : sizes.find(item=>item.id===conversionId)
   const targetProduct = opening ? products.find(candidate=>candidate.id===conversion?.target_product_id) : product
   const target = balanceAt(targetProduct,to?.id)
   const retained = product.open_sets?.filter(item=>item.location_id===fromId).reduce((sum,item)=>sum+item.remaining_qty,0)
@@ -104,10 +107,11 @@ export default function SeriesStockAction({kind,product,data,onClose,onSaved}:Pr
       {mutation.error&&!mutation.pending&&!denied&&<p>Close this drawer and refresh inventory if stock has changed before trying again.</p>}
       {opening&&loadError&&<Alert type="error" message={loadError} action={<Button disabled={locked} onClick={()=>setReload(value=>value+1)}>Retry conversion list</Button>}/>}
       {opening&&!identity&&!loadError&&<Skeleton active paragraph={{rows:2}}/>}
-      {opening&&identity&&!conversions.length&&<Alert type="warning" message="No reviewed conversion is available for a verified unidentified-box product in this series. Ask a manager to review the product conversion."/>}
+      {opening&&identity&&!sizes.length&&<Alert type="warning" message="No reviewed conversion is available for a verified unidentified-box product in this series. Ask a manager to review the product conversion."/>}
       <fieldset disabled={locked||denied}>
-        {opening&&<label>每端几盒 Set size<select aria-label="Reviewed conversion" value={conversionId||''} onChange={event=>setConversionId(Number(event.target.value)||undefined)} disabled={!conversions.length}>
-          <option value="">选每端几盒</option>{conversions.map(item=><option key={item.id} value={item.id}>1 set → {units(item.output_per_input,'box')} · {products.find(candidate=>candidate.id===item.target_product_id)?.name} · Review {item.version}</option>)}
+        {opening&&sizes.length===1&&conversion&&<p className="pc-series-set-size" role="status">1 端 = {conversion.output_per_input} 盒</p>}
+        {opening&&sizes.length>1&&<label>每端几盒 Set size<select aria-label="Reviewed conversion" value={conversionId||''} onChange={event=>setConversionId(Number(event.target.value)||undefined)}>
+          <option value="">选每端几盒</option>{sizes.map(item=><option key={item.id} value={item.id}>1 set → {units(item.output_per_input,'box')} · {products.find(candidate=>candidate.id===item.target_product_id)?.name} · Review {item.version}</option>)}
         </select></label>}
         <label>{opening?'在哪里 Place':'From location'}<select aria-label={opening?'Location':'From location'} value={fromId||''} onChange={event=>setFromId(Number(event.target.value)||undefined)}>
           <option value="">Choose a reviewed location</option>{locations.map(location=><option key={location.id} value={location.id}>{location.name}</option>)}
