@@ -82,6 +82,6 @@ export default function TradesPage() {
         </Form>}
       </Space>}
     </Card>
-    <Typography.Text type="secondary">Condition cases are reviewed separately and never issue a refund automatically. {manager && <Link to="/sales/entry">Prepare a sale</Link>}</Typography.Text>
+    <Typography.Text type="secondary">Condition cases are reviewed separately and never issue a refund automatically. {manager && <Link to="/checkout">Prepare a sale in 买单 Checkout</Link>}</Typography.Text>
   </Space></Spin>
 }

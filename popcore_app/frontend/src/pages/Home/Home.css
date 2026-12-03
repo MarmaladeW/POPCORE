@@ -66,7 +66,6 @@
 .pc-hm-links { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .pc-hm-links a { color: var(--text-secondary); font-size: 12.5px; line-height: 18.75px; text-decoration: none; }
 .pc-hm-links a:hover { color: var(--text-primary); }
-.pc-hm .pc-panel-head h2 a { border: 0; color: inherit; font-size: inherit; line-height: inherit; }
 .pc-desk-header-actions .pc-punch { min-height: 0; height: 52px; padding: 6px 12px; }
 .pc-desk-header-actions .pc-punch-text { width: 232px; }
 .pc-desk-header-actions .pc-punch-text strong { line-height: 20px; }
@@ -77,12 +76,15 @@
 .pc-hm-tasks > span:first-child { display: grid; flex: 1; min-width: 0; }
 .pc-hm-tasks strong { color: var(--text-primary); font-size: 13.5px; font-weight: 500; line-height: 19.575px; }
 .pc-hm-tasks small { color: var(--text-tertiary); font-size: 12px; line-height: 17.4px; }
+button.pc-hm-tasks { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.pc-hm-tasks-box { display: grid; gap: 8px; }
+.pc-hm-tasks-more { display: inline-flex; align-items: center; gap: 2px; color: var(--text-secondary); font-size: 12px; line-height: 17.4px; }
 .pc-hm-tasks-count { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); font-size: 13px; font-weight: 600; line-height: 18.85px; }
 
 @media (max-width: 1100px) {
   .pc-hm-grid { flex-direction: column; align-items: stretch; }
   .pc-hm-side { width: auto; }
-  /* Personal shifts stay first on Today and the manager home (Build 5 rule) when the columns stack. */
+  /* Personal shifts stay first on the staff and manager homes (Build 5 rule) when the columns stack. */
   .pc-hm-shifts-first .pc-hm-side { order: -1; }
 }
 @media (max-width: 767.98px) {

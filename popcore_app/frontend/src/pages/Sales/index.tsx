@@ -15,7 +15,7 @@ import {
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs, { Dayjs } from 'dayjs'
-import { BarChart, Bar, Cell, XAxis, Tooltip as RechartTooltip, ResponsiveContainer } from 'recharts'
+import { BarChart, Bar, Cell, XAxis, YAxis, Tooltip as RechartTooltip, ResponsiveContainer } from 'recharts'
 import client from '../../api/client'
 import type { ReportMetadata } from '../../api/matcher'
 import { cashDifference, hasReportNotes, REPORT_NOTE_SECTIONS } from './dailyReportReview'
@@ -78,6 +78,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
   const [sales,   setSales]   = useState<SaleRow[]>([])
   const [summary, setSummary] = useState<SummaryRow[]>([])
   const [loading, setLoading] = useState(false)
+  const [topOpen, setTopOpen] = useState(false)
   const [reportMetadata, setReportMetadata] = useState<ReportMetadata | null>(null)
   const [metadataScope, setMetadataScope] = useState('')
   const [metadataError, setMetadataError] = useState(false)
@@ -279,6 +280,10 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
   const totalCash    = sales.reduce((s, r) => s + r.qty_cash, 0)
   const totalSold    = sales.reduce((s, r) => s + r.qty_sold, 0)
 
+  // The day's ten best sellers by units (the separate day page showed this chart; the day opens here now).
+  const topTen = [...sales].sort((a, b) => b.qty_sold - a.qty_sold).slice(0, 10)
+    .map(row => ({ id: row.id, name: row.jizhanming || row.sku || '—', UnitsSold: row.qty_sold }))
+
   // Weekly bar chart data (last 7 days from summary)
   const weeklyData = summary.slice(0, 7).reverse().map(r => ({
     date: dayjs(r.date).format('D'), day: r.date,
@@ -368,8 +373,8 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
       {summary.map(row => <li key={row.date} className={row.date === dateStr ? 'pc-hist-day-current' : undefined}>
         <button type="button" disabled={busy || editing || !!pendingAdd} aria-current={row.date === dateStr ? 'date' : undefined} onClick={() => setDate(dayjs(row.date))}>
           <span><strong>{dayTitle(row.date)}</strong><small>{row.date}</small></span><b>{row.total_sold} 件</b>
+          <Icon name="right" size={14} />
         </button>
-        <Link to={`/sales/day/${row.date}`} aria-label={`Open the ${row.date} report`}><Icon name="right" size={14} /></Link>
       </li>)}
       {!summary.length && <li className="pc-quiet">No recorded dates yet.</li>}
     </ul>
@@ -590,6 +595,20 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
         <div><span>非 POS 件数 Non-POS</span><strong>{totalCash}</strong><small>电子支付</small></div>
         <div><span>估值 <span>Saved-price estimate</span></span><strong>{estimateValue}</strong><small>按保存的价格估算</small></div>
       </div>
+
+      {topTen.length > 0 && <details className="pc-panel pc-hist-top" open={topOpen} onToggle={event => setTopOpen(event.currentTarget.open)}>
+        <summary>销量前十 <small>Top 10 by units sold</small></summary>
+        {topOpen && <div className="pc-hist-chart-body">
+          <ResponsiveContainer width="100%" height={topTen.length * 26 + 28}>
+            <BarChart layout="vertical" aria-label="Bar chart of the ten products that sold the most units on this date" data={topTen} margin={{ top: 0, right: 16, left: 0, bottom: 0 }}>
+              <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#9aa1ab' }} axisLine={false} tickLine={false} />
+              <YAxis type="category" dataKey="name" width={isMobile ? 110 : 180} tick={{ fontSize: 11, fill: '#596273' }} axisLine={false} tickLine={false} interval={0} />
+              <RechartTooltip cursor={{ fill: '#f2f3f5' }} />
+              <Bar dataKey="UnitsSold" name="Units sold" maxBarSize={16} fill="#1f2328" isAnimationActive={false} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>}
+      </details>}
 
       {!isAll && metadataScope === `${sc}:${dateStr}` && (
         metadataError ? (

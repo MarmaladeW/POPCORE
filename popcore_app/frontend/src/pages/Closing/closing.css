@@ -80,8 +80,6 @@
 .pc-close-note { margin: 0; padding: 0 12px 8px; color: var(--text-tertiary); font-size: 11.5px; line-height: 1.5; }
 .pc-close-grid .pc-close-note { padding: 0; }
 .pc-close-inline { margin: 0 12px 8px; }
-.pc-close-start { max-width: 480px; }
-.pc-close-start form { padding: 12px; }
 
 @media (max-width: 1180px) {
   .pc-close-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

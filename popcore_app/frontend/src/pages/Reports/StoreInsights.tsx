@@ -14,7 +14,7 @@ import './storeInsights.css'
 
 const reasonLabels:Record<string,string>={out_of_stock:'Out of stock',replenish:'Replenish floor',condition:'Held or damaged stock',unverified:'Stock needs verification'}
 const failure=(cause:unknown)=>(cause as {_serverMessage?:string})?._serverMessage||'Unable to load store insights. Retry to check the selected period.'
-const productLink=(seriesId:number|null)=>seriesId?`/stock?series_id=${seriesId}`:'/stock/products'
+const productLink=(seriesId:number|null)=>seriesId?`/stock?series_id=${seriesId}`:'/stock'
 
 export default function StoreInsights() {
   const store=useAppStore(state=>state.selectedStore)

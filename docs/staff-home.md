@@ -4,6 +4,12 @@ Implemented locally on `codex/staff-home`, based on `codex/catalog-sales-rework`
 
 The staff entrance `/` offers 买单 (`/checkout`), 入店 (`/incoming`), 娃娃机 (`/claw`), and 汇总 (`/summary`). Managers and admins land on a store overview using the scoped Today review queues, with quick access to the same four actions. A 查看者 Viewer is the store computer's account (owner, 2026-11-24): it opens on 网站订单 Web orders, or on a 店铺电脑 page until an admin ticks a store for it, and has no Schedule (see docs/web-orders-board.md). Home, Checkout and Schedule stay in staff mobile navigation. Staff open Store tasks from Home at `/today`, including older unfinished goods work. Order history and completed-sale intake live under Checkout; closing lives under Summary; Products, Restock and Trades are reachable from Inventory.
 
+Since popcore-work#210 (2026-12-02) the addresses in this document that were replaced open the current screen:
+`/incoming`, `/incoming/display`, `/claw` and `/stock/claw` open 移货 (`/move`), which records arrivals, display pieces
+and the claw machine's 出奖 / 补货 as stock moves; `/today` opens the home, where staff see 我的班次 first and the whole
+待处理 list in place (on a phone, the 待处理 row opens it); 换现金 stays at `/checkout/cash-exchange`. The records the
+old forms made stay in 汇总. The paragraphs below describe those older forms as they were built.
+
 Special orders (`/special-orders`) is a separate Daily work page for customer-requested items. Staff record a free-text request, customer phone, total price, and each payment as a separate entry. Full payment is required before recording that the customer received the item. Managers and admins can always view the phone number; staff can view it only while assigned the `Cashier` position on that Toronto calendar day. Admins can correct creator/completer attribution and dates. These records do not post inventory, checkout, sale, closing, or Clover activity and are not tied to a store.
 
 The existing attendance component shows the employee's assigned shift and punch-in before the four choices. It disappears only after the server confirms punch-in for the Toronto business date. Schedule retains attendance and shift access. Home keeps recent events and personal shifts below the choices.

@@ -53,9 +53,13 @@ async def check(browser, case):
     await page.route(BASE + '/api/inventory/access', api)
     await page.route(BASE + '/api/inventory/viewers', api)
     await page.route(BASE + '/api/today*', api)
-    await page.goto(BASE + '/today')
-    # Without store access Today shows only what is not tied to a store: no work lists, no access error.
+    await page.goto(BASE + '/')
+    # Without store access the home's Today lists show only what is not tied to a store: no work lists, no stock
+    # notices, no access error.
+    await expect(page.get_by_role('heading', name='门店概览')).to_be_visible()
+    await expect(page.get_by_text('待审核产品 Products to review', exact=True)).to_be_visible()
     await expect(page.get_by_role('region', name='Store tasks')).to_have_count(0)
+    await expect(page.get_by_text('缺货 Out of stock', exact=True)).to_have_count(0)
     await expect(page.get_by_text('Today store access denied', exact=True)).to_have_count(0)
     await page.goto(BASE + '/users')
     await page.get_by_role('button', name='新建用户', exact=True).click()
@@ -71,8 +75,9 @@ async def check(browser, case):
     await pick(page, 'Staff')
     await expect(staff_dt).not_to_be_checked()
     await pick(page, 'Admin')
-    await page.goto(BASE + '/today')
-    await expect(page.get_by_role('region', name='Store tasks')).to_be_visible()
+    await page.goto(BASE + '/')
+    # With the store ticked, the home reads that store's Today lists (its stock notices count shows).
+    await expect(page.get_by_text('缺货 Out of stock', exact=True)).to_be_visible()
     await expect(page.get_by_text('No inventory store access', exact=True)).to_have_count(0)
     await page.goto(BASE + '/users')
     await expect(dt).to_be_checked()
@@ -102,9 +107,13 @@ async def check(browser, case):
     with closing(case.connect()) as con:
         assert con.execute('SELECT COUNT(*) FROM inventory_access').fetchone()[0] == 0
     await store_computer(page, case)
-    await page.goto(BASE + '/today')
-    # Without store access Today shows only what is not tied to a store: no work lists, no access error.
+    await page.goto(BASE + '/')
+    # Without store access the home's Today lists show only what is not tied to a store: no work lists, no stock
+    # notices, no access error.
+    await expect(page.get_by_role('heading', name='门店概览')).to_be_visible()
+    await expect(page.get_by_text('待审核产品 Products to review', exact=True)).to_be_visible()
     await expect(page.get_by_role('region', name='Store tasks')).to_have_count(0)
+    await expect(page.get_by_text('缺货 Out of stock', exact=True)).to_have_count(0)
     await expect(page.get_by_text('Today store access denied', exact=True)).to_have_count(0)
     await delete_confirmation(page, case, api)
     await context.close()

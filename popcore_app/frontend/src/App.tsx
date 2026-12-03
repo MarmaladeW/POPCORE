@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState, type ComponentProps, type ComponentType } from 'react'
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth0 } from '@auth0/auth0-react'
 import { Button, ConfigProvider, Modal, Result } from 'antd'
 
@@ -18,6 +18,7 @@ import { operationsTheme } from './theme/operations'
 import './styles/operations.css'
 import { hereState } from './lib/returnTo'
 import { keepDrop } from './lib/keep'
+import { movedAddresses } from './lib/navigation'
 import PagePlaceholder from './components/pc/PagePlaceholder'
 
 // Each page sits in its own Suspense. A section switch then draws the frame (top bar, the tapped tab) and the
@@ -31,13 +32,11 @@ function lazyScreen<T extends ComponentType<any>>(load: () => Promise<{ default:
 
 const SchedulePage=lazyScreen(()=>import('./pages/Schedule'))
 const HomePage=lazyScreen(()=>import('./pages/Home'))
-const DashboardPage=lazyScreen(()=>import('./pages/Dashboard'))
 const CheckoutPage=lazyScreen(()=>import('./pages/Sales/Checkout'))
 const QuickSalePage=lazyScreen(()=>import('./pages/Sales/QuickSale'))
 const MoveStockPage=lazyScreen(()=>import('./pages/Stock/Move'))
 const SpecialOrdersPage=lazyScreen(()=>import('./pages/SpecialOrders'))
-const IncomingPage=lazyScreen(()=>import('./pages/Home/Incoming'))
-const EventEntry=lazyScreen(()=>import('./pages/Home/EventEntry'))
+const CashExchangePage=lazyScreen(()=>import('./pages/Home/EventEntry'))
 const StoreSummary=lazyScreen(()=>import('./pages/Home/StoreSummary'))
 const ProductsPage=lazyScreen(()=>import('./pages/Products'))
 const CloverMatchingPage=lazyScreen(()=>import('./pages/Products/CloverMatching'))
@@ -52,12 +51,10 @@ const CountHub=lazyScreen(()=>import('./pages/Stock/CountHub'))
 const CountPage=lazyScreen(()=>import('./pages/Count'))
 const SectionsPage=lazyScreen(()=>import('./pages/Count/Sections'))
 const SectionCountPage=lazyScreen(()=>import('./pages/Count/SectionCount'))
-const ClawPage=lazyScreen(()=>import('./pages/Stock/ClawPage'))
 const LossPage=lazyScreen(()=>import('./pages/Stock/LossPage'))
 const ValuePage=lazyScreen(()=>import('./pages/Stock/ValuePage'))
 const HistoricalMatchReview=lazyScreen(()=>import('./pages/Sales/HistoricalMatchReview'))
 const SalesPage=lazyScreen(()=>import('./pages/Sales'))
-const DayDetailPage=lazyScreen(()=>import('./pages/Sales/DayDetail'))
 const ReportStockPage=lazyScreen(()=>import('./pages/Sales/ReportStock'))
 const NamePicksPage=lazyScreen(()=>import('./pages/Sales/NamePicks'))
 const WebsitePage=lazyScreen(()=>import('./pages/Website'))
@@ -71,7 +68,6 @@ const DexHome=lazyScreen(()=>import('./pages/Dex'))
 const DexEntryPage=lazyScreen(()=>import('./pages/Dex/DexEntry'))
 const DexUnlinkedPage=lazyScreen(()=>import('./pages/Dex/DexUnlinked'))
 const DexSyncPage=lazyScreen(()=>import('./pages/Dex/DexSync'))
-const SaleEntryPage=lazyScreen(()=>import('./pages/Sales/Entry'))
 const SaleDocumentPage=lazyScreen(()=>import('./pages/Sales/SaleDocument'))
 const PaymentEvidencePage=lazyScreen(()=>import('./pages/Sales/PaymentEvidence'))
 const ClosingPage=lazyScreen(()=>import('./pages/Closing'))
@@ -85,6 +81,26 @@ const TradesPage=lazyScreen(()=>import('./pages/Trades'))
 const TradeCasePage=lazyScreen(()=>import('./pages/Trades/TradeCase'))
 const ReportsPage=lazyScreen(()=>import('./pages/Reports'))
 
+// An old address opens the screen that took its place (popcore-work#210). Someone that screen is closed to goes
+// home, so a redirect never ends on a page the person cannot open.
+function Moved({ to, minRole = 'staff' }: { to: string; minRole?: Role }) {
+  const open = useHasRole(minRole)
+  return <Navigate to={open || to === '/' ? to : '/'} replace />
+}
+
+// The old 收工 gave way to 收工 Close out (/closeout). A saved closing still opens by its link
+// (/closing?closing_id=…), so the rows in 报表 and 待处理 that point at one stay readable.
+function ClosingRoute() {
+  const [params] = useSearchParams()
+  return params.has('closing_id') ? <RoleRoute minRole="staff" element={<ClosingPage />} /> : <Moved to={movedAddresses['/closing']} />
+}
+
+// 历史日报 shows a day by ?date=; the separate day page is gone and its top-ten chart sits in that day's view.
+function SalesDayMoved() {
+  const { date } = useParams()
+  return <Moved minRole="admin" to={`/sales?date=${encodeURIComponent(date ?? '')}`} />
+}
+
 function RoleRoute({ minRole, element }: { minRole: Role; element: React.ReactNode }) {
   return useHasRole(minRole) ? <>{element}</> : <Unauthorized closedFor={minRole} />
 }
@@ -95,7 +111,7 @@ function BoardRoute({ element }: { element: React.ReactNode }) {
   return !staff || admin ? <>{element}</> : <Unauthorized closedFor="board" />
 }
 
-// 库存 and the tools reached from it (盘点, 入店/入库, 调拨, 娃娃机) need 库存查看 at the selected store. `readOnly` pages
+// 库存 and the tools reached from it (盘点, 损耗, 收货, 调拨) need 库存查看 at the selected store. `readOnly` pages
 // (the 库存 lists) also open for a 查看者 Viewer with 库存查看, a counter account (owner, 2026-11-19): they show
 // their changing buttons to staff only, and the server takes changes from staff and above only.
 function InventoryRoute({ element, readOnly = false }: { element: React.ReactNode; readOnly?: boolean }) {
@@ -198,15 +214,12 @@ function AppInner() {
       <ErrorBoundary resetKey={location.pathname}>
         <Suspense fallback={<PagePlaceholder />}><Routes>
           <Route path="/"               element={<RoleRoute minRole="viewer"  element={<HomePage />} />} />
-          <Route path="/today" element={<RoleRoute minRole="viewer" element={<DashboardPage />} />} />
+          {Object.entries(movedAddresses).filter(([from]) => from !== '/closing').map(([from, to]) =>
+            <Route key={from} path={from} element={<Moved to={to} />} />)}
           <Route path="/checkout" element={<RoleRoute minRole="staff" element={<CheckoutPage />} />} />
-          <Route path="/checkout/cash-exchange" element={<RoleRoute minRole="staff" element={<EventEntry exchange />} />} />
+          <Route path="/checkout/cash-exchange" element={<RoleRoute minRole="staff" element={<CashExchangePage />} />} />
           <Route path="/checkout/:id" element={<RoleRoute minRole="staff" element={<CheckoutPage />} />} />
           <Route path="/special-orders" element={<RoleRoute minRole="staff" element={<SpecialOrdersPage />} />} />
-          <Route path="/incoming" element={<InventoryRoute element={<IncomingPage />} />} />
-          <Route path="/incoming/display" element={<InventoryRoute element={<EventEntry display />} />} />
-          <Route path="/claw" element={<InventoryRoute element={<ClawPage />} />} />
-          <Route path="/stock/claw" element={<InventoryRoute element={<ClawPage />} />} />
           <Route path="/stock/loss" element={<RoleRoute minRole="manager" element={<InventoryRoute element={<LossPage />} />} />} />
           <Route path="/stock/value" element={<RoleRoute minRole="admin" element={<InventoryRoute element={<ValuePage />} />} />} />
           <Route path="/stock/count" element={<RoleRoute minRole="staff" element={<CountHub />} />} />
@@ -227,12 +240,10 @@ function AppInner() {
           <Route path="/restock"        element={<RoleRoute minRole="staff"   element={<RestockPage />} />} />
           <Route path="/sales/quick"    element={<RoleRoute minRole="staff"   element={<QuickSalePage />} />} />
           <Route path="/move"           element={<RoleRoute minRole="staff"   element={<MoveStockPage />} />} />
-          {/* 补录 takes the phone's own date and prices, so it is a manager's (owner, 2026-11-26); staff use 记一笔. */}
-          <Route path="/sales/entry"    element={<RoleRoute minRole="manager" element={<SaleEntryPage />} />} />
           <Route path="/sales/documents/:id" element={<RoleRoute minRole="staff" element={<SaleDocumentPage />} />} />
           <Route path="/sales/payments/:id/evidence" element={<RoleRoute minRole="staff" element={<PaymentEvidencePage />} />} />
-          <Route path="/closing"        element={<RoleRoute minRole="staff" element={<ClosingPage />} />} />
-          {/* 收工 Close out (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核 on one page; the old 收工 stays at /closing. */}
+          <Route path="/closing"        element={<ClosingRoute />} />
+          {/* 收工 Close out (owner, 2026-11-28): 晚盘, 夜间补货 and the 审核 on one page. */}
           <Route path="/closeout"       element={<RoleRoute minRole="staff" element={<CloseoutPage />} />} />
           <Route path="/trades"         element={<RoleRoute minRole="staff" element={<TradesPage />} />} />
           <Route path="/trades/cases/:id" element={<RoleRoute minRole="staff" element={<TradeCasePage />} />} />
@@ -240,7 +251,7 @@ function AppInner() {
           <Route path="/reports"        element={<RoleRoute minRole="admin" element={<ReportsPage />} />} />
           <Route path="/sales"          element={<RoleRoute minRole="admin" element={<SalesPage />} />} />
           <Route path="/sales/matching" element={<RoleRoute minRole="admin" element={<HistoricalMatchReview />} />} />
-          <Route path="/sales/day/:date" element={<RoleRoute minRole="admin" element={<DayDetailPage />} />} />
+          <Route path="/sales/day/:date" element={<SalesDayMoved />} />
           <Route path="/sales/web-orders" element={<RoleRoute minRole="admin" element={<WebOrderRecordsPage />} />} />
           <Route path="/sales/report-stock" element={<RoleRoute minRole="admin" element={<ReportStockPage />} />} />
           <Route path="/sales/name-picks" element={<RoleRoute minRole="admin" element={<NamePicksPage />} />} />

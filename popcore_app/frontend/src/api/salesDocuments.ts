@@ -20,20 +20,6 @@ export interface SaleLineInput {
 
 export type AllocationMapping = { line_no: number; product_id?: number; non_stock?: boolean } & Pick<SaleLineInput, 'open_set_id' | 'fresh_set' | 'loose_boxes'>
 
-export interface SaleInput {
-  store_id: number
-  business_date: string
-  entry_mode: SaleEntryMode
-  source: { system: string; account: string; reference: string }
-  subtotal_cents?: number | null
-  source_tax_cents?: number | null
-  gross_cents?: number | null
-  reduction_cents?: number | null
-  rounding_cents?: number | null
-  collected_cents?: number | null
-  lines: SaleLineInput[]
-}
-
 export interface SaleResult {
   sale_id: number
   store_id?: number
@@ -79,12 +65,6 @@ export interface SaleResult {
 
 export const newRequestKey = () => crypto.randomUUID()
 
-export async function createSale(body: SaleInput, key: string) {
-  return (await client.post('/sale-documents', body, {
-    headers: { 'Idempotency-Key': key },
-  })).data as SaleResult
-}
-
 export async function postSale(id: number, version: number, key: string) {
   return (await client.post(`/sale-documents/${id}/post`, {
     expected_version: version,
@@ -97,15 +77,6 @@ export async function fetchSale(id: number, signal?: AbortSignal) {
 
 export async function fetchPaymentEvidence(id: number, signal?: AbortSignal) {
   return (await client.get(`/payment-evidence/${id}/content`, { responseType: 'blob', signal })).data as Blob
-}
-
-export async function addPayments(
-  id: number, version: number,
-  payments: Array<{ tender: string; amount_cents: number | null }>, key: string,
-) {
-  return (await client.post(`/sale-documents/${id}/payments`, {
-    expected_version: version, payments,
-  }, { headers: { 'Idempotency-Key': key } })).data as SaleResult
 }
 
 export async function allocateSale(id: number, version: number, reason: string,

@@ -1,5 +1,6 @@
 // Menu model for the desktop rail, the phone bottom bar and the 更多 page (Figma "Menus" page).
-// Pages that left the menus keep their routes: /trades, /today, /closing. 夜间补货 (/restock) and 晚盘 open from 收工.
+// /trades left the menus and keeps its route. 夜间补货 (/restock) and 晚盘 open from 收工. Old addresses whose screen was
+// replaced open the screen that took its place (`movedAddresses` below).
 
 // inventory: 库存查看 at the selected store (always true for managers and admins).
 // operations: 门店操作权限 Store operations access at some store.
@@ -23,8 +24,8 @@ export type NavGroup = { label: string; items: NavItem[] }
 const item = {
   home: { key: '/', zh: '首页', en: 'Home', icon: 'home' },
   checkout: { key: '/checkout', zh: '买单', en: 'Checkout', icon: 'pay' },
-  // One way to move goods (owner, 2026-11-24): it stands in for 入店, 补货, 入库, 调拨, the claw buttons and 损耗,
-  // whose pages keep their routes and their records.
+  // One way to move goods (owner, 2026-11-24): it stands in for 入店, 补货, 入库, 调拨, the claw buttons and 损耗.
+  // 入店, 入 display and the claw page now open 移货 (`movedAddresses`); their records stay in 汇总 and 库存.
   move: { key: '/move', zh: '移货', en: 'Move stock', icon: 'swap' },
   summary: { key: '/summary', zh: '汇总', en: 'Summary', icon: 'doc' },
   stock: { key: '/stock', zh: '库存', en: 'Inventory', icon: 'box', note: '盘点、晚盘' },
@@ -42,7 +43,8 @@ const item = {
   activity: { key: '/activity', zh: '动态', en: 'Activity', icon: 'clock' },
   // 销售 opens its first tab, 每日汇总; 历史日报 (/sales) is its other tab. Admins only (owner, 2026-11-26): a manager
   // has 汇总 (their own records) like staff. The old 收工 (/closing) left the menus on 2026-11-27 (owner: "Drop 收工
-  // instead"); the 收工 above took its place on 2026-11-28.
+  // instead"); the 收工 above took its place on 2026-11-28, and /closing now opens it. A saved closing still opens
+  // by its link (/closing?closing_id=…).
   sales: { key: '/summary', zh: '销售', en: 'Sales', icon: 'doc', note: '汇总、历史日报' },
   // 正式员工 and above have 4 员工折扣 a month (owner, 2026-11-19): staff see their own uses, managers keep the record.
   staffDiscounts: { key: '/staff-discounts', zh: '员工折扣', en: 'Staff discounts', icon: 'user' },
@@ -60,7 +62,17 @@ const item = {
   settings: { key: '/settings', zh: '设置', en: 'Settings', icon: 'gear', note: '管理员' },
 } satisfies Record<string, NavItem>
 
-export const removedFromMenus = ['/trades', '/today', '/incoming', '/restock', '/closing']
+// In no menu, still their own pages: Trades by its address, 夜间补货 from 收工.
+export const removedFromMenus = ['/trades', '/restock']
+
+// Old addresses that open the screen that took their place (popcore-work#210), so a bookmark or an old link still
+// lands somewhere and no screen exists twice. Everything they recorded stays readable: closings by their link
+// (/closing?closing_id=…, which App.tsx still opens as the record), 补录 sales at /sales/documents/<id>, claw and
+// display records in 汇总, what is in the machine in 库存. /sales/day/<date> opens that day in 历史日报 (App.tsx).
+export const movedAddresses: Record<string, string> = {
+  '/today': '/', '/closing': '/closeout', '/sales/entry': '/checkout',
+  '/incoming': '/move', '/incoming/display': '/move', '/claw': '/move', '/stock/claw': '/move',
+}
 
 export function railGroups(access: NavAccess): NavGroup[] {
   if (!access.staff) return [
@@ -106,8 +118,8 @@ export function bottomItems(access: NavAccess, active: string): NavItem[] {
   return [item.home, ...checkoutFor(access), ...(promoted ? [promoted] : []), item.schedule]
 }
 
-// Pages reached from inside Inventory: 晚盘 and the claw machine location. 盘点 (/count) has its own address.
-export const inventorySections = ['/stock/count', '/stock/claw', '/claw']
+// Pages reached from inside Inventory: 晚盘. 盘点 (/count) has its own address; the claw machine is a place in 库存's list.
+export const inventorySections = ['/stock/count']
 
 // Pages reached from inside Checkout (a row on phone, a tab on desktop).
 export const checkoutSections = ['/sales/quick', '/special-orders', '/checkout/cash-exchange', '/checkout/history']
@@ -117,10 +129,9 @@ export function activeSection(pathname: string, manager: boolean, inventory = tr
   if (pathname === '/restock') return '/closeout'
   // 盘点 Stocktake and its 分区盘点 are 库存's (owner, 2026-12-01: one 盘点, opened from 库存).
   if (pathname === '/count' || pathname.startsWith('/count/')) return '/stock'
-  if (pathname === '/checkout/history' || pathname === '/sales/entry' || pathname === '/sales/quick' || pathname === '/special-orders' || pathname === '/checkout/cash-exchange') return '/checkout'
-  if (pathname === '/closing' || pathname === '/sales' || pathname.startsWith('/sales/day/') || pathname === '/sales/report-stock' || pathname === '/sales/name-picks' || pathname === '/sales/web-orders') return '/summary'
+  if (pathname === '/checkout/history' || pathname === '/sales/quick' || pathname === '/special-orders' || pathname === '/checkout/cash-exchange') return '/checkout'
+  if (pathname === '/closing' || pathname === '/sales' || pathname === '/sales/report-stock' || pathname === '/sales/name-picks' || pathname === '/sales/web-orders') return '/summary'
   if (pathname === '/sales/matching') return '/reports'
-  if (pathname === '/incoming' || pathname === '/incoming/display') return '/move'
   if (pathname.startsWith('/goods/receiving') || pathname.startsWith('/goods/transfers')) return '/move'
   if (pathname.startsWith('/goods/')) return '/stock'
   if (pathname.startsWith('/trades/cases/')) return '/trades'
@@ -128,7 +139,7 @@ export function activeSection(pathname: string, manager: boolean, inventory = tr
     return manager ? '/summary' : '/checkout'
   }
   if (pathname.startsWith('/products/')) return '/products'
-  if (pathname === '/stock/products' || pathname === '/claw' || pathname.startsWith('/stock/')) return '/stock'
+  if (pathname.startsWith('/stock/')) return '/stock'
   return pathname === '/' ? '/' : `/${pathname.split('/')[1]}`
 }
 
@@ -137,7 +148,9 @@ export function navItem(key: string): NavItem | undefined {
 }
 
 // Home tiles (Figma Home): 记一笔 large, then 移货 / 库存 / 收工 / 汇总. On phone these are the way to 移货 and 汇总.
+// The last tile carries the name the menu gives /summary for that role: 销售 for an admin, 汇总 for everyone else.
+export const summaryItem = (access: Pick<NavAccess, 'admin'>): NavItem => access.admin ? item.sales : item.summary
 export function homeShortcuts(access: NavAccess): NavItem[] {
   if (!access.staff) return []
-  return [...checkoutFor(access), item.move, ...(access.inventory ? [item.stock] : []), item.closeout, item.summary]
+  return [...checkoutFor(access), item.move, ...(access.inventory ? [item.stock] : []), item.closeout, summaryItem(access)]
 }

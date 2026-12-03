@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { activeSection, bottomItems, checkoutSections, homeShortcuts, inventorySections, moreItems, railGroups, removedFromMenus, type NavAccess } from './navigation.ts'
+import { activeSection, bottomItems, checkoutSections, homeShortcuts, inventorySections, moreItems, movedAddresses, railGroups, removedFromMenus, type NavAccess } from './navigation.ts'
 
 const roles: Record<string, NavAccess> = {
   viewer: { staff: false, manager: false, admin: false, inventory: false },
@@ -16,7 +16,8 @@ const before: Record<string, string[]> = {
   // 可疑人员 Watch list came after the redesign, for every role (owner, 2026-11-19). The viewer, the store computer's
   // account, lost 排班 (owner, 2026-11-24: "no need for shift").
   viewer: ['/', '/products', '/dex', '/watch-list'],
-  staff: ['/', '/checkout', '/incoming', '/claw', '/summary', '/stock', '/restock', '/special-orders', '/today', '/trades', '/schedule', '/products', '/dex',
+  // 入店 (/incoming), the claw page (/claw) and Today (/today) were here too: they open 移货 and 首页 now (movedAddresses).
+  staff: ['/', '/checkout', '/summary', '/stock', '/restock', '/special-orders', '/trades', '/schedule', '/products', '/dex',
     // 可疑人员 Watch list and 员工折扣 Staff discounts came after the redesign (owner, 2026-11-19). 网站订单 came with
     // them and left again: it is the store computer's and the admin's (owner, 2026-11-26).
     '/watch-list', '/staff-discounts',
@@ -31,19 +32,36 @@ before.manager = [...before.staff, '/watch']
 before.admin = [...before.manager, '/web-orders', '/activity', '/sales', '/reports', '/website', '/users', '/settings']
 
 // Special orders sit inside Checkout, so anyone who can open Checkout reaches them from there.
-// The claw machine sits inside Inventory.
 // 历史日报 (/sales) is a tab of 销售, whose menu entry opens 每日汇总 (/summary).
-const viaCheckout = (keys: string[], admin = false) => [...new Set([...keys, ...(keys.includes('/checkout') ? ['/special-orders'] : []), ...(keys.includes('/stock') ? ['/claw'] : []), ...(admin ? ['/sales'] : [])])]
+const viaCheckout = (keys: string[], admin = false) => [...new Set([...keys, ...(keys.includes('/checkout') ? ['/special-orders'] : []), ...(admin ? ['/sales'] : [])])]
 const rail = (access: NavAccess) => viaCheckout(railGroups(access).flatMap(group => group.items.map(entry => entry.key)), access.admin)
 const phone = (access: NavAccess) => viaCheckout([...bottomItems(access, '/'), ...moreItems(access), ...homeShortcuts(access)].map(entry => entry.key), access.admin)
 
-test('Trades, Today and the old 收工 leave every menu; 入店 gives way to 移货 and 补货 opens from 收工', () => {
-  assert.deepEqual(removedFromMenus, ['/trades', '/today', '/incoming', '/restock', '/closing'])
+test('Trades and 补货 are in no menu, and neither is an old address that moved', () => {
+  assert.deepEqual(removedFromMenus, ['/trades', '/restock'])
   for (const access of Object.values(roles)) {
-    for (const key of removedFromMenus) {
+    for (const key of [...removedFromMenus, ...Object.keys(movedAddresses), '/sales/day/2026-10-22', '/stock/products']) {
       assert.ok(!rail(access).includes(key), `${key} still in rail`)
       assert.ok(!phone(access).includes(key), `${key} still on phone`)
     }
+  }
+})
+
+test('every old address opens the screen that took its place, one the staff menus offer', () => {
+  // Today → 首页, the old 收工 → 收工 Close out, 补录 → 买单, 入店 / 入 display / the claw page → 移货 (popcore-work#210).
+  assert.deepEqual(movedAddresses, {
+    '/today': '/', '/closing': '/closeout', '/sales/entry': '/checkout',
+    '/incoming': '/move', '/incoming/display': '/move', '/claw': '/move', '/stock/claw': '/move',
+  })
+  for (const [from, to] of Object.entries(movedAddresses)) {
+    assert.ok(!(to in movedAddresses), `${from} lands on another old address`)
+    // Staff, managers and admins all find the new screen in their menus (unpicked staff too: 移货 and 收工 need no 库存查看).
+    for (const access of [roles.staff, roles.manager, roles.admin, unpicked]) {
+      assert.ok(rail(access).includes(to), `${from} → ${to} is not in the rail`)
+      assert.ok(phone(access).includes(to), `${from} → ${to} is not on the phone`)
+    }
+    // The section the new screen lights up is its own.
+    assert.equal(activeSection(to, false), to)
   }
 })
 
@@ -110,14 +128,14 @@ test('special orders and 换现金 open from Checkout, not the menus', () => {
   assert.equal(activeSection('/checkout/cash-exchange', false), '/checkout')
 })
 
-test('晚盘 and the claw machine open from Inventory, not the menus', () => {
+test('晚盘 opens from Inventory, not the menus', () => {
   for (const access of Object.values(roles)) {
     const menus = [...railGroups(access).flatMap(group => group.items), ...moreItems(access)].map(entry => entry.key)
     for (const key of inventorySections) assert.ok(!menus.includes(key))
   }
+  assert.deepEqual(inventorySections, ['/stock/count'])
   assert.equal(activeSection('/stock/count', false), '/stock')
-  assert.equal(activeSection('/stock/claw', false), '/stock')
-  assert.equal(activeSection('/claw', false), '/stock')
+  assert.equal(activeSection('/stock/loss', true), '/stock')
 })
 
 test('nested pages light up their section', () => {
@@ -127,7 +145,6 @@ test('nested pages light up their section', () => {
   assert.equal(activeSection('/count/sections/3', true), '/stock')
   assert.equal(activeSection('/goods/receiving', false), '/move')
   assert.equal(activeSection('/restock', false), '/closeout')
-  assert.equal(activeSection('/sales/day/2026-10-22', true), '/summary')
   assert.equal(activeSection('/sales', true), '/summary')
   assert.equal(activeSection('/sales/name-picks', true), '/summary')
   assert.equal(activeSection('/sales/web-orders', true), '/summary')
@@ -136,6 +153,7 @@ test('nested pages light up their section', () => {
   assert.equal(activeSection('/sales/documents/4', false), '/checkout')
   assert.equal(activeSection('/products/clover-matching', true), '/products')
   assert.equal(activeSection('/dex/12', false), '/dex')
+  // A saved closing (/closing?closing_id=…) is still a record under 销售.
   assert.equal(activeSection('/closing', true), '/summary')
 })
 
@@ -144,6 +162,10 @@ test('without 库存查看 there is no 库存: 晚盘 opens from 收工, and 入
   assert.deepEqual(moreItems(unpicked).map(entry => entry.key), ['/move', '/closeout', '/staff-discounts', '/watch-list', '/products', '/dex'])
   assert.deepEqual(homeShortcuts(unpicked).map(entry => entry.key), ['/checkout', '/move', '/closeout', '/summary'])
   assert.deepEqual(homeShortcuts(roles.staff).map(entry => entry.key), ['/checkout', '/move', '/stock', '/closeout', '/summary'])
+  // The last tile is named as the menu names /summary for the role: 汇总, and 销售 for an admin.
+  for (const access of [roles.staff, roles.manager, unpicked]) assert.equal(homeShortcuts(access).at(-1)?.zh, '汇总')
+  assert.equal(homeShortcuts(roles.admin).at(-1)?.zh, '销售')
+  assert.equal(homeShortcuts(roles.admin).at(-1)?.zh, railGroups(roles.admin).flatMap(group => group.items).find(entry => entry.key === '/summary')?.zh)
   const everywhere = [...rail(unpicked), ...phone(unpicked)]
   for (const key of ['/stock', '/incoming', '/claw']) assert.ok(!everywhere.includes(key), key)
   assert.equal(activeSection('/stock/count', false, false), '/closeout')

@@ -44,18 +44,30 @@ async def main():
                     print(f'{route.request.method} {parsed.path} -> {response.status}: {await response.text()}',flush=True)
                 await route.fulfill(response=response)
             await page.route('**/api/**',real_api)
-            # 补录 is a manager's (owner, 2026-11-26): staff are refused, the manager enters the sale.
+            async def post(role,path,body):
+                """One POST to the disposable API from the page, signed in as `role`: what a screen's save button sends."""
+                result=await page.evaluate("""async ([token,path,body])=>{const response=await fetch('/api'+path,{method:'POST',
+                  headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(body)})
+                  return {status:response.status,data:await response.json()}}""",[config['tokens'][role],path,body])
+                assert result['status']<300,result
+                return result['data']
+            # 补录 is gone (popcore-work#210): its old address opens 买单 Checkout. The server still records a completed sale
+            # the same way, so the pilot sends the three requests that form sent, as the manager.
             await page.goto(BASE+'/sales/entry')
-            await expect(page.get_by_text('这一页没有对你开放',exact=True)).to_be_visible()
+            await expect(page).to_have_url(BASE+'/checkout')
+            await expect(page.get_by_text('这一页没有对你开放',exact=True)).to_have_count(0)
+            today=await page.evaluate("new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto'}).format(new Date())")
+            product=await page.evaluate("""async token=>(await (await fetch('/api/stock?store_code=DT&page=1&page_size=500',
+              {headers:{Authorization:'Bearer '+token}})).json()).items.find(item=>item.sku==='PILOT-BOX').id""",config['tokens']['manager'])
+            draft=await post('manager','/sale-documents',{'store_id':1,'business_date':today,'entry_mode':'already_paid',
+                'source':{'system':'manual','account':'DT','reference':'PILOT-REAL-1'},'subtotal_cents':2000,'source_tax_cents':None,
+                'gross_cents':None,'reduction_cents':None,'rounding_cents':None,'collected_cents':2000,
+                'lines':[{'product_id':product,'unit':'piece','quantity':2,'unit_price_cents':1000,'source_tax_cents':None}]})
+            posted=await post('manager',f"/sale-documents/{draft['sale_id']}/post",{'expected_version':draft['version']})
+            await post('manager',f"/sale-documents/{posted['sale_id']}/payments",{'expected_version':posted['version'],'payments':[{'tender':'cash','amount_cents':2000}]})
+            await page.goto(BASE+'/sales/documents/1')
             await page.evaluate("([token])=>{window.__FOUNDATION_AUTH={role:'manager',token};window.dispatchEvent(new Event('foundation-auth'))}",[config['tokens']['manager']])
-            await expect(page.get_by_text('Enter completed sale',exact=True)).to_be_visible()
-            await page.get_by_label('Receipt or order reference').fill('PILOT-REAL-1')
-            await page.get_by_label('Product').click();await page.get_by_text('Pilot Box',exact=False).last.click()
-            await page.get_by_label('Quantity').fill('2');await page.get_by_label('Actual unit price ($)').fill('10.00')
-            await page.get_by_label('Actual collected total ($)').fill('20.00');await page.get_by_label('Cash ($)').fill('20.00')
-            await page.get_by_role('button',name='Save draft').click();await expect(page.get_by_text('Draft saved',exact=True)).to_be_visible()
-            await page.get_by_role('button',name='Record sale').click();await expect(page.get_by_text('Sale recorded',exact=True)).to_be_visible()
-            await page.get_by_role('button',name='View sale').click();await expect(page.get_by_text('Sale #1',exact=True)).to_be_visible()
+            await expect(page.get_by_text('Sale #1',exact=True)).to_be_visible()
             await page.get_by_role('button',name='Add evidence').click()
             png=bytes.fromhex('89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c020000000b4944415478da6364f80f00010501012718e3660000000049454e44ae426082')
             await page.locator('input[type=file]').set_input_files({'name':'pilot.png','mimeType':'image/png','buffer':png})
@@ -72,7 +84,10 @@ async def main():
             await page.evaluate("([token])=>{window.__FOUNDATION_AUTH={role:'admin',token};window.dispatchEvent(new Event('foundation-auth'))}",[config['tokens']['admin']])
             await expect(page.get_by_text('Operational reports',exact=True)).to_be_visible()
             await expect(page.get_by_role('cell',name='$20.00').first).to_be_visible()
-            await page.goto(BASE+'/closing');await page.get_by_role('button',name='Start closing').click()
+            # The old 收工 address opens the night's jobs now and starts nothing; a closing on record opens by its number.
+            await page.goto(BASE+'/closing');await expect(page).to_have_url(BASE+'/closeout')
+            closing=await post('staff','/closing',{'store_id':1,'business_date':today})
+            await page.goto(BASE+f"/closing?closing_id={closing['closing_id']}")
             await page.get_by_text('All completed POS sales',exact=False).click()
             await page.get_by_label('Opening coins ($)').fill('0.00');await page.get_by_label('Retained coins ($)').fill('0.00')
             for label in ('$100 count','$50 count','$20 count','$10 count','$5 count','$2 count','$1 count','25¢ count','10¢ count','5¢ count'):

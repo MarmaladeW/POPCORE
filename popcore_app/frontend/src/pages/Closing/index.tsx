@@ -1,9 +1,8 @@
-import { Alert, Button, Checkbox, DatePicker, Form, Input, InputNumber, Select, Spin, Typography, message } from 'antd'
-import dayjs from 'dayjs'
+import { Alert, Button, Checkbox, Form, Input, InputNumber, Select, Spin, Typography, message } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useBeforeUnload, useSearchParams } from 'react-router-dom'
 
-import { addCashCount, addCashEvent, closeClosing, createClosing, fetchClosing, newRequestKey, returnClosing, submitClosing, updateClosing, type ClosingSession } from '../../api/closing'
+import { addCashCount, addCashEvent, closeClosing, fetchClosing, newRequestKey, returnClosing, submitClosing, updateClosing, type ClosingSession } from '../../api/closing'
 import { useHasRole } from '../../auth/useRole'
 import Icon from '../../components/pc/Icon'
 import PageHeader from '../../components/pc/PageHeader'
@@ -11,7 +10,6 @@ import { useIsPhone } from '../../components/pc/useIsPhone'
 import { formatCents, parseMoneyToCents } from '../../lib/money'
 import { useHistoryReconciliationGuard } from '../../lib/reconciliationNavigation'
 import { useAppStore } from '../../store'
-import { torontoDate } from '../Dashboard/todayPresentation'
 import { methodLabel, SUMMARY_METHODS } from '../Sales/dailySummary'
 import { SalesTabs } from '../Sales/SalesNav'
 import './closing.css'
@@ -54,7 +52,8 @@ function Issue({ code, target }: { code: string; target?: {href: string; label?:
 
 export default function ClosingPage() {
   const store = useAppStore(state => state.selectedStore), isManager = useHasRole('manager')
-  // 销售 and its tabs are the admin's (owner, 2026-11-26); a manager reaches 收工 from 汇总.
+  // One saved closing, opened by its link (/closing?closing_id=…) from 报表 or a 待处理 row: 收工 itself is /closeout
+  // now, and /closing without a closing opens it (App.tsx). 销售 and its tabs are the admin's (owner, 2026-11-26).
   const isAdmin = useHasRole('admin')
   const setSelectedStore = useAppStore(state => state.setSelectedStore)
   const [session, setSession] = useState<ClosingSession | null>(null), [error, setError] = useState('')
@@ -62,7 +61,7 @@ export default function ClosingPage() {
   const [reviewReason, setReviewReason] = useState(''), [exceptionReasons, setExceptionReasons] = useState<Record<string,string>>({})
   const [cashEventType, setCashEventType] = useState<'paid_in'|'refund'|'payout'>('paid_in')
   const [cashEventAmount, setCashEventAmount] = useState(''), [cashEventReason, setCashEventReason] = useState('')
-  const [params, setParams] = useSearchParams(), pendingMutation = useRef<PendingMutation | null>(null)
+  const [params] = useSearchParams(), pendingMutation = useRef<PendingMutation | null>(null)
   const scope = useRef(store), restoringStore = useRef(false)
   const [pendingName, setPendingName] = useState('')
   const closingId = Number(params.get('closing_id'))
@@ -121,13 +120,6 @@ export default function ClosingPage() {
       } else setError('The closing result was not confirmed. Retry sends the identical request and payload.')
     } finally { setWorking(false) }
   }
-  async function start(values: { business_date: dayjs.Dayjs }) {
-    if (!store || store.code === 'ALL') return
-    await mutate('create', async key => {
-      const created = await createClosing(store.id, values.business_date.format('YYYY-MM-DD'), key)
-      setSession(created); setParams({ closing_id: String(created.closing_id) })
-    })
-  }
   async function saveCount(values: Record<string, string|number>) {
     if (!session) return
     try {
@@ -151,9 +143,7 @@ export default function ClosingPage() {
 
   const header = (title: string, sub?: ReactNode, actions?: ReactNode) => <PageHeader
     title={<>收工<span className="pc-sr"> {title}</span></>} sub={sub} actions={actions} />
-  if ((!store || store.code === 'ALL') && !params.has('closing_id')) return <div className="pc-close">{header('Store closing', phone ? undefined : 'Closing')}{isAdmin && <SalesTabs />}<p className="pc-notice">Select one store before closing a day.</p></div>
-  if (loading && !session) return <Spin />
-  if (params.has('closing_id') && !session) return <Alert type="error" showIcon message={error || 'Unable to resume this closing session.'} />
+  if (!session) return loading ? <Spin /> : <Alert type="error" showIcon message={error || 'Unable to resume this closing session.'} />
   const mutableScope = Boolean(store && store.code !== 'ALL' && (!session || store.id === session.store_id))
   const busy = working || refreshNeeded || !!pendingName, closed = session?.status === 'closed'
   const count = session?.latest_cash_count
@@ -171,19 +161,6 @@ export default function ClosingPage() {
   // Desktop: the step's actions sit in the header (Figma Closing review); phone: under the review list.
   const stepActions = reviewing ? <>{refreshButton}{returnButton}{closeButton}</> : canSubmit ? <>{refreshButton}{submitButton}</> : null
   const sub = session ? <><span>{storeLine}</span> · <span className="pc-close-status">{statusNames[session.status] || session.status} <small>{session.status}</small></span> · 第 {session.version} 版 <small>Version {session.version}</small></> : storeLine
-
-  if (!session) return <div className="pc-close">
-    {header('Store closing', phone ? 'Close the day' : <>Closing{store?.name ? ` · ${store.name}` : ''}</>)}
-    {isAdmin && <SalesTabs />}
-    {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} action={pendingMutation.current ? <Button onClick={() => mutate(pendingMutation.current!.name, pendingMutation.current!.run)}>Retry identical request</Button> : undefined} />}
-    <section className="pc-panel pc-close-start" aria-label="Start closing">
-      <header className="pc-panel-head"><h2><span>开始收工</span> <small>Start the closing for one business day</small></h2></header>
-      <Form layout="vertical" onFinish={start} initialValues={{ business_date: dayjs(torontoDate()) }}>
-        <Form.Item name="business_date" label="Business date" rules={[{ required: true }]}><DatePicker style={{ width: '100%' }} /></Form.Item>
-        <Button type="primary" htmlType="submit" loading={working}>开始收工 Start closing</Button>
-      </Form>
-    </section>
-  </div>
 
   const steps = [
     { id: 'closing-sources', zh: '核对', en: 'Sources', done: Boolean(session.intake_complete) },
