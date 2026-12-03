@@ -257,6 +257,27 @@ def _display_name(product):
     return (product['jizhanming'] or product['name_cn_en'] or product['sku'] or '').strip()
 
 
+def _design_names(parent, design):
+    """A confirmed design's 记账名 and official name, built from its product's names."""
+    parent_name = _display_name(parent) if parent else ''
+    full_name = (parent['name_cn_en'] or parent_name).strip() if parent else ''
+    label = official_design_label(design)
+    return f'{parent_name} {design}'.strip(), f'{full_name} · {label}' if full_name else label
+
+
+def _series_head(con, series_id):
+    return con.execute('SELECT p.* FROM product_series s JOIN products p ON p.id=s.product_id WHERE s.id=?',
+                       (series_id,)).fetchone()
+
+
+def _design_free(con, series_id, design_id, name):
+    """A design name another design of the series already has is refused."""
+    for other in con.execute("""SELECT design_name FROM products WHERE series_id=? AND id<>?
+                                AND stock_form='confirmed_design'""", (series_id, design_id)):
+        if other['design_name'] and normalize_design_name(other['design_name']) == normalize_design_name(name):
+            raise InventoryConflict(f"This series already has the design {other['design_name']}", 'design_conflict')
+
+
 def _parent_product(con, product_id):
     product = con.execute('SELECT * FROM products WHERE id=?', (product_id,)).fetchone()
     if product is None:
@@ -312,13 +333,11 @@ def add_designs(con, product_id, data, *, actor, request_key):
         used = [int(match.group(1)) for (other,) in con.execute('SELECT sku FROM products WHERE sku LIKE ?', (f'{sku}-%',))
                 if (match := pattern.match(other or ''))]
         number = max(used, default=0)
-        parent_name, full_name = _display_name(product), (product['name_cn_en'] or _display_name(product)).strip()
         brand = canonical_brand(product['brand'])
         product_ids = []
         for design in names:
             number += 1
-            design_sku, jizhanming = f'{sku}-{number:02d}', f'{parent_name} {design}'
-            name = f'{full_name} · {official_design_label(design)}'
+            design_sku, (jizhanming, name) = f'{sku}-{number:02d}', _design_names(product, design)
             search = ' '.join(value for value in (design_sku, jizhanming, name, brand, product['ip_series'])
                               if value).lower()
             product_ids.append(con.execute(
@@ -411,20 +430,25 @@ def read_boxes_per_set(value):
     return boxes
 
 
-def save_set_size(con, product_id, boxes):
+def save_set_size(con, product_id, boxes, *, new=False):
     """盒/端 saved on a product in 编辑 Edit or 新产品 Add (owner, 2026-12-02: "i have already set the box per set,
     but i have to set it again, there is still no whole set ID"), inside the caller's transaction and after the
-    product's other fields were written. The set size is asked once, so the number and the 整端 record never part:
+    product's other fields were written. The set size is asked once, so the number and the 整端 record never part.
 
-    - A blind box with a number and no set gets its <SKU>-SET here, by the path 子项 → 整端 uses (sealed_set_for:
-      no stock is added). A reviewed blind box always. A product only typed 盲盒 becomes a verified blind box, as
-      it does there, so only when the number changed in this save, never as a side effect of another edit. A box
-      with no SKU, or whose <SKU>-SET is taken, keeps the number alone, as on the count card.
-    - With a set, another number corrects the set: its conversion in place while no stock document used it, else
-      as a new version (a used conversion is immutable, and every reader takes the latest), and the box's and the
-      set's 盒/端 with it. Sets already opened keep the size they were opened at. The set's price follows only
-      while it still was box price x boxes.
-    - With a set, the number cannot be cleared.
+    The app is in production and no stored value may be lost (owner, 2026-12-02), so a save acts on the set only
+    when the person changed 盒/端 in it; a save that left the number alone writes nothing here:
+
+    - A reviewed blind box (random_box, verified) with no set gets its <SKU>-SET when its number is typed or
+      changed, by the path 子项 → 整端 uses (sealed_set_for: no stock is added). A number that was already there
+      makes nothing: the set is one tap in 子项. A product that is not reviewed is never reviewed by this save
+      (reviewing clears uncounted legacy stock numbers): it keeps the number alone, and 子项 offers its set.
+      A product being created (`new`) and typed 盲盒 is made a blind box with its set: it has nothing to lose.
+      A box with no SKU, or whose <SKU>-SET is taken, keeps the number alone, as on the count card.
+    - With a set, a changed number corrects it with a new conversion version: the old one is kept (documents
+      made with it read it, and every reader takes the latest), and the box's and the set's 盒/端 follow. Sets
+      already opened keep the size they were opened at. The set's price follows only while it still was box
+      price x boxes (products_price_history keeps the old one).
+    - With a set, the number cannot be cleared. A box whose own number is empty takes its set's.
     - A sealed set's own number is its box's: it is changed on the box, and nothing is written here.
 
     `boxes` is None or 1..100 (read_boxes_per_set). Returns what happened to the set, or None when nothing did."""
@@ -434,47 +458,131 @@ def save_set_size(con, product_id, boxes):
     form = product['stock_form']
     if form == 'sealed_set':
         return None
+    stored = product['boxes_per_dan']
     link = con.execute(
-        '''SELECT c.id, c.output_per_input, s.id AS set_id, s.sku AS set_sku, s.price AS set_price,
-                  s.boxes_per_dan AS set_boxes,
-                  EXISTS (SELECT 1 FROM inventory_document_lines l WHERE l.conversion_id=c.id) AS used
+        '''SELECT c.output_per_input, s.id AS set_id, s.sku AS set_sku, s.price AS set_price,
+                  s.boxes_per_dan AS set_boxes
            FROM product_conversions c JOIN products s ON s.id=c.source_product_id
            WHERE c.target_product_id=? AND s.stock_form='sealed_set'
            ORDER BY c.version DESC, c.id DESC LIMIT 1''', (product_id,)).fetchone()
     if link is None:
-        changed = boxes != product['boxes_per_dan']
+        if boxes == stored and not new:
+            return None
         con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, product_id))
         reviewed = (form, product['identity_status']) == ('random_box', 'verified')
-        untyped_box = form in (None, 'random_box') and (form or (product['product_type'] or '').strip() == '盲盒')
+        new_box = new and form in (None, 'random_box') and (form or (product['product_type'] or '').strip() == '盲盒')
         set_sku = f"{product['sku']}{SET_SUFFIX}" if product['sku'] else None
-        if (boxes is None or not (reviewed or (untyped_box and changed)) or not set_sku
+        if (boxes is None or not (reviewed or new_box) or not set_sku
                 or con.execute('SELECT 1 FROM products WHERE sku=?', (set_sku,)).fetchone()):
             return None
         return {'change': 'created', 'set_product_id': sealed_set_for(con, product_id, boxes),
                 'set_sku': set_sku, 'boxes_per_set': boxes}
     was = link['output_per_input']
     if boxes is None:
-        if product['boxes_per_dan'] is not None:
+        if stored is not None:
             raise InventoryConflict(
                 f"它有整端 {link['set_sku']}（1 端 = {was} 盒），盒/端 不能留空。"
                 f"It has the whole set {link['set_sku']}: boxes per set cannot be empty.", 'set_size_required')
         boxes = was  # The box never had the number its set has: it takes it.
-    if boxes == was == product['boxes_per_dan'] == link['set_boxes']:
-        return None
+    if boxes == stored:
+        return None  # 盒/端 was not changed in this save: nothing of the set is touched.
     if boxes != was:
-        if link['used']:
-            try:
-                add_conversion(con, link['set_id'], product_id, boxes)
-            except CatalogConflict as exc:
-                raise InventoryConflict(str(exc), exc.code) from exc
-        else:
-            con.execute('UPDATE product_conversions SET output_per_input=? WHERE id=?', (boxes, link['id']))
+        try:
+            add_conversion(con, link['set_id'], product_id, boxes)  # the old size stays, as the version before
+        except CatalogConflict as exc:
+            raise InventoryConflict(str(exc), exc.code) from exc
         if (product['price'] is not None and link['set_price'] is not None
                 and round(product['price'] * was, 2) == round(link['set_price'], 2)):
             con.execute('UPDATE products SET price=? WHERE id=?', (round(product['price'] * boxes, 2), link['set_id']))
-    con.execute('UPDATE products SET boxes_per_dan=? WHERE id IN (?, ?)', (boxes, product_id, link['set_id']))
+        con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, link['set_id']))
+    con.execute('UPDATE products SET boxes_per_dan=? WHERE id=?', (boxes, product_id))
+    # The set's own number is only filled where it was empty, never replaced, unless the size itself changed.
+    con.execute('UPDATE products SET boxes_per_dan=? WHERE id=? AND boxes_per_dan IS NULL', (boxes, link['set_id']))
     return {'change': 'resized' if boxes != was else 'aligned', 'set_product_id': link['set_id'],
             'set_sku': link['set_sku'], 'boxes_per_set': boxes, 'was': was}
+
+
+def keep_old_name(con, product_id, old):
+    """A 记账名 a save rewrote for the person (they did not type the new one) stays one of the product's other
+    names, so a 日报 line or a search with the old words still finds it (owner, 2026-12-02: no data is lost).
+    A name another product already answers to, as its 记账名 or as an other name, is left to that product."""
+    from matcher import clean_name, normalize
+    old = (old or '').strip()
+    norm = normalize(clean_name(old)) if old else ''
+    if (not norm or con.execute('SELECT 1 FROM product_aliases WHERE alias_norm=?', (norm,)).fetchone()
+            or con.execute('SELECT 1 FROM products WHERE id<>? AND jizhanming=?', (product_id, old)).fetchone()):
+        return
+    con.execute("""INSERT OR IGNORE INTO product_aliases (product_id, alias, alias_norm, created_by)
+                   VALUES (?, ?, ?, 'renamed')""", (product_id, old, norm))
+
+
+_FOLLOWED = ('jizhanming', 'name_cn_en', 'ip_series', 'product_type', 'brand')
+
+
+def follow_product(con, before):
+    """What a product's designs and its 整端 took from it follows it (owner, 2026-12-02, popcore-work#207 A4:
+    renaming a box left its designs and its Whole Set on the old words).
+
+    `before` is the product's row before the save. A design's 记账名 and official name, the set's two names,
+    and the IP line, 类型 and brand of both were copied from the product when they were made. Each one still
+    follows while it reads exactly what the product gave it; one somebody changed by hand is left alone, and
+    so is every price. A 记账名 rewritten here stays as one of the product's other names (keep_old_name), and
+    动态 shows before → after. Returns the ids it changed."""
+    after = con.execute('SELECT * FROM products WHERE id=?', (before['id'],)).fetchone()
+    if after is None or all(after[key] == before[key] for key in _FOLLOWED):
+        return []
+    children = con.execute(
+        """SELECT p.* FROM products p JOIN product_series s ON s.id=p.series_id
+           WHERE s.product_id=? AND p.stock_form='confirmed_design' AND p.id<>?
+           UNION
+           SELECT p.* FROM products p JOIN product_conversions c ON c.source_product_id=p.id
+           WHERE c.target_product_id=? AND p.stock_form='sealed_set' AND p.id<>?""",
+        (after['id'],) * 4).fetchall()
+    changed = []
+    for child in children:
+        if child['stock_form'] == 'sealed_set':
+            was, now = ((item['set_jizhanming'], item['set_name'])
+                        for item in (sealed_set_item(before, 1), sealed_set_item(after, 1)))
+        elif child['design_name']:
+            was, now = _design_names(before, child['design_name']), _design_names(after, child['design_name'])
+        else:
+            was = now = (None, None)
+        updates = {key: new for key, old, new in zip(('jizhanming', 'name_cn_en'), was, now)
+                   if old is not None and child[key] == old and new != old}
+        updates.update({key: after[key] for key in ('ip_series', 'product_type')
+                        if child[key] == before[key] and after[key] != before[key]})
+        brand = canonical_brand(after['brand'])
+        if child['brand'] == canonical_brand(before['brand']) and brand != child['brand']:
+            updates['brand'] = brand
+        if not updates:
+            continue
+        row = {**dict(child), **updates}
+        updates['search_blob'] = ' '.join(
+            value for value in (row['sku'], row['jizhanming'], row['name_cn_en'], row['brand'], row['product_type'],
+                                row['ip_series'], '整端 sealed set' if row['stock_form'] == 'sealed_set' else None)
+            if value).lower()
+        con.execute(f"UPDATE products SET {', '.join(f'{key}=?' for key in updates)} WHERE id=?",
+                    (*updates.values(), child['id']))
+        if 'jizhanming' in updates:
+            keep_old_name(con, child['id'], child['jizhanming'])
+        changed.append(child['id'])
+    return changed
+
+
+def renamed_design_names(con, before):
+    """编辑 Edit renamed a confirmed design: its 记账名 and official name as the 子项 editor rebuilds them
+    (edit_design), so the three names never part. None when it was not a design being renamed, or its series
+    has no product to take the names from."""
+    design = con.execute('SELECT * FROM products WHERE id=?', (before['id'],)).fetchone()
+    name = design['design_name']
+    if (design['stock_form'] != 'confirmed_design' or before['stock_form'] != 'confirmed_design'
+            or not name or not before['design_name'] or name == before['design_name']):
+        return None
+    head = _series_head(con, design['series_id'])
+    if head is None or head['id'] == design['id']:
+        return None
+    _design_free(con, design['series_id'], design['id'], name)
+    return dict(zip(('jizhanming', 'name_cn_en'), _design_names(head, name)))
 
 
 def _product_references(con, product_id):
@@ -521,17 +629,9 @@ def edit_design(con, design_id, data, *, actor):
                                      'design_editor', actor['sub'])
         if 'design_name' in data and name.strip() != design['design_name']:
             name = name.strip()
-            for other in con.execute("""SELECT design_name FROM products WHERE series_id=? AND id<>?
-                                        AND stock_form='confirmed_design'""", (design['series_id'], design_id)):
-                if other['design_name'] and normalize_design_name(other['design_name']) == normalize_design_name(name):
-                    raise InventoryConflict(f"This series already has the design {other['design_name']}", 'design_conflict')
-            head = con.execute('''SELECT p.* FROM product_series s JOIN products p ON p.id=s.product_id
-                                  WHERE s.id=?''', (design['series_id'],)).fetchone()
-            parent_name = _display_name(head) if head else ''
-            full_name = ((head['name_cn_en'] or _display_name(head)).strip() if head else '')
-            updates.update(design_name=name, jizhanming=f'{parent_name} {name}'.strip(),
-                           name_cn_en=f'{full_name} · {official_design_label(name)}' if full_name
-                           else official_design_label(name))
+            _design_free(con, design['series_id'], design_id, name)
+            jizhanming, full_name = _design_names(_series_head(con, design['series_id']), name)
+            updates.update(design_name=name, jizhanming=jizhanming, name_cn_en=full_name)
             updates['search_blob'] = ' '.join(value for value in (
                 design['sku'], updates['jizhanming'], updates['name_cn_en'], design['brand'], design['ip_series'])
                 if value).lower()

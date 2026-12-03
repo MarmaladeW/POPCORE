@@ -95,8 +95,9 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
   // One key per new product: pressing Create again after a lost response returns the product
   // the first press made instead of adding it twice.
   const createKey = useRef('')
-  // 盒/端 is asked once (owner, 2026-12-02): saving it on a blind box makes its 整端 <ID>-SET, and with a set
-  // it is the set's size. The line under the field says what this save will do to the set.
+  // 盒/端 is asked once (owner, 2026-12-02): typing or changing it on a reviewed blind box makes its 整端
+  // <ID>-SET, and with a set it is the set's size. A save that leaves the number alone touches no set (the app
+  // is live: nothing changes as a side effect). The line under the field says what this save will do.
   const boxes = Form.useWatch('boxes_per_dan', form)
   const stockForm = Form.useWatch('stock_form', form)
   const reviewStatus = Form.useWatch('identity_status', form)
@@ -107,8 +108,9 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
   const hasSetSize = !isSet && (isBlindBox || stockForm === 'random_box')
   const sizeWas = product?.boxes_per_dan ?? null
   const setId = `${(typedId || product?.sku || '').trim().toUpperCase()}-SET`
-  const makesSet = hasSetSize && !existingSet && validBoxes(boxes) && (!stockForm || stockForm === 'random_box')
-    && ((stockForm === 'random_box' && reviewStatus === 'verified') || boxes !== sizeWas)
+  const makesSet = hasSetSize && !existingSet && validBoxes(boxes) && (isEdit
+    ? stockForm === 'random_box' && reviewStatus === 'verified' && boxes !== sizeWas
+    : !stockForm || stockForm === 'random_box')
   const setLine = !hasSetSize || !validBoxes(boxes) ? null
     : existingSet
       ? boxes === sizeWas || sizeWas == null
@@ -160,9 +162,8 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
       const payload = { ...values }
       delete payload._is_blind_box
       if (isBlindBox) payload.product_type = '盲盒'
-      // A sealed set's number is its box's (changed on the box); anything that is not a blind box has none.
-      if (isSet) delete payload.boxes_per_dan
-      else if (!hasSetSize) payload.boxes_per_dan = null
+      // 盒/端 is sent only when its field is on screen: a field the person cannot see is never blanked.
+      if (!hasSetSize) delete payload.boxes_per_dan
       const setNote = (made?: { change: string; set_sku: string; boxes_per_set: number } | null) => !made ? ''
         : made.change === 'created' ? ` · 已生成整端 ${made.set_sku}（1 端 = ${made.boxes_per_set} 盒）`
         : ` · ${made.set_sku} 现在 1 端 = ${made.boxes_per_set} 盒`

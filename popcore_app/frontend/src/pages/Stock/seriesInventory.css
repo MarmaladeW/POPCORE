@@ -62,6 +62,8 @@
 .pc-series-form label { display: grid; gap: 7px; margin-bottom: 12px; font-size: 13px; font-weight: 600; }
 .pc-series-form input, .pc-series-form select, .pc-series-form textarea { width: 100%; min-width: 0; min-height: 40px; padding: 10px 12px; border: 1px solid #c4cbd6; background: var(--surface-default); color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 400; }
 .pc-series-form textarea { resize: vertical; line-height: 1.7; }
+/* 拆整端: a set's one size is said, not asked. */
+.pc-series-form .pc-series-set-size { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
 .pc-series-form input:disabled, .pc-series-form select:disabled, .pc-series-form textarea:disabled { background: #f3f4f6; color: var(--text-secondary); }
 .pc-series-identify-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; }
 .pc-series-identify-fields label:first-child, .pc-series-identify-fields label:nth-child(2), .pc-series-identify-fields label:last-child { grid-column: 1 / -1; }

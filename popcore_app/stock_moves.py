@@ -272,9 +272,12 @@ def product(con, store_id, product_id, actor):
     if row['stock_form'] == 'sealed_set':
         row = _stock_product(con, row)[0]     # a set is asked for as whole sets of its box
     whole = _set_for_box(con, row['id']) if row['stock_form'] == 'random_box' else None
+    first_set = whole is None and can_have_set(con, row)
+    # `set_size`: the 盒/端 already typed in Products, offered as the size of its first whole sets (asked once).
+    typed = row['boxes_per_dan'] if first_set and isinstance(row['boxes_per_dan'], int) else None
     return {'product_id': row['id'], 'sku': row['sku'], 'name': _name(row), 'unit': row['stock_unit'],
             'per_set': whole['boxes_per_set'] if whole is not None else None,
-            'can_have_set': whole is None and can_have_set(con, row),
+            'can_have_set': first_set, 'set_size': typed if typed and 2 <= typed <= MAX_SET_SIZE else None,
             'movable': row['identity_status'] == 'verified' and bool(row['stock_form']) and bool(row['stock_counted'])}
 
 
