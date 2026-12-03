@@ -7,7 +7,8 @@ better"; the designs are priced "based on the market price of the day". So:
 - The 确认款价格 Design prices screen sets many designs' prices at once. Each saved price is POPCORE's
   price for the design (products.price, also what the shop charges) and is kept in design_prices with who
   set it, when, and the price before.
-- A price a manager sets for one design in its editor (inventory_catalog.edit_design) counts the same way.
+- A price a manager sets for one design in its editor (inventory_catalog.edit_design) counts the same way, and so
+  does one saved for it in Products → 编辑 Edit (record_edit).
 - Only such a price goes to the website (website_sync): a design's latest design_prices row, while
   products.price still holds it. A design whose price was never set, or was changed some other way since
   (a script, an import, the copy when it was added), keeps the website's price.
@@ -57,6 +58,23 @@ def record(con, product_id, new_cents, previous_cents, source, actor_sub):
     """Keep a price a manager set for a design, inside the caller's transaction."""
     con.execute("""INSERT INTO design_prices(product_id, cents, previous_cents, source, set_by)
                    VALUES (?, ?, ?, ?, ?)""", (product_id, new_cents, previous_cents, source, actor_sub))
+
+
+def record_edit(con, product_id, old_price, new_price, actor_sub):
+    """A manager saved a new price for one item outside this screen (Products → 编辑 Edit, the 记一笔 tick), inside
+    the caller's transaction and next to its UPDATE of products.price. For a confirmed design that price is the
+    design's own, like one typed in its 子项 editor, so it is kept the same way and may go to the website; before
+    this (popcore-work#213 A3) such a save left no row here and the design quietly stopped being sent. Any other
+    item's change is kept by the database (product_price_history). Nothing is kept when the price did not really
+    change or was cleared. True when a row was written."""
+    new_cents = cents(new_price)
+    if not new_cents or new_cents == cents(old_price):
+        return False
+    form = con.execute('SELECT stock_form FROM products WHERE id=?', (product_id,)).fetchone()
+    if form is None or form['stock_form'] != 'confirmed_design':
+        return False
+    record(con, product_id, new_cents, cents(old_price), 'design_editor', actor_sub)
+    return True
 
 
 def _today():

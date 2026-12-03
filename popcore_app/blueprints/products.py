@@ -12,6 +12,7 @@ from datetime import date, datetime
 from flask import Blueprint, request, jsonify, Response
 from PIL import Image, ImageSequence, UnidentifiedImageError
 
+import design_prices
 from db import get_db, esc_csv, HIDDEN_IMG_DIR
 from auth import login_required, role_required
 from brands import canonical_brand
@@ -717,6 +718,8 @@ def update_product(pid):
                 f'UPDATE products SET {set_clause} WHERE id = ?',
                 [*updates.values(), pid],
             )
+            if 'price' in updates:  # a confirmed design's new price is one a manager set (design_prices.py)
+                design_prices.record_edit(con, pid, row['price'], updates['price'], request.jwt_payload['sub'])
             follow_product(con, row)  # its designs and 整端 keep the names, IP, brand and 类型 it gave them
         if set_size:
             sealed_set = save_set_size(con, pid, boxes)
