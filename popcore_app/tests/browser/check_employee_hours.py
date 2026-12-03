@@ -295,8 +295,14 @@ async def users_page(browser, case, width):
         await jessi.click()
         detail = page.get_by_role('region', name='Jessi 详情 Details')
         await expect(detail).to_be_visible()
-        await expect(detail.get_by_role('checkbox', name='jessi: DT scheduling', exact=True)).to_be_checked()
-        await expect(detail.get_by_role('checkbox', name='jessi: MK scheduling', exact=True)).to_be_checked()
+        # 在这家店 (popcore-work#212). Jessi is an older record, on both schedules without 门店操作: shown as 排班 + 操作
+        # with its mark, and a look saves nothing.
+        for code in ('DT', 'MK'):
+            await expect(detail.get_by_role('radiogroup', name=f'jessi: {code} 在这家店 At this store', exact=True)
+                         .get_by_role('radio', name=re.compile(r'^排班 \+ 操作 .*还没有门店操作'))).to_be_checked()
+        with closing(case.connect()) as con:
+            assert con.execute('SELECT COUNT(*) FROM inventory_access').fetchone()[0] == 0
+            assert con.execute('SELECT COUNT(*) FROM employee_stores WHERE employee_id=201').fetchone()[0] == 2
         await expect(detail.get_by_label('转正日期 Regular since')).to_have_value('2026-10-15')
         await expect(detail.locator('.ant-select').filter(has=page.get_by_label('职位 Position'))).to_contain_text('正式员工')
         await expect(detail.locator('.pc-ud-state')).to_contain_text('已转正')
@@ -338,15 +344,20 @@ async def users_page(browser, case, width):
         with closing(case.connect()) as con:
             assert tuple(con.execute('SELECT is_training, regular_since FROM employees WHERE id=202').fetchone()) == (0, '2026-10-20')
             con.execute("UPDATE employees SET regular_since=NULL, is_training=1, rank='trainee' WHERE id=202"); con.commit()
-        # Scheduling stores tick in the same grid as access.
-        mk = detail.get_by_role('checkbox', name='amy: MK scheduling', exact=True)
-        await mk.check()
+        # 排班 + 操作 at a store saves the schedule and gives 门店操作 there, in the same grid as 库存查看.
+        mk = detail.get_by_role('radiogroup', name='amy: MK 在这家店 At this store', exact=True).get_by_role(
+            'radio', name='排班 + 操作 Schedule + operations', exact=True)
+        await mk.click()
         await expect(mk).to_be_checked()
         with closing(case.connect()) as con:
             codes = [r[0] for r in con.execute("""SELECT s.code FROM employee_stores es JOIN stores s ON s.id=es.store_id
                                                   WHERE es.employee_id=202 ORDER BY s.code""")]
             assert codes == ['DT', 'MK'], codes
+            granted = [r[0] for r in con.execute("""SELECT s.code FROM inventory_access a JOIN stores s ON s.id=a.store_id
+                                                    WHERE a.auth0_sub='auth0|amy' ORDER BY s.code""")]
+            assert granted == ['DT', 'MK'], granted
             con.execute("DELETE FROM employee_stores WHERE employee_id=202 AND store_id=(SELECT id FROM stores WHERE code='MK')")
+            con.execute("DELETE FROM inventory_access WHERE auth0_sub='auth0|amy'")
             con.commit()
         await fits(page, f'users-amy-{width}.png')
     finally:

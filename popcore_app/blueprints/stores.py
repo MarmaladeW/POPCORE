@@ -205,6 +205,14 @@ def grant_inventory_access():
     con = get_db()
     try:
         if request.method == 'DELETE':
+            # 排班 at a store includes 门店操作 there (owner, 2026-12-02, popcore-work#212): the grant of someone on
+            # that store's schedule stays until the schedule is taken off first. The store computer (a 查看者 is
+            # never 可排班) and the system accounts (no employees row) are not on a schedule.
+            if con.execute("""SELECT 1 FROM employees e JOIN employee_stores es ON es.employee_id=e.id
+                              WHERE e.auth0_id=? AND e.is_active=1 AND e.is_schedulable=1 AND es.store_id=?""",
+                           (subject.strip(), store_id)).fetchone():
+                return jsonify({'error': "先取消这家店的排班 · Take them off this store's schedule first",
+                                'code': 'scheduled_here'}), 409
             con.execute('DELETE FROM inventory_access WHERE auth0_sub=? AND store_id=?',
                         (subject.strip(), store_id))
             con.commit()

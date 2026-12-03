@@ -240,7 +240,8 @@ export const getEmployeeStores = () =>
   client.get<EmployeeStoreAssignment[]>('/employees/stores').then((r) => r.data)
 
 export const setEmployeeStores = (employeeId: number, storeCodes: string[]) =>
-  client.put<{ employee_id: number; stores: string[] }>(
+  // operations_store_ids: an admin's save also gives 门店操作权限 at the scheduled stores (popcore-work#212).
+  client.put<{ employee_id: number; stores: string[]; operations_store_ids?: number[] }>(
     `/employees/${employeeId}/stores`,
     { store_codes: storeCodes }
   ).then((r) => r.data)

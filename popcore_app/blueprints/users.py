@@ -19,7 +19,7 @@ import ranks
 from checkout_access import business_date
 from auth import (
     login_required, role_required,
-    ROLE_HIERARCHY, AUTH0_MGMT_CLIENT_ID, AUTH0_MGMT_CLIENT_SECRET,
+    ROLE_CLAIM, ROLE_HIERARCHY, AUTH0_MGMT_CLIENT_ID, AUTH0_MGMT_CLIENT_SECRET,
     AUTH0_CONNECTION,
     _mgmt_get, _mgmt_post, _mgmt_patch, _mgmt_delete, _get_role_map,
 )
@@ -498,7 +498,12 @@ def patch_employee_status(employee_id):
 @bp.route('/api/employees/<int:employee_id>/stores', methods=['PUT'])
 @role_required('manager')
 def put_employee_stores(employee_id):
-    """Replace all store assignments for an employee."""
+    """Replace all store assignments for an employee.
+
+    排班 at a store includes 门店操作 there (owner, 2026-12-02, popcore-work#212): when an admin saves, every store in
+    the list also gets the person's 门店操作权限 grant. It only ever adds one: a store taken off the list keeps its
+    grant (只操作), which the admin removes on its own. A manager's save stays schedule only.
+    """
     data        = request.get_json() or {}
     store_codes = data.get('store_codes', [])
     if not isinstance(store_codes, list):
@@ -506,7 +511,7 @@ def put_employee_stores(employee_id):
 
     con = get_db()
     emp = con.execute(
-        'SELECT id FROM employees WHERE id = ? AND is_active = 1', (employee_id,)
+        'SELECT id, auth0_id, is_trainee FROM employees WHERE id = ? AND is_active = 1', (employee_id,)
     ).fetchone()
     if not emp:
         con.close()
@@ -528,6 +533,15 @@ def put_employee_stores(employee_id):
             'INSERT INTO employee_stores (employee_id, store_id) VALUES (?, ?)',
             (employee_id, sid)
         )
+    # Only an account can hold a grant (an old schedule-only trainee record has none), and only at a store with
+    # inventory locations, as POST /api/inventory/access requires.
+    admin = request.jwt_payload.get(ROLE_CLAIM) == 'admin'
+    if admin and emp['auth0_id'] and not emp['is_trainee']:
+        for sid in store_ids:
+            con.execute('''INSERT OR IGNORE INTO inventory_access(auth0_sub, store_id)
+                           SELECT ?, ? WHERE EXISTS (SELECT 1 FROM inventory_locations
+                                                     WHERE store_id = ? AND is_active = 1)''',
+                        (emp['auth0_id'], sid, sid))
     con.commit()
 
     rows = con.execute('''
@@ -536,8 +550,16 @@ def put_employee_stores(employee_id):
         WHERE es.employee_id = ?
         ORDER BY s.code
     ''', (employee_id,)).fetchall()
+    result = {'employee_id': employee_id, 'stores': [r['code'] for r in rows]}
+    if admin:
+        # The scheduled stores the person can now operate at, so the 员工 page shows the grant without a reload.
+        # Grants are an admin's to read (GET /api/inventory/access), so a manager's answer stays as it was.
+        result['operations_store_ids'] = [r[0] for r in con.execute('''
+            SELECT a.store_id FROM inventory_access a
+            JOIN employee_stores es ON es.store_id = a.store_id AND es.employee_id = ?
+            WHERE a.auth0_sub = ? ORDER BY a.store_id''', (employee_id, emp['auth0_id']))]
     con.close()
-    return jsonify({'employee_id': employee_id, 'stores': [r['code'] for r in rows]})
+    return jsonify(result)
 
 
 

@@ -4,7 +4,7 @@ import {
   Switch, message, Checkbox, Alert, DatePicker,
 } from 'antd'
 import dayjs from 'dayjs'
-import { ChevronRight, Pipette, Plus, RefreshCw, Search } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Pipette, Plus, RefreshCw, Search } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth0 } from '@auth0/auth0-react'
 import { useHasRole } from '../../auth/useRole'
@@ -110,8 +110,25 @@ function useStoreGrants(path: string, enabled: boolean, viewer: string | undefin
     }
   }
 
-  return { data, error, saving, load, change }
+  /** Grants the server gave along with another save (排班 gives 门店操作 at the same store). */
+  function noteGranted(subject: string, storeIds: number[]) {
+    setData(previous => previous && ({ ...previous, grants: [
+      ...previous.grants.filter(grant => grant.auth0_sub !== subject || !storeIds.includes(grant.store_id)),
+      ...storeIds.map(store_id => ({ auth0_sub: subject, store_id })),
+    ] }))
+  }
+
+  return { data, error, saving, load, change, noteGranted }
 }
+
+// 在这家店: one pick per store instead of a 排班 tick and a 门店操作 tick (owner, 2026-12-02, popcore-work#212).
+// 排班 at a store includes 门店操作 there; 门店操作 alone stays possible.
+type StorePick = 'none' | 'both' | 'ops'
+const STORE_PICKS: { value: StorePick; zh: string; en: string }[] = [
+  { value: 'none', zh: '不在', en: 'Not here' },
+  { value: 'both', zh: '排班 + 操作', en: 'Schedule + operations' },
+  { value: 'ops', zh: '只操作', en: 'Operations only' },
+]
 
 interface FutureShift {
   id: number
@@ -303,7 +320,7 @@ function UserDetail({
   user, entry, isSelf, isMobile, showName, stores, operations, view, accessSaving, today,
   savingColor, savingSchedulable, savingStatus,
   onRename, onRole, onPassword, onToggleActive, onDelete,
-  onStores, onColor, onSchedulable, onStatus,
+  onStores, onStoresStale, onColor, onSchedulable, onStatus,
 }: {
   user: User
   entry?: EmpStoreEntry
@@ -324,7 +341,10 @@ function UserDetail({
   onPassword: (password: string) => Promise<boolean>
   onToggleActive: () => void
   onDelete: () => void
-  onStores: (codes: string[]) => void
+  /** Saves the person's 排班 stores; true once the server took it. */
+  onStores: (codes: string[]) => Promise<boolean>
+  /** Reads the 排班 stores again after a save was refused. */
+  onStoresStale: () => void
   onColor: (color: string) => void
   onSchedulable: (enabled: boolean) => void
   onStatus: (status: EmployeeStatus, regularSince?: string) => void
@@ -336,6 +356,7 @@ function UserDetail({
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [savingPassword, setSavingPassword] = useState(false)
+  const [picking, setPicking] = useState(false)
   useEffect(() => { setNameDraft(entry?.name ?? '') }, [entry?.name, user.id])
   useEffect(() => { setPasswordOpen(false); setPassword('') }, [user.id])
 
@@ -365,6 +386,49 @@ function UserDetail({
       disabled={accessSaving}
       checked={grants.data.grants.some(grant => grant.auth0_sub === user.id && grant.store_id === store.id)}
       onChange={event => void grants.change(user.id, store.id, event.target.checked)} />
+  }
+  // 在这家店: 不在 / 排班 + 操作 / 只操作, read from the two saved lists and saved at once. Someone who has not signed
+  // in yet has no schedule record, so only 不在 / 只操作; a store without inventory set up has no 门店操作 to give.
+  const storePick = (code: string) => {
+    if (!operations.data) return <span className="pc-ud-na" title={operations.error ? 'Access unavailable' : 'Loading access…'}>{operations.error ? '—' : '…'}</span>
+    const store = operations.data.stores.find(s => s.code === code)
+    if (!entry && !store) return <span className="pc-ud-na" title="该用户首次登录后才能分配门店">—</span>
+    const scheduled = !!entry?.stores.includes(code)
+    const operates = !!store && operations.data.grants.some(grant => grant.auth0_sub === user.id && grant.store_id === store.id)
+    const value: StorePick = scheduled ? 'both' : operates ? 'ops' : 'none'
+    // An older record: on the schedule here without 门店操作. Shown as 排班 + 操作 with a mark; a tap gives what is missing.
+    const missing = scheduled && !!store && !operates
+    async function pick(next: StorePick, zh: string) {
+      if (picking || accessSaving || (next === value && !(missing && next === 'both'))) return
+      setPicking(true)
+      try {
+        if (next === 'both') {
+          // The server gives 门店操作 along with the schedule.
+          if (!await onStores(scheduled ? entry!.stores : [...entry!.stores, code].sort())) return
+        } else {
+          // Schedule first: the server keeps the 门店操作 of someone still on this store's schedule.
+          if (scheduled && !await onStores(entry!.stores.filter(other => other !== code))) return
+          if (store && operates !== (next === 'ops') && !await operations.change(user.id, store.id, next === 'ops', true)) {
+            onStoresStale()
+            return
+          }
+        }
+        message.success(`${code} ${zh} · 已保存 Saved`)
+      } finally { setPicking(false) }
+    }
+    return <div className="pc-ud-pick" role="radiogroup" aria-label={`${user.username}: ${code} 在这家店 At this store`}>
+      {STORE_PICKS.filter(option => option.value === 'none' || (option.value === 'both' ? !!entry : !!store)).map(option => {
+        const zh = option.value === 'both' && !store ? '排班' : option.zh
+        const en = option.value === 'both' && !store ? 'Schedule' : option.en
+        const warn = missing && option.value === 'both'
+        const label = warn ? `${zh} ${en}：还没有门店操作，点一下补上 · Operations missing, tap to add` : `${zh} ${en}`
+        return <button key={option.value} type="button" role="radio" aria-checked={value === option.value}
+          aria-label={label} title={label} data-warn={warn || undefined} disabled={picking || accessSaving}
+          onClick={() => void pick(option.value, zh)}>
+          {zh}{warn && <AlertTriangle aria-hidden="true" />}
+        </button>
+      })}
+    </div>
   }
   // The store computer (查看者 Viewer, owner 2026-11-24): one tick per store gives its web orders (门店操作权限) and its
   // stock to look at (库存查看) together. Half ticked when only one of the two is saved.
@@ -450,10 +514,8 @@ function UserDetail({
           <td>{storeComputerCell(store.code)}</td>
         </tr>)}</tbody>
       </table>
-    </Group> : <Group zh="门店" en="Stores" hint={<>
-      排班：可以排这家店的班。门店操作：今日、库存等门店功能（在角色范围内）。库存查看：能看这家店的库存（库存、盘点、入店、产品和补货里的数字）。勾选马上保存。<br />
-      Schedule: can be put on this store's shifts. Operations: Today, inventory and other store workflows within their role. Inventory view: sees this store's stock (库存, 盘点, 入店, stock numbers in Products and 补货). Ticks save immediately.
-    </>}>
+    </Group> : <Group zh="门店" en="Stores"
+      hint="排班的店自动有门店操作；只操作 = 不排班。库存查看另选。选了马上保存 · Saves at once.">
       {entry
         ? <Field label="参与排班" en="Can be scheduled">
           <span className="pc-ud-switch">
@@ -463,22 +525,15 @@ function UserDetail({
           </span>
         </Field>
         : <p className="pc-ud-muted pc-ud-pad">排班设置在首次登录后出现 · Scheduling settings appear after their first sign-in.</p>}
-      <table className="pc-ud-stores">
+      <table className="pc-ud-stores pc-ud-stores--pick">
         <thead><tr>
           <th scope="col">门店</th>
-          <th scope="col">排班<small>Schedule</small></th>
-          <th scope="col">门店操作<small>Operations</small></th>
+          <th scope="col">在这家店<small>At this store</small></th>
           <th scope="col">库存查看<small>Inventory view</small></th>
         </tr></thead>
         <tbody>{stores.map(store => <tr key={store.code}>
           <th scope="row"><b>{store.code}</b><small>{store.name !== store.code ? store.name : ''}</small></th>
-          <td>{entry
-            ? <Checkbox aria-label={`${user.username}: ${store.code} scheduling`} checked={entry.stores.includes(store.code)}
-              onChange={event => onStores(event.target.checked
-                ? [...entry.stores, store.code].sort()
-                : entry.stores.filter(code => code !== store.code))} />
-            : <span className="pc-ud-na" title="该用户首次登录后才能分配门店">—</span>}</td>
-          <td>{grantCell(operations, store.code, 'operations access')}</td>
+          <td>{storePick(store.code)}</td>
           <td>{alwaysSeesStock ? <span className="pc-ud-na">总是可见 Always</span> : grantCell(view, store.code, 'inventory view')}</td>
         </tr>)}</tbody>
       </table>
@@ -666,16 +721,20 @@ export default function UsersPage() {
 
   async function handleStoreChange(auth0Id: string, newCodes: string[]) {
     const entry = empStoreMap[auth0Id]
-    if (!entry) return
+    if (!entry) return false
     const previous = entry.stores
     try {
-      await persistEmployeeSetting({
+      const saved = await persistEmployeeSetting({
         optimistic: () => setEmpStoreMap(prev => updateEmployeeSetting(prev, auth0Id, { stores: newCodes })),
         persist: () => setEmployeeStores(entry.empId, newCodes),
         rollback: () => setEmpStoreMap(prev => updateEmployeeSetting(prev, auth0Id, { stores: previous })),
       })
+      // 排班 gives 门店操作 at the same store: show what the server granted.
+      operations.noteGranted(auth0Id, saved.operations_store_ids ?? [])
+      return true
     } catch (err: any) {
       message.error(err?.response?.data?.error ?? '门店分配失败')
+      return false
     }
   }
 
@@ -838,6 +897,7 @@ export default function UsersPage() {
       onToggleActive={() => toggleActive(selected)}
       onDelete={() => deleteUser(selected)}
       onStores={codes => handleStoreChange(selected.id, codes)}
+      onStoresStale={loadStores}
       onColor={color => handleEmpColorChange(selected.id, color)}
       onSchedulable={enabled => handleSchedulableChange(selected.id, enabled)}
       onStatus={(status, date) => handleStatusChange(selected.id, status, date)}
