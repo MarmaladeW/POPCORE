@@ -7,6 +7,7 @@ import {
   forgetPick, getNamePicks, getPastedDay, ignoreName, savePick,
   type NameStatus, type PastedDay, type PastedName, type PickProduct, type RememberedPick,
 } from '../../api/namePicks'
+import Explain from '../../components/pc/Explain'
 import { Panel } from '../../components/pc/Panel'
 import { useIsPhone } from '../../components/pc/useIsPhone'
 import { productLabel } from '../../lib/productLabel'
@@ -168,7 +169,7 @@ function AddPick({ busy, run }: { busy: string; run: Run }) {
       <label>产品 <small>Product</small><ProductChooser label="Product for the new name" value={product} onChange={setProduct} seeds={[]} /></label>
       <Button type="primary" loading={busy === 'add'} disabled={!ready || (!!busy && busy !== 'add')} onClick={add}>记住 Remember</Button>
     </div>
-    <p className="pc-quiet">下次粘贴时，每个门店和分区先问一次，已经选好。 The next paste asks once per store and section, already picked.</p>
+    <Explain>下次粘贴时，每个门店和分区先问一次，已经选好。 The next paste asks once per store and section, already picked.</Explain>
   </section>
 }
 

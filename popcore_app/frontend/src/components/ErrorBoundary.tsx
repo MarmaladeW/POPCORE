@@ -1,6 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { Result } from 'antd'
-import { Button } from '@/components/ui/button'
+import { NoAccess } from '../pages/Unauthorized'
 
 interface Props {
   children: ReactNode
@@ -29,23 +28,12 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.error) {
-      return (
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
-          <Result
-            status="error"
-            title="页面出现错误"
-            subTitle="Something went wrong. Reload the page or contact your admin."
-            extra={[
-              <Button key="reload" onClick={() => window.location.reload()}>
-                Reload Page
-              </Button>,
-              <Button key="home" variant="outline" onClick={() => { this.setState({ error: null }); window.location.href = '/' }}>
-                Go Home
-              </Button>,
-            ]}
-          />
-        </div>
-      )
+      // A full reload for 回首页 too: whatever broke the page should not follow the person home.
+      return <NoAccess zh="这一页出错了" en="Something went wrong on this page"
+        why="重新加载通常就好；还不行请告诉管理员。" whyEn="Reloading usually fixes it. If not, tell an admin.">
+        <button type="button" className="pc-btn pc-btn-ink" onClick={() => window.location.reload()}>重新加载 Reload</button>
+        <a className="pc-btn" href="/">回首页 Home</a>
+      </NoAccess>
     }
     return this.props.children
   }

@@ -290,11 +290,13 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
 
   const entryColumns: ColumnsType<SaleRow> = [
     {
-      title: 'Product',
+      // A width of its own (popcore-work#203): the other columns add up to 780 px, which left the name about 20 px
+      // in a 1280 px window.
+      title: 'Product', width: 240,
       render: (_, r) => (
         <div>
-          <div style={{ fontWeight: 500, fontSize: 13, color: '#111827' }}>{r.jizhanming || '—'}</div>
-          <div style={{ fontSize: 11, color: '#9ca3af' }}>{r.sku}</div>
+          <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--text-primary)' }}>{r.jizhanming || '—'}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{r.sku}</div>
         </div>
       ),
     },
@@ -342,7 +344,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
       title: 'Saved-price estimate', width: 110, align: 'right',
       render: (_, r) => {
         const value = savedLineValue(r)
-        return <Text style={{ color: '#6366F1', fontSize: 12 }}>{value == null ? 'Unknown' : `CA$${value.toFixed(2)}`}</Text>
+        return <Text style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{value == null ? 'Unknown' : `CA$${value.toFixed(2)}`}</Text>
       },
     },
     { title:'Changes',key:'changes',width:140,render:(_,row)=>rowActions(row) },
@@ -427,7 +429,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                 aria-label="Previous report date"
                 disabled={busy}
                 onClick={() => setDate(d => d.subtract(1, 'day'))}
-                style={{ color: '#374151', padding: '0 8px' }}
+                style={{ color: 'var(--text-primary)', padding: '0 8px' }}
               />
               <DatePicker
                 aria-label="Report date"
@@ -461,7 +463,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                 aria-label="Next report date"
                 onClick={() => setDate(d => d.add(1, 'day'))}
                 disabled={busy || date.isSame(dayjs(), 'day')}
-                style={{ color: '#374151', padding: '0 8px' }}
+                style={{ color: 'var(--text-primary)', padding: '0 8px' }}
               />
             </div>
             {!isAll && (
@@ -489,15 +491,15 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
           {!isAll && pendingAdd && (
             <div style={{
               display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6,
-              background: '#f0f4ff', borderRadius: 6, padding: '8px 10px',
+              background: 'var(--surface-soft)', borderRadius: 6, padding: '8px 10px',
               marginBottom: 4,
             }}>
-              <span style={{ fontSize: 13, color: '#6366F1', fontWeight: 500, flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500, flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {pendingAdd.label}
               </span>
-              <span style={{ fontSize: 13, color: '#6b7280' }}>POS</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>POS</span>
               <InputNumber size="small" min={0} disabled={readOnly} value={pendingPos} onChange={v => setPendingPos(v ?? 0)} style={{ width: 70, fontSize: 16 }} />
-              <span style={{ fontSize: 13, color: '#6b7280' }}>Non-POS</span>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Non-POS</span>
               <InputNumber size="small" min={0} disabled={readOnly} value={pendingCash} onChange={v => setPendingCash(v ?? 0)} style={{ width: 70, fontSize: 16 }} />
               <Button size="small" type="primary" disabled={readOnly} onClick={confirmAdd}>Add</Button>
               <Button size="small" disabled={busy} onClick={() => { setPendingAdd(null); setAddSearch(''); setAddOptions([]) }}>✕</Button>
@@ -509,7 +511,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20, gap: 12 }}>
           <div>
             <Title level={4} style={{ margin: 0 }}>Report date</Title>
-            <Text style={{ color: '#6b7280' }}>Review quantities, then save each changed row.</Text>
+            <Text style={{ color: 'var(--text-secondary)' }}>Review quantities, then save each changed row.</Text>
           </div>
           <Space wrap size={[8, 8]}>
             <Button disabled={busy || editing || !!pendingAdd} onClick={loadSales}>Refresh</Button>
@@ -558,13 +560,13 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                 style={{ width: 240 }}
               />
               {pendingAdd && (
-                <Space size={4} style={{ background: '#f0f4ff', borderRadius: 6, padding: '4px 10px' }}>
-                  <span style={{ fontSize: 12, color: '#6366F1', fontWeight: 500, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <Space size={4} style={{ background: 'var(--surface-soft)', borderRadius: 6, padding: '4px 10px' }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {pendingAdd.label}
                   </span>
-                  <span style={{ fontSize: 12, color: '#6b7280' }}>POS</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>POS</span>
                   <InputNumber size="small" min={0} disabled={readOnly} value={pendingPos} onChange={v => setPendingPos(v ?? 0)} style={{ width: 60 }} />
-                  <span style={{ fontSize: 12, color: '#6b7280' }}>Non-POS</span>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Non-POS</span>
                   <InputNumber size="small" min={0} disabled={readOnly} value={pendingCash} onChange={v => setPendingCash(v ?? 0)} style={{ width: 60 }} />
                   <Button size="small" type="primary" disabled={readOnly} onClick={confirmAdd}>Add</Button>
                   <Button size="small" disabled={busy} onClick={() => { setPendingAdd(null); setAddSearch(''); setAddOptions([]) }}>✕</Button>
@@ -614,7 +616,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                 return difference == null ? '—' : `CA$${difference.toFixed(2)}`
               })()}</Text>
             </Space>
-            <div style={{ marginTop: 8, color: '#6b7280' }}>
+            <div style={{ marginTop: 8, color: 'var(--text-secondary)' }}>
               Non-POS includes cash, e-transfer, WeChat and Alipay; tender is unspecified per row.
             </div>
             {REPORT_NOTE_SECTIONS.map(({ key, label, description }) => !!reportMetadata[key]?.length && (
@@ -695,18 +697,18 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
         {isMobile ? (
           <Spin spinning={loading}>
             {sales.length === 0 && !loading && !loadError ? (
-              <div style={{ textAlign: 'center', color: '#9ca3af', padding: '24px 16px', fontSize: 13 }}>
+              <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '24px 16px', fontSize: 13 }}>
                 No products added for this date
               </div>
             ) : sales.map(row => (
-              <div key={row.id} style={{ padding: '12px 16px', borderBottom: '1px solid #f5f5f5' }}>
+              <div key={row.id} style={{ padding: '12px 16px', borderBottom: '1px solid var(--line-hair)' }}>
                 {/* Product name row */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 500, fontSize: 13, color: '#111827', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ fontWeight: 500, fontSize: 13, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {row.jizhanming || '—'}
                     </div>
-                    <div style={{ fontSize: 11, color: '#9ca3af' }}>{row.sku}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{row.sku}</div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, marginLeft: 8 }}>
                     <Text style={{ fontWeight: 700, fontSize: 18, color: row.qty_sold > 0 ? '#10B981' : '#d1d5db' }}>
@@ -724,7 +726,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                 {/* Qty inputs row */}
                 <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 11, color: '#6b7280', width: 28 }}>POS</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-secondary)', width: 28 }}>POS</span>
                     <InputNumber
                       size="small" min={0}
                       disabled={readOnly}
@@ -736,7 +738,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                     />
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 11, color: '#6b7280', width: 50 }}>Non-POS</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-secondary)', width: 50 }}>Non-POS</span>
                     <InputNumber
                       size="small" min={0}
                       disabled={readOnly}
@@ -747,7 +749,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
                       style={{ width: 65 }}
                     />
                   </div>
-                  <Text style={{ fontSize: 11, color: '#6366F1', marginLeft: 'auto' }}>{savedLineValue(row) == null ? 'Price unknown' : `CA$${savedLineValue(row)!.toFixed(2)}`}</Text>
+                  <Text style={{ fontSize: 11, color: 'var(--text-secondary)', marginLeft: 'auto' }}>{savedLineValue(row) == null ? 'Price unknown' : `CA$${savedLineValue(row)!.toFixed(2)}`}</Text>
                 </div>
                 {rowActions(row)}
               </div>
@@ -762,7 +764,7 @@ function SalesScope({date,setDate}:{date:Dayjs;setDate:(next:Dayjs|((current:Day
             columns={entryColumns}
             pagination={false}
             virtual
-            scroll={{ x: 800, y: 500 }}
+            scroll={{ x: 1020, y: 500 }}
           />
         )}
       </section>

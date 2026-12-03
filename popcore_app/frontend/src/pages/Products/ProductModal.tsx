@@ -261,7 +261,7 @@ export default function ProductModal({ open, product, onClose, onSaved }: Props)
         <div style={{ fontWeight: 700, fontSize: 16 }}>
           {isEdit ? '编辑产品 Edit product' : '新增产品 Add product'}
           {isEdit && product?.sku && (
-            <span style={{ marginLeft: 10, fontFamily: 'monospace', fontSize: 12, color: '#9ca3af', fontWeight: 400 }}>
+            <span style={{ marginLeft: 10, fontFamily: 'monospace', fontSize: 12, color: 'var(--text-secondary)', fontWeight: 400 }}>
               {product.sku}
             </span>
           )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import client from '../../api/client'
 import Icon from '../../components/pc/Icon'
+import './CheckoutNav.css'
 
 // Open special orders, for the count on the 特殊订单 row (phone) and tab (desktop).
 export function useOpenSpecialOrders(enabled = true) {

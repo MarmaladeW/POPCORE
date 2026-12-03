@@ -25,6 +25,9 @@ if (!AUTH0_DOMAIN || !AUTH0_CLIENT_ID) {
   throw new Error('Missing VITE_AUTH0_DOMAIN / VITE_AUTH0_CLIENT_ID at build time')
 }
 
+// iPhone Safari shows a pressed (:active) look only when the page listens for touches (tokens.css dims the tapped control).
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Auth0Provider

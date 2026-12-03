@@ -59,6 +59,7 @@
 .pc-ud-gap { margin-top: 8px; }
 .pc-ud-inline > .ant-input, .pc-ud-inline > .ant-input-affix-wrapper, .pc-ud-inline > .ant-picker { width: 240px; max-width: 100%; }
 .pc-ud-hint { margin: 6px 0 0; color: var(--text-tertiary); font-size: 11.5px; line-height: 17px; }
+.pc-ud .pc-ud-explain { margin: 4px 0 0; }
 .pc-ud-muted { color: var(--text-tertiary); }
 .pc-ud-pad { margin: 4px 0 0; font-size: 12px; line-height: 18px; }
 .pc-ud-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text-primary); font-size: 12.5px; }
@@ -80,7 +81,7 @@
 .pc-ud-pick button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; height: 36px; padding: 0 10px; border: 1px solid var(--line-control); background: var(--surface-default); color: var(--text-primary); font: inherit; font-size: 12.5px; line-height: 1; white-space: nowrap; cursor: pointer; }
 .pc-ud-pick button + button { margin-left: -1px; }
 .pc-ud-pick button[aria-checked='true'] { position: relative; border-color: var(--surface-ink); background: var(--surface-ink); color: var(--text-on-ink); }
-.pc-ud-pick button:disabled { cursor: default; }
+.pc-ud-pick button[aria-disabled='true'] { cursor: progress; }
 .pc-ud-pick button:focus-visible { position: relative; outline: 2px solid var(--surface-ink); outline-offset: 2px; }
 .pc-ud-pick svg { width: 13px; height: 13px; flex: none; color: var(--status-restock-dot); }
 .pc-ud-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 20px; border-top: 1px solid var(--line-hair); background: var(--surface-subtle); }

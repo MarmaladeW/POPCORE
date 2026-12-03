@@ -108,7 +108,7 @@ export default function CheckoutPage() {
   const cloverStore=!!queue?.clover.enabled, cloverOn=cloverStore&&!history
   const connected=cloverStore&&!!queue?.clover.connected&&!error
   const filtered=history&&!!(tender||query)
-  const chooseStore=(store:Store)=>setSelectedStore(useAppStore.getState().stores.find(s=>s.id===store.id)||{...store,color:'#4F46E5'})
+  const chooseStore=(store:Store)=>setSelectedStore(useAppStore.getState().stores.find(s=>s.id===store.id)||{...store,color:'var(--text-secondary)'})
   const invalidate=()=>{cachedAccess.current=null;setAccess(undefined);setQueue(undefined);setOrder(undefined);setDrafts({})}
   useEffect(()=>{const denied=()=>{invalidate();setError('Checkout access changed. Refresh to continue.')};window.addEventListener('popcore:checkout-access-denied',denied);return()=>window.removeEventListener('popcore:checkout-access-denied',denied)},[])
   useEffect(()=>{window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:busy}));return()=>{window.dispatchEvent(new CustomEvent('popcore:checkout-busy',{detail:false}))}},[busy])
@@ -201,7 +201,7 @@ export default function CheckoutPage() {
     back={phone&&orderId?{label:history?'订单记录':'当前订单',to:back}:undefined}
     actions={<>{refreshButton}{canStart&&startManual}</>}/>
   if(manual&&access&&checkoutStores(access).length)return <div className="co-workspace">{header}{!phone&&<CheckoutTabs specialCount={specialCount}/>}<ManualCheckout key={`${user?.sub}|${role}`} allowedStoreIds={checkoutStores(access).map(store=>store.id)} cloverStoreId={access.clover_store_id}/></div>
-  const locationPicker=!!stores?.length&&(!orderId||!scoped)&&(stores.length>1||history)&&<div className="co-location"><label htmlFor="checkout-store">Location</label><select id="checkout-store" className="co-select" value={scoped?selectedStore?.id:''} disabled={busy} onChange={e=>{const store=stores.find(s=>s.id===Number(e.target.value));if(store){chooseStore(store);if(!orderId)navigate(checkoutLink(history?'/checkout/history':'/checkout'))}}}><option value="" disabled>Choose location</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>{history&&!orderId&&<label className="co-date-filter">Order date<input type="date" disabled={busy} value={date} onChange={e=>{setDate(e.target.value);setCursor(null)}}/></label>}</div>
+  const locationPicker=!!stores?.length&&(!orderId||!scoped)&&(stores.length>1||history)&&<div className="co-location"><label htmlFor="checkout-store">门店 <span className="pc-desk-only">Location</span></label><select id="checkout-store" className="co-select" value={scoped?selectedStore?.id:''} disabled={busy} onChange={e=>{const store=stores.find(s=>s.id===Number(e.target.value));if(store){chooseStore(store);if(!orderId)navigate(checkoutLink(history?'/checkout/history':'/checkout'))}}}><option value="" disabled>Choose location</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>{history&&!orderId&&<label className="co-date-filter">Order date<input type="date" disabled={busy} value={date} onChange={e=>{setDate(e.target.value);setCursor(null)}}/></label>}</div>
   const ready=!!stores?.length&&scoped&&!!queue&&queueScope===scopeKey
   const listColumn=(!orderId||!phone)&&!!stores?.length&&scoped
   // Special orders and 换现金 need no checkout shift, so their phone rows show even without the order list.
@@ -247,6 +247,6 @@ export default function CheckoutPage() {
         </>}
       </div>
     </div>}
-    <footer className="co-footer">{access?.business_date&&<span>{access.business_date} · Toronto time</span>}<Link to="/schedule">My schedule</Link></footer>
+    <footer className="co-footer">{access?.business_date&&<span>{access.business_date} · 多伦多时间</span>}<Link to="/schedule">我的排班</Link></footer>
   </div>
 }

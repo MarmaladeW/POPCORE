@@ -9,10 +9,10 @@
 .pc-marked li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 36px; }
 .pc-marked li small { flex: 1 1 12em; min-width: 0; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 /* One place of a mark: its name, and for a manager the button that takes it off. */
-.pc-marked-place { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; font-size: 12px; white-space: nowrap; color: var(--status-restock-ink); border: 1px solid var(--status-restock-line); border-radius: 4px; }
+.pc-marked-place { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; font-size: 12px; white-space: nowrap; color: var(--status-restock-ink); border: 1px solid var(--status-restock-line); }
 .pc-marked-place.can-remove { padding-right: 0; }
 .pc-marked-place .ant-btn { width: 28px; min-width: 28px; height: 28px; color: var(--status-restock-ink); }
-.pc-mark-form { display: grid; gap: 8px; padding: 12px; background: var(--surface-soft); border-radius: 8px; }
+.pc-mark-form { display: grid; gap: 8px; padding: 12px; background: var(--surface-soft); }
 .pc-mark-form fieldset { margin: 0; padding: 0; border: 0; }
 .pc-mark-form legend, .pc-mark-form > label { margin-bottom: 2px; font-size: 13px; color: var(--text-secondary); }
 .pc-mark-form .ant-checkbox-group { display: flex; flex-wrap: wrap; gap: 0 14px; }

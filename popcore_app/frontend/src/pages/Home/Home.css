@@ -122,7 +122,6 @@ button.pc-hm-tasks { width: 100%; font: inherit; text-align: left; cursor: point
 .pc-exchange-title { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 15px; font-weight: 600; }
 .pc-exchange-title small { color: var(--text-tertiary); font-size: 12px; font-weight: 400; }
 .pc-exchange-lead { margin: 0 0 12px; color: var(--text-tertiary); font-size: 12px; line-height: 17.4px; }
-.pc-exchange-lead span { display: block; }
 .pc-exchange .ant-form-item { margin-bottom: 12px; }
 .pc-exchange .ant-form-item-label > label { color: var(--text-secondary); font-size: 12px; }
 .pc-exchange-tender { display: grid !important; grid-template-columns: 1fr 1fr; }

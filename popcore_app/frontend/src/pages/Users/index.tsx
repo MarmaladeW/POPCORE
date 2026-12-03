@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Popconfirm, ColorPicker, Form, Input, Select,
   Switch, message, Checkbox, Alert, DatePicker,
@@ -10,6 +10,7 @@ import { useAuth0 } from '@auth0/auth0-react'
 import { useHasRole } from '../../auth/useRole'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import PageHeader from '../../components/pc/PageHeader'
+import Explain from '../../components/pc/Explain'
 import './users.css'
 import { EMPLOYEE_PALETTE } from '../../lib/palette'
 import client from '../../api/client'
@@ -58,10 +59,12 @@ interface StoreGrants {
 type StoreGrantState = ReturnType<typeof useStoreGrants>
 
 // One per-store grant list an admin edits here; each change saves at once.
-function useStoreGrants(path: string, enabled: boolean, viewer: string | undefined, name: string) {
+function useStoreGrants(path: string, enabled: boolean, viewer: string | undefined, name: string, zh: string) {
   const [data, setData] = useState<StoreGrants>()
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  // The store whose tick is being saved: only that store's row shows as busy.
+  const [savingStore, setSavingStore] = useState<number>()
   const request = useRef(0)
   const busy = useRef(false)
 
@@ -87,6 +90,7 @@ function useStoreGrants(path: string, enabled: boolean, viewer: string | undefin
     if (!enabled || !data || busy.current) return false
     busy.current = true
     setSaving(true)
+    setSavingStore(storeId)
     const current = ++request.current
     const body = { auth0_sub: subject, store_id: storeId }
     try {
@@ -97,7 +101,7 @@ function useStoreGrants(path: string, enabled: boolean, viewer: string | undefin
         ...previous.grants.filter(grant => grant.auth0_sub !== subject || grant.store_id !== storeId),
         ...(granted ? [body] : []),
       ] }))
-      if (!quiet) message.success(`${name} ${granted ? 'granted' : 'revoked'}`)
+      if (!quiet) message.success(`${zh} ${granted ? '已开启 · granted' : '已取消 · revoked'}`)
       return true
     } catch (err: any) {
       if (current !== request.current) return false
@@ -107,6 +111,7 @@ function useStoreGrants(path: string, enabled: boolean, viewer: string | undefin
     } finally {
       busy.current = false
       setSaving(false)
+      setSavingStore(undefined)
     }
   }
 
@@ -118,7 +123,7 @@ function useStoreGrants(path: string, enabled: boolean, viewer: string | undefin
     ] }))
   }
 
-  return { data, error, saving, load, change, noteGranted }
+  return { data, error, saving, savingStore, load, change, noteGranted }
 }
 
 // 在这家店: one pick per store instead of a 排班 tick and a 门店操作 tick (owner, 2026-12-02, popcore-work#212).
@@ -300,18 +305,23 @@ function PersonRow({ user, entry, isSelf, selected, chevron, today, onSelect }: 
   </li>
 }
 
-function Group({ zh, en, children, hint }: { zh: string; en: string; children: ReactNode; hint?: ReactNode }) {
+// `fold`: a long hint keeps to one line, the rest behind 说明.
+function Hint({ children, fold }: { children: ReactNode; fold?: boolean }) {
+  return fold ? <Explain className="pc-ud-explain">{children}</Explain> : <p className="pc-ud-hint">{children}</p>
+}
+
+function Group({ zh, en, children, hint, fold }: { zh: string; en: string; children: ReactNode; hint?: ReactNode; fold?: boolean }) {
   return <section className="pc-ud-group" aria-label={`${zh} ${en}`}>
     <h3><span>{zh}</span> <small>{en}</small></h3>
     {children}
-    {hint && <p className="pc-ud-hint">{hint}</p>}
+    {hint && <Hint fold={fold}>{hint}</Hint>}
   </section>
 }
 
-function Field({ label, en, children, hint }: { label: string; en?: string; children: ReactNode; hint?: ReactNode }) {
+function Field({ label, en, children, hint, fold }: { label: string; en?: string; children: ReactNode; hint?: ReactNode; fold?: boolean }) {
   return <div className="pc-ud-row">
     <span className="pc-ud-label">{label}{en && <small>{en}</small>}</span>
-    <div className="pc-ud-control">{children}{hint && <p className="pc-ud-hint">{hint}</p>}</div>
+    <div className="pc-ud-control">{children}{hint && <Hint fold={fold}>{hint}</Hint>}</div>
   </div>
 }
 
@@ -356,7 +366,8 @@ function UserDetail({
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [password, setPassword] = useState('')
   const [savingPassword, setSavingPassword] = useState(false)
-  const [picking, setPicking] = useState(false)
+  // The store whose 在这家店 pick is being saved.
+  const [picking, setPicking] = useState<string>()
   useEffect(() => { setNameDraft(entry?.name ?? '') }, [entry?.name, user.id])
   useEffect(() => { setPasswordOpen(false); setPassword('') }, [user.id])
 
@@ -403,7 +414,7 @@ function UserDetail({
     const missing = scheduled && !!store && !operates
     async function pick(next: StorePick, zh: string) {
       if (picking || accessSaving || (next === value && !(missing && next === 'both'))) return
-      setPicking(true)
+      setPicking(code)
       try {
         if (next === 'both') {
           // The server gives 门店操作 along with the schedule.
@@ -417,18 +428,38 @@ function UserDetail({
           }
         }
         message.success(`${code} ${zh} · 已保存 Saved`)
-      } finally { setPicking(false) }
+      } finally { setPicking(undefined) }
     }
-    return <div className="pc-ud-pick" role="radiogroup" aria-label={`${user.username}: ${code} 在这家店 At this store`}>
-      {STORE_PICKS.filter(option => option.value === 'none' || (option.value === 'both' ? !!entry : !!store)).map(option => {
-        const zh = option.value === 'both' && !store ? '排班' : option.zh
-        const en = option.value === 'both' && !store ? 'Schedule' : option.en
+    // Only this store's row shows as busy while it saves (its pick, or its 库存查看 tick). The buttons stay
+    // focusable (aria-disabled, not disabled) so the keyboard keeps its place; pick() ignores a tap during any save.
+    const viewStore = view.data?.stores.find(s => s.code === code)
+    const busy = picking === code || (!!store && operations.savingStore === store.id)
+      || (!!viewStore && view.savingStore === viewStore.id)
+    const options = STORE_PICKS.filter(option => option.value === 'none' || (option.value === 'both' ? !!entry : !!store))
+      .map(option => ({ ...option, zh: option.value === 'both' && !store ? '排班' : option.zh,
+        en: option.value === 'both' && !store ? 'Schedule' : option.en }))
+    // A radio group: one Tab stop (the chosen answer); arrow keys move to the next answer and choose it.
+    function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+      const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1
+        : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0
+      if (!step) return
+      event.preventDefault()
+      if (busy || picking || accessSaving) return
+      const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      const from = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const to = ((from < 0 ? options.findIndex(option => option.value === value) : from) + step + options.length) % options.length
+      buttons[to]?.focus()
+      void pick(options[to].value, options[to].zh)
+    }
+    return <div className="pc-ud-pick" role="radiogroup" aria-label={`${user.username}: ${code} 在这家店 At this store`}
+      aria-busy={busy || undefined} onKeyDown={onKeyDown}>
+      {options.map(option => {
         const warn = missing && option.value === 'both'
-        const label = warn ? `${zh} ${en}：还没有门店操作，点一下补上 · Operations missing, tap to add` : `${zh} ${en}`
+        const label = warn ? `${option.zh} ${option.en}：还没有门店操作，点一下补上 · Operations missing, tap to add` : `${option.zh} ${option.en}`
         return <button key={option.value} type="button" role="radio" aria-checked={value === option.value}
-          aria-label={label} title={label} data-warn={warn || undefined} disabled={picking || accessSaving}
-          onClick={() => void pick(option.value, zh)}>
-          {zh}{warn && <AlertTriangle aria-hidden="true" />}
+          tabIndex={value === option.value ? 0 : -1} aria-label={label} title={label} data-warn={warn || undefined}
+          aria-disabled={busy || undefined} onClick={() => void pick(option.value, option.zh)}>
+          {option.zh}{warn && <AlertTriangle aria-hidden="true" />}
         </button>
       })}
     </div>
@@ -479,7 +510,7 @@ function UserDetail({
           </div>
           : <span className="pc-ud-muted">首次登录后可设置 · After their first sign-in</span>}
       </Field>
-      <Field label="职位" en="Position" hint={isSelf ? '不能修改自己的角色（防止失去管理员权限）'
+      <Field label="职位" en="Position" fold hint={isSelf ? '不能修改自己的角色（防止失去管理员权限）'
         : '店长和副店长有经理权限，其他职位有店员权限；查看者是店铺电脑的账户，只能看 · 店长 and 副店长 have manager rights, the others staff rights; a viewer is the store computer and only looks'}>
         <Select aria-label="职位 Position" size={isMobile ? 'large' : 'middle'} value={positionOf(user)}
           placeholder={user.role === 'manager' ? '经理 · 选职位 Pick a position' : '店员 · 选职位 Pick a position'}
@@ -503,9 +534,9 @@ function UserDetail({
       </Field>}
     </Group>
 
-    {viewer ? <Group zh="门店" en="Stores" hint={<>
-      店铺电脑：这个账户看这家店要准备的网站订单和库存，还有产品、图鉴和可疑人员；只能看，不排班。勾选马上保存。<br />
-      Store computer: this account sees the store's web orders to prepare and its stock, plus Products, the Dex and the watch list. It only looks and is never on the schedule. Ticks save immediately.
+    {viewer ? <Group zh="门店" en="Stores" fold hint={<>
+      勾选马上保存。店铺电脑：这个账户看这家店要准备的网站订单和库存，还有产品、图鉴和可疑人员；只能看，不排班。 ·
+      Ticks save immediately. Store computer: this account sees the store's web orders to prepare and its stock, plus Products, the Dex and the watch list. It only looks and is never on the schedule.
     </>}>
       <table className="pc-ud-stores">
         <thead><tr>
@@ -599,8 +630,8 @@ export default function UsersPage() {
   // Map: auth0_id → { empId, stores[] }
   const [empStoreMap, setEmpStoreMap] = useState<Record<string, EmpStoreEntry>>({})
   // Per-store grants an admin ticks: 门店操作权限 and 库存查看 (owner, 2026-11-01).
-  const operations = useStoreGrants('/inventory/access', isAdmin, me?.sub, 'Store operations access')
-  const view = useStoreGrants('/inventory/viewers', isAdmin, me?.sub, 'Inventory view')
+  const operations = useStoreGrants('/inventory/access', isAdmin, me?.sub, 'Store operations access', '门店操作')
+  const view = useStoreGrants('/inventory/viewers', isAdmin, me?.sub, 'Inventory view', '库存查看')
   const accessSaving = operations.saving || view.saving
   const accessError = operations.error || view.error
   function loadAccess() { void operations.load(); void view.load() }

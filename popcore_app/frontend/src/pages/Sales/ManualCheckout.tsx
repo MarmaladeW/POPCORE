@@ -62,7 +62,7 @@ export default function ManualCheckout({allowedStoreIds,cloverStoreId}:{allowedS
       <Form.Item name="reference" label="Order reference (optional)" extra="Leave blank when there is none; POPCORE numbers it, for example MK-20261020-001." rules={[{max:120}]}><Input autoComplete="off" /></Form.Item>
       <Form.Item name="date" label="Business date" rules={[{required:true}]}><Input type="date" /></Form.Item>
       <Form.List name="lines">{(fields,{add,remove}) => <>
-        {fields.map(field => <section key={field.key} style={{borderBottom:'1px solid #d9d9d9',marginBottom:20}}>
+        {fields.map(field => <section key={field.key} style={{borderBottom:'1px solid var(--line-control)',marginBottom:20}}>
           <Form.Item name={[field.name,'product_id']} label={`Item ${field.name+1}`} rules={[{required:true}]}><Select showSearch filterOption={false} onSearch={search} options={products.map(p=>({value:p.id,label:productLabel(p)}))} onChange={(id:number)=>fillPrice(field.name,id)} /></Form.Item>
           <Space wrap align="start"><Form.Item name={[field.name,'quantity']} label="Quantity" rules={[{required:true}]}><InputNumber min={1} precision={0} /></Form.Item><Form.Item name={[field.name,'price']} label="Unit price ($)" rules={[{required:true}]}><Input inputMode="decimal" /></Form.Item></Space>
           <Form.Item name={[field.name,'from_display']} valuePropName="checked"><Checkbox>陈列品 Display piece <Text type="secondary">· taken from display, not the floor</Text></Checkbox></Form.Item>

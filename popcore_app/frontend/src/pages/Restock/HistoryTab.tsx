@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   Tabs, Table, DatePicker, Switch, Tag, Typography, Space, Button,
-  Modal, Descriptions, Empty, Spin,
+  Modal, Descriptions, Spin,
 } from 'antd'
 import { HistoryOutlined, AuditOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
@@ -214,7 +214,7 @@ export function RestockHistory() {
           showTotal: t => `共 ${t} 条`,
           onChange: p => { setPage(p); load(p, dateRange) },
         }}
-        locale={{ emptyText: <Empty description="暂无补货记录" /> }}
+        locale={{ emptyText: <p className="pc-quiet">暂无补货记录</p> }}
       />
 
       <Modal
@@ -310,7 +310,7 @@ export function InventoryCheckHistory() {
     {
       title: '差异', dataIndex: 'discrepancy', width: 70, align: 'center',
       render: v => v == null ? <Text type="secondary">—</Text> : v !== 0
-        ? <span style={{ color: '#EF4444', fontWeight: 700 }}>{v > 0 ? `+${v}` : v}</span>
+        ? <span style={{ color: 'var(--status-out-ink)', fontWeight: 700 }}>{v > 0 ? `+${v}` : v}</span>
         : <Text type="secondary">0</Text>,
     },
     {
@@ -350,7 +350,7 @@ export function InventoryCheckHistory() {
         loading={loading}
         size="small"
         pagination={{ pageSize: 50, showTotal: t => `共 ${t} 条` }}
-        locale={{ emptyText: <Empty description="暂无晚盘记录" /> }}
+        locale={{ emptyText: <p className="pc-quiet">暂无晚盘记录</p> }}
         rowClassName={r => r.discrepancy != null && r.discrepancy !== 0 ? 'row-discrepancy' : ''}
       />
     </>

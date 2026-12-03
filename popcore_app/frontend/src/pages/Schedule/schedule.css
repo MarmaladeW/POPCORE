@@ -1,37 +1,37 @@
 .pc-schedule-page { color: var(--text-primary); --background: #FFFFFF; --foreground: var(--text-primary); --muted: var(--surface-soft); --muted-foreground: var(--text-secondary); --border: var(--line-hair); --primary: var(--surface-ink); --primary-foreground: #FFFFFF; }
 .pc-schedule-page > h2 { margin: 0; font-size: 24px; font-weight: 650; }
-.pc-schedule-dialog { border: 1px solid #DDE2EA; border-radius: 8px; background: white; color: #20242D; }
+.pc-schedule-dialog { border: 1px solid var(--line-hair); border-radius: 0; background: white; color: var(--text-primary); }
 :is(.pc-schedule-page, .pc-schedule-dialog) [data-slot='button'] { border: 1px solid var(--line-hair); border-radius: 0; background: white; color: var(--text-primary); cursor: pointer; }
 :is(.pc-schedule-page, .pc-schedule-dialog) [data-slot='button'].bg-primary { border-color: var(--surface-ink); background: var(--surface-ink); color: white; }
 :is(.pc-schedule-page, .pc-schedule-dialog) [data-slot='button'].bg-destructive { border-color: #B42318; background: #B42318; color: white; }
 .pc-schedule-dialog :focus-visible { outline: 3px solid rgba(79,70,229,.35); outline-offset: 2px; }
-.pc-calendar-views button { border: 0; background: white; color: #20242D; cursor: pointer; }
-.pc-calendar-views button + button { border-left: 1px solid #DDE2EA; }
+.pc-calendar-views button { border: 0; background: white; color: var(--text-primary); cursor: pointer; }
+.pc-calendar-views button + button { border-left: 1px solid var(--line-hair); }
 .pc-calendar-views button[aria-pressed='true'] { background: var(--surface-ink); color: white; }
-.pc-schedule-page .fc { --fc-border-color: #DDE2EA; --fc-page-bg-color: white; --fc-neutral-bg-color: #F7F8FA; background: white; }
-.pc-schedule-page .fc-daygrid-day-top a { color: #20242D; }
-.pc-availability-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; margin-top: 16px; overflow: hidden; border: 1px solid #DDE2EA; border-radius: 8px; background: #DDE2EA; }
+.pc-schedule-page .fc { --fc-border-color: var(--line-hair); --fc-page-bg-color: white; --fc-neutral-bg-color: #F7F8FA; background: white; }
+.pc-schedule-page .fc-daygrid-day-top a { color: var(--text-primary); }
+.pc-availability-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; margin-top: 16px; overflow: hidden; border: 1px solid var(--line-hair); border-radius: 0; background: var(--line-hair); }
 .pc-availability-weekday { padding: 8px; background: white; text-align: center; font-weight: 600; }
 .pc-availability-day { display: flex; min-width: 0; min-height: 130px; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; background: white; border: 0; color: #596273; text-align: left; font: inherit; cursor: pointer; }
-.pc-availability-day > strong { align-self: flex-end; color: #20242D; }
+.pc-availability-day > strong { align-self: flex-end; color: var(--text-primary); }
 .pc-availability-day > small { font-size: 12px; }
 .pc-availability-day:not(button) { cursor: default; overflow-wrap: anywhere; }
 .pc-availability-employee { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .pc-availability-available { background: #EFF6F0; color: #256038; }
 .pc-availability-unavailable { background: #F7F8FA; }
 .pc-availability-day[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--surface-ink); }
-.pc-schedule-detail { margin-top: 16px; padding: 16px; border: 1px solid #DDE2EA; border-radius: 8px; background: white; }
+.pc-schedule-detail { margin-top: 16px; padding: 16px; border: 1px solid var(--line-hair); border-radius: 0; background: white; }
 .pc-schedule-detail h4 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
 .pc-availability-editor { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .pc-availability-editor > label { display: grid; gap: 4px; min-width: 120px; max-width: 100%; }
-.pc-availability-editor input[type='time'] { min-height: 40px; padding: 6px 10px; border: 1px solid #DDE2EA; border-radius: 8px; background: white; color: #20242D; font-size: 16px; }
-.pc-schedule-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid #DDE2EA; }
+.pc-availability-editor input[type='time'] { min-height: 40px; padding: 6px 10px; border: 1px solid var(--line-hair); border-radius: 0; background: white; color: var(--text-primary); font-size: 16px; }
+.pc-schedule-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-hair); }
 .pc-schedule-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .pc-schedule-person { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #EDF0F4; }
 .pc-schedule-person small { display: block; color: #596273; font-size: 12px; }
 .pc-schedule-person button { flex-shrink: 0; }
 .pc-shift-types { display: flex; gap: 6px; flex-wrap: wrap; }
-.pc-shift-types .ant-radio-button-wrapper { height: auto; min-height: 36px; padding: 6px 10px; border: 1px solid #DDE2EA; border-radius: 6px; line-height: 1.4; white-space: normal; }
+.pc-shift-types .ant-radio-button-wrapper { display: inline-flex; align-items: center; justify-content: center; height: auto; min-height: 36px; padding: 6px 10px; border: 1px solid var(--line-hair); border-radius: 0; line-height: 1.4; white-space: normal; }
 .pc-shift-types .ant-radio-button-wrapper::before { display: none; }
 @media (max-width: 767px) {
   .pc-schedule-people { grid-template-columns: 1fr; gap: 12px; }
@@ -43,17 +43,18 @@
   .pc-schedule-page .fc-header-toolbar { flex-wrap: wrap; gap: 8px; }
 }
 
-.pc-calendar-date { border: 0; border-radius: 4px; padding: 6px; min-width: 36px; min-height: 36px; background: transparent; color: #20242D; font: inherit; cursor: pointer; }
+.pc-calendar-date { border: 0; border-radius: 0; padding: 6px; min-width: 36px; min-height: 36px; background: transparent; color: var(--text-primary); font: inherit; cursor: pointer; }
 .pc-personal-shift { display: flex; flex-direction: column; padding: 3px; white-space: normal; overflow-wrap: anywhere; }
 .pc-manager-calendar { display: flex; flex-direction: column; gap: 12px; }
 .pc-calendar-controls { flex: 0 0 auto; }
 .pc-calendar-extras { position: relative; }
 .pc-calendar-extras > summary { cursor: pointer; font-size: 13px; }
-.pc-calendar-extras-content { padding: 12px; border: 1px solid #DDE2EA; border-radius: 8px; background: white; }
+@media (max-width: 767.98px) { .pc-calendar-extras > summary { padding-block: 8px; } }
+.pc-calendar-extras-content { padding: 12px; border: 1px solid var(--line-hair); border-radius: 0; background: white; }
 .pc-assignment-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; }
 .pc-assignment-workspace.pc-assignment-open { grid-template-columns: minmax(0, 1fr) 280px; }
 .pc-store-calendars { display: grid; gap: 12px; min-width: 0; min-height: 0; }
-.pc-assignment-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; scroll-margin-top: 80px; border: 1px solid #DDE2EA; border-radius: 8px; background: white; }
+.pc-assignment-sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; scroll-margin-top: 80px; border: 1px solid var(--line-hair); border-radius: 0; background: white; }
 .pc-assignment-day { min-height: 0; overflow-y: auto; }
 .pc-assignment-placeholder { margin: 0; padding: 12px; color: #596273; font-size: 12px; }
 /* Employee checklist: floats over the schedule, dragged by its header and collapsed to an icon by clicking it. */
@@ -61,26 +62,26 @@
 .pc-coverage-float-open { width: 300px; border-radius: 12px; }
 .pc-coverage-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 14px; border: 0; background: none; color: var(--surface-ink); font-size: 12px; font-weight: 600; cursor: grab; touch-action: none; user-select: none; }
 .pc-coverage-toggle:active { cursor: grabbing; }
-.pc-coverage-toggle strong { color: #20242D; font-size: 14px; font-weight: 600; }
+.pc-coverage-toggle strong { color: var(--text-primary); font-size: 14px; font-weight: 600; }
 .pc-coverage-float-open .pc-coverage-toggle { border-bottom: 1px solid #DDE2EA; }
 .pc-coverage-float-open .pc-coverage-toggle > span { margin-left: auto; }
 .pc-coverage-panel { max-height: min(60vh, 440px); padding: 10px; overflow-y: auto; }
 .pc-coverage-period { display: block; color: #596273; font-size: 11px; }
 .pc-coverage-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
 .pc-coverage-list label { display: flex; align-items: center; gap: 5px; min-height: 24px; cursor: pointer; font-size: 12px; }
-.pc-employee-name { display: inline-block; max-width: 100%; padding: 2px 5px; border-radius: 4px; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.pc-employee-name { display: inline-block; max-width: 100%; padding: 2px 5px; border-radius: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 .pc-coverage-list .pc-employee-name { min-width: 0; }
 .pc-assignment-person-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
-.pc-assignment-kind { display: inline-block; padding: 1px 5px; border: 1px solid transparent; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.pc-assignment-kind { display: inline-block; padding: 1px 5px; border: 1px solid transparent; border-radius: 0; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .pc-assignment-kind-full { background: #202B38; color: white; }
 .pc-assignment-kind-first { background: #FFF0BA; border-color: #997629; color: #604400; }
 .pc-assignment-kind-second { background: #E7E5FF; border-color: #7E6EB0; color: #352775; }
-.pc-assignment-kind-custom { background: #F0F2F5; border-color: #596273; color: #20242D; }
+.pc-assignment-kind-custom { background: #F0F2F5; border-color: #596273; color: var(--text-primary); }
 .pc-assignment-sidebar .pc-schedule-detail { margin: 0; border: 0; padding: 12px; }
 .pc-assignment-sidebar .pc-schedule-people { grid-template-columns: 1fr; gap: 16px; }
 .pc-assignment-sidebar .pc-page-actions { display: grid; gap: 8px; margin-bottom: 16px; }
 .pc-assignment-sidebar h4 { margin: 0; }
-.pc-assignment-store-switch { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; border-bottom: 1px solid #DDE2EA; }
+.pc-assignment-store-switch { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line-hair); }
 .pc-assignment-store-switch button { font-size: 12px; }
 .pc-selected-day { box-shadow: inset 0 0 0 2px var(--surface-ink); }
 .pc-shift-reminder .ant-alert-content { min-width: 0; }
@@ -107,7 +108,7 @@
   .pc-store-calendars > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .pc-store-calendars > section > header { flex-shrink: 0; }
   .pc-store-calendar-body { flex: 1; min-height: 0; }
-  .pc-calendar-extras-content { position: absolute; top: 100%; left: 0; right: 0; max-height: 60vh; overflow-y: auto; z-index: 10; box-shadow: 0 4px 16px #20242D20; }
+  .pc-calendar-extras-content { position: absolute; top: 100%; left: 0; right: 0; max-height: 60vh; overflow-y: auto; z-index: 10; box-shadow: 0 4px 16px var(--text-primary)20; }
   .pc-store-calendars .pc-shift:not(.pc-shift-grid) { display: block; }
   .pc-store-calendars .pc-shift-time { font-size: 10px; }
 }
@@ -132,10 +133,14 @@
 /* Two-week and month grids draw each shift as its own bar (ManagerCalendar renderEvent), sized to its
    hours, so FullCalendar's full-width event box stays invisible behind it. */
 .pc-calendar-date-grid .pc-store-calendar-body:not(.pc-mobile-month) .fc-daygrid-event { border-width: 0 !important; background: transparent !important; outline: 0; }
-.pc-shift-bar { box-sizing: border-box; border-radius: 4px; overflow: hidden; }
+.pc-shift-bar { box-sizing: border-box; border-radius: 0; overflow: hidden; }
 /* A month-view half bar is one short line: its side and AM/PM tag give the hours, so the name gets the room. */
 .pc-calendar-month .pc-shift-bar-half .pc-shift-time { display: none; }
 .pc-calendar-date-grid .pc-shift:not(.pc-shift-grid) { flex-wrap: wrap; }
+/* A half-width shift is too narrow for name and finish time side by side: the name used to break one letter per
+   line. The finish time now drops under the name instead. */
+.pc-calendar-date-grid:not(.pc-calendar-month) .pc-shift-heading { flex-wrap: wrap; }
+.pc-calendar-date-grid:not(.pc-calendar-month) .pc-shift-name { flex: 1 1 3.5em; overflow-wrap: break-word; }
 .pc-calendar-date-grid .pc-shift-pos { flex-basis: 100%; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 @media (min-width: 1101px) {

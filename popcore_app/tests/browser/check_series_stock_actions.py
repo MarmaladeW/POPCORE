@@ -39,7 +39,7 @@ async def open_fixture(browser,width,kind='move',product=13,inventory=None,extra
     await context.add_init_script('window.__STOCK_ACTION_DATA='+json.dumps(inventory or data()))
     await page.route('**/stock-action-fixture.html*',lambda route:route.fulfill(content_type='text/html',body='<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/.local/series-stock-actions.tsx"></script></body></html>'))
     await page.goto(f'{BASE}/stock-action-fixture.html?kind={kind}&product={product}')
-    await expect(page.get_by_role('dialog',name='Move stock' if kind=='move' else '拆整端 Open a sealed set',exact=True)).to_be_visible(timeout=5000)
+    await expect(page.get_by_role('dialog',name='移货 Move stock' if kind=='move' else '拆整端 Open a sealed set',exact=True)).to_be_visible(timeout=5000)
     return context,page,state
 
 
@@ -57,7 +57,7 @@ async def move_checks(browser,width):
     await expect(page.get_by_label('From location',exact=True).locator('option[value="3"]')).to_have_count(0)
     await page.get_by_label('Quantity to move',exact=True).fill('2')
     await page.get_by_label('Reason',exact=True).fill('Refill upstairs shelf')
-    await expect(page.get_by_text('−2 pieces at Floor → +2 pieces at Upstairs',exact=True)).to_be_visible()
+    await expect(page.get_by_text('Floor −2 件 → Upstairs +2 件',exact=True)).to_be_visible()
     await layout(page)
     await page.screenshot(animations='disabled',path=OUT/f'move-{width}.png')
     state['status_for_path']={'/api/inventory/commands':(503,{'error':'Move result unconfirmed'})}

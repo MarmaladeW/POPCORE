@@ -12,6 +12,7 @@
 .pc-dex-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .pc-dex-row { min-height: 60px; }
 .pc-dex-row .pc-row-main { color: inherit; text-decoration: none; }
+@media (max-width: 767.98px) { .pc-dex-row a.pc-row-main { position: relative; } .pc-dex-row a.pc-row-main::after { content: ''; position: absolute; top: 50%; right: 0; left: 0; height: 36px; min-height: 100%; transform: translateY(-50%); } }
 .pc-dex-row .pc-row-main strong { overflow-wrap: anywhere; }
 /* The linked item's price, at the right of the row: read down the list without opening each design. */
 .pc-dex-price { flex: none; color: var(--text-primary); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -67,7 +68,7 @@
 .pc-dex-meta > small { min-width: 0; }
 .pc-dex-ip { display: inline-flex; align-items: center; max-width: 100%; min-width: 0; overflow: hidden; border: 1px solid var(--line-hair);
   background: var(--surface-subtle); color: var(--text-primary); font-size: 11px; line-height: 16px; white-space: nowrap; vertical-align: middle; }
-.pc-dex-ip > b { flex: none; padding: 0 5px; border-right: 1px solid var(--line-hair); color: var(--text-secondary); font-size: 10px;
+.pc-dex-ip > b { flex: none; padding: 0 5px; border-right: 1px solid var(--line-hair); color: var(--text-secondary); font-size: 11px;
   font-weight: 600; letter-spacing: .04em; }
 .pc-dex-ip > span { min-width: 0; overflow: hidden; padding: 0 6px; text-overflow: ellipsis; }
 .pc-dex-card-main > .pc-dex-ip { justify-self: start; }

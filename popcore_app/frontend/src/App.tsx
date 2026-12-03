@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState, type ComponentProps, type ComponentType } from 'react'
 import { Routes, Route, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth0 } from '@auth0/auth0-react'
-import { Button, ConfigProvider, Modal, Result } from 'antd'
+import { ConfigProvider, Modal } from 'antd'
 
 import ProtectedRoute from './auth/ProtectedRoute'
 import { useHasRole, type Role } from './auth/useRole'
@@ -20,6 +20,7 @@ import { hereState } from './lib/returnTo'
 import { keepDrop } from './lib/keep'
 import { movedAddresses, movedToNames } from './lib/navigation'
 import PagePlaceholder from './components/pc/PagePlaceholder'
+import Unauthorized, { NoAccess } from './pages/Unauthorized'
 
 // Each page sits in its own Suspense. A section switch then draws the frame (top bar, the tapped tab) and the
 // placeholder at once; with one shared Suspense React held the old page, unchanged, until the new page file arrived.
@@ -73,8 +74,10 @@ const ClosingPage=lazyScreen(()=>import('./pages/Closing'))
 const CloseoutPage=lazyScreen(()=>import('./pages/Closeout'))
 const UsersPage=lazyScreen(()=>import('./pages/Users'))
 const SettingsPage=lazyScreen(()=>import('./pages/Settings'))
+// An empty table, list or picker: one quiet line, no picture (antd's default is a drawing and English "No data").
+const quietEmpty = () => <p className="pc-quiet pc-empty">没有内容 <small>Nothing here</small></p>
+
 const NotFound=lazyScreen(()=>import('./pages/NotFound'))
-const Unauthorized=lazyScreen(()=>import('./pages/Unauthorized'))
 const InventoryHidden=lazyScreen(()=>import('./pages/InventoryHidden'))
 const TradesPage=lazyScreen(()=>import('./pages/Trades'))
 const TradeCasePage=lazyScreen(()=>import('./pages/Trades/TradeCase'))
@@ -198,15 +201,12 @@ function AppInner() {
   if (bootstrapError) {
     const errorApp = (
       <AppLayout key={user?.sub}>
-        <Result
-          status="error"
-          title="Unable to load store setup"
-          subTitle="Check your connection, then retry."
-          extra={<Button type="primary" onClick={() => setBootstrapAttempt(n => n + 1)}>Retry</Button>}
-        />
+        <NoAccess zh="门店资料没有加载出来" en="Unable to load store setup" why="检查网络后再试一次。" whyEn="Check your connection, then retry.">
+          <button type="button" className="pc-btn pc-btn-ink" onClick={() => setBootstrapAttempt(n => n + 1)}>重试 Retry</button>
+        </NoAccess>
       </AppLayout>
     )
-    return <ConfigProvider theme={operationsTheme} button={{ autoInsertSpace: false }}>{errorApp}</ConfigProvider>
+    return <ConfigProvider theme={operationsTheme} button={{ autoInsertSpace: false }} renderEmpty={quietEmpty}>{errorApp}</ConfigProvider>
   }
 
   const routedApp = (
@@ -278,12 +278,12 @@ function AppInner() {
       </ErrorBoundary>
     </AppLayout>
   )
-  return <ConfigProvider theme={operationsTheme} button={{ autoInsertSpace: false }}>{routedApp}</ConfigProvider>
+  return <ConfigProvider theme={operationsTheme} button={{ autoInsertSpace: false }} renderEmpty={quietEmpty}>{routedApp}</ConfigProvider>
 }
 
 export default function App() {
   return (
-    <ConfigProvider theme={operationsTheme} button={{ autoInsertSpace: false }}>
+    <ConfigProvider theme={operationsTheme} button={{ autoInsertSpace: false }} renderEmpty={quietEmpty}>
       <ProtectedRoute>
         <AppInner />
       </ProtectedRoute>

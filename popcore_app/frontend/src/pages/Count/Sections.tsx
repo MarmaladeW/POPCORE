@@ -142,10 +142,10 @@ function StartCount({ section, storeCode, onClose, onStarted }: {
     <label className="pc-sections-field">
       <span>谁在点 Who is counting?</span>
       <Select aria-label="Who is counting" showSearch optionFilterProp="label" loading={!employees} value={counter ?? undefined}
-        placeholder="Pick the counter" onChange={value => setCounter(value)}
+        placeholder="选一个人" onChange={value => setCounter(value)}
         options={(employees ?? []).map(person => ({ value: person.employee_id, label: person.name }))} />
     </label>
-    <p className="pc-count-quiet">You enter what they count. The list is taken now, so it stays the same while stock changes.</p>
+    <p className="pc-count-quiet">他点，你录。清单现在就定下来，之后库存再变也不会改。</p>
     {error && <Alert type="error" showIcon message={error} />}
   </Modal>
 }
@@ -175,8 +175,8 @@ function SectionEditor({ overview, draft, setDraft, storeCode, onSaved, onCancel
     <Panel zh={overview.sections.length ? '编辑分区' : '建议分区'} en={`${draft.length} sections · ${overview.lines} lines`}
       label="Section names">
       <div className="pc-sections-suggest">
-        <span className="pc-count-quiet">{overview.sections.length ? 'Rename sections or move IPs below.'
-          : 'One section every two weeks. Each holds whole IPs, counted together, and about the same work: lines and units. Rename or move IPs, then save.'}</span>
+        <span className="pc-count-quiet">{overview.sections.length ? '可以改名，或在下面把 IP 换到别的分区。'
+          : '每两周盘一个分区。一个 IP 整个在同一个分区里，各分区的工作量（行数和件数）差不多。改名或挪 IP 后保存。'}</span>
         <Button loading={busy === 'suggest'} onClick={() => void suggest()}>重新分配 Suggest again</Button>
       </div>
       <ul className="pc-sections-names">
@@ -188,11 +188,11 @@ function SectionEditor({ overview, draft, setDraft, storeCode, onSaved, onCancel
         </li>)}
       </ul>
     </Panel>
-    <Panel zh="IP" en="Each counted all together" count={overview.groups.length} tone="ok" label="IPs">
+    <Panel zh="IP" en="每个 IP 一起盘" count={overview.groups.length} tone="ok" label="IPs">
       <label className="pc-sections-field pc-sections-new">
         <span>新 IP New IPs go to</span>
         <Select aria-label="New IPs go to" value={takesNew(draft) >= 0 ? takesNew(draft) : undefined}
-          placeholder="Pick a section" options={options} onChange={value => setDraft(setTakesNew(draft, value))} />
+          placeholder="选一个分区" options={options} onChange={value => setDraft(setTakesNew(draft, value))} />
       </label>
       <ul className="pc-sections-groups">
         {overview.groups.map(group => <li key={group.group_key}>

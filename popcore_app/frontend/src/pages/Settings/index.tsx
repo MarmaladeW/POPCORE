@@ -60,7 +60,7 @@ interface StoreRow {
 }
 
 const ROW   = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16 } as const
-const LABEL: React.CSSProperties = { minWidth: 240, color: '#374151', fontSize: 14, flexShrink: 0 }
+const LABEL: React.CSSProperties = { minWidth: 240, color: 'var(--text-primary)', fontSize: 14, flexShrink: 0 }
 const INNER = { maxWidth: 680 } as const
 
 export default function SettingsPage() {
@@ -346,7 +346,7 @@ export default function SettingsPage() {
           title={`更改 ${row.code} 的颜色 / Change color for ${row.code}`}
           style={{
             width: 26, height: 26, padding: 1,
-            borderRadius: 6, border: '1px solid #e5e7eb',
+            borderRadius: 6, border: '1px solid var(--line-hair)',
             cursor: 'pointer', background: 'none',
           }}
         />
@@ -397,7 +397,7 @@ export default function SettingsPage() {
               prefix="CA$"
               style={{ width: 120 }}
             />
-            <Text style={{ color: '#6b7280', fontSize: 13 }}>
+            <Text style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
               以上商品不纳入洞察 / and above excluded
             </Text>
           </div>
@@ -515,7 +515,7 @@ export default function SettingsPage() {
   const schedulingTab = (
     <div style={INNER}>
       <Card loading={settingsLoading || storesLoading}>
-        <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4, color: '#374151' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4, color: 'var(--text-primary)' }}>
           门店最低排班人数 / Minimum staff on shift
         </div>
         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 16 }}>
@@ -546,7 +546,7 @@ export default function SettingsPage() {
           </div>
         ))}
 
-        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 24, marginBottom: 4, color: '#374151' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 24, marginBottom: 4, color: 'var(--text-primary)' }}>
           营业时间 / Opening hours
         </div>
         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 16 }}>
@@ -567,7 +567,7 @@ export default function SettingsPage() {
                     onChange={v => setStoreHour(st.code, 'weekday', 'open', v)}
                     format="HH:mm" minuteStep={30} allowClear={false} style={{ width: 88 }}
                   />
-                  <span style={{ color: '#9ca3af' }}>–</span>
+                  <span style={{ color: 'var(--text-tertiary)' }}>–</span>
                   <TimePicker
                     value={dayjs(h.weekday.close, 'HH:mm')}
                     onChange={v => setStoreHour(st.code, 'weekday', 'close', v)}
@@ -581,7 +581,7 @@ export default function SettingsPage() {
                     onChange={v => setStoreHour(st.code, 'weekend', 'open', v)}
                     format="HH:mm" minuteStep={30} allowClear={false} style={{ width: 88 }}
                   />
-                  <span style={{ color: '#9ca3af' }}>–</span>
+                  <span style={{ color: 'var(--text-tertiary)' }}>–</span>
                   <TimePicker
                     value={dayjs(h.weekend.close, 'HH:mm')}
                     onChange={v => setStoreHour(st.code, 'weekend', 'close', v)}
@@ -593,7 +593,7 @@ export default function SettingsPage() {
           )
         })}
 
-        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 24, marginBottom: 4, color: '#374151' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 24, marginBottom: 4, color: 'var(--text-primary)' }}>
           自定义固定班次 / Custom fixed shift slots
         </div>
         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 16 }}>
@@ -615,7 +615,7 @@ export default function SettingsPage() {
               onChange={v => v && setPreset(idx, { start: v.format('HH:mm') })}
               format="HH:mm" minuteStep={30} allowClear={false} style={{ width: 88 }}
             />
-            <span style={{ color: '#9ca3af' }}>–</span>
+            <span style={{ color: 'var(--text-tertiary)' }}>–</span>
             <TimePicker
               value={p.end ? dayjs(p.end, 'HH:mm') : null}
               onChange={v => v && setPreset(idx, { end: v.format('HH:mm') })}
@@ -638,7 +638,7 @@ export default function SettingsPage() {
           + 添加班次 / Add slot
         </Button>
 
-        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 24, marginBottom: 4, color: '#374151' }}>
+        <div style={{ fontWeight: 600, fontSize: 14, marginTop: 24, marginBottom: 4, color: 'var(--text-primary)' }}>
           店内岗位 / In-store positions
         </div>
         <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 16 }}>
@@ -699,8 +699,8 @@ export default function SettingsPage() {
         />
 
         {/* Add store form */}
-        <div style={{ borderTop: '1px solid #f3f4f6', paddingTop: 16 }}>
-          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 12, color: '#374151' }}>
+        <div style={{ borderTop: '1px solid var(--line-hair)', paddingTop: 16 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 12, color: 'var(--text-primary)' }}>
             添加门店 / Add Store
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -742,7 +742,7 @@ export default function SettingsPage() {
             { value: 'clover', label: '只在接上 Clover 的店 Only where Clover is connected' },
             { value: 'all', label: '所有店 Every store' },
           ]} />
-        <p style={{ color: '#596273', fontSize: 13, margin: '8px 0 0' }}>
+        <p style={{ color: 'var(--text-secondary)', fontSize: 13, margin: '8px 0 0' }}>
           接上 Clover 之前，销售照常写日报：员工看不到 买单 和 补录，不会把同一笔销售减两次。经理和管理员一直可以用。
           Until a store's Clover is connected its sales come from the daily report, so staff don't see Checkout or Record sale there. Managers and admins always can.
         </p>
@@ -751,7 +751,7 @@ export default function SettingsPage() {
         <label htmlFor="checkout-cny-rate" style={{ display: 'block', fontWeight: 600, marginBottom: 8 }}>CNY per 1 CAD</label>
         <Input id="checkout-cny-rate" value={cnyPerCad} onChange={e => setCnyPerCad(e.target.value)}
           inputMode="decimal" maxLength={8} placeholder="For example, 5.20" style={{ maxWidth: 180 }} />
-        <p style={{ color: '#596273', fontSize: 13, margin: '8px 0 16px' }}>
+        <p style={{ color: 'var(--text-secondary)', fontSize: 13, margin: '8px 0 16px' }}>
           Used for WeChat Pay and Alipay collection guidance. Clover and POPCORE order totals stay in CAD. Leave blank to hide the CNY quote.
         </p>
         <Button type="primary" onClick={saveCheckoutRate} loading={savingCheckout} disabled={!settingsLoaded}>Save rate</Button>

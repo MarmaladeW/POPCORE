@@ -131,7 +131,7 @@ export default function CountPage() {
             : '盘点中 · Counts are saved; stock changes when the store goes live.'}
         </p>
         {scope.live && manager && !productId && <Link className="pc-count-sections-link" to="/count/sections">
-          <span><strong>分区盘点 Section count</strong><small>One section every two weeks: enter what the counter found</small></span>
+          <span><strong>分区盘点 Section count</strong><small>每两周盘一个分区，把点到的数录进来</small></span>
           <span aria-hidden="true">›</span>
         </Link>}
         {productId && location

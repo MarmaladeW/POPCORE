@@ -123,7 +123,7 @@ async def admin_picks(browser, fixture, width, granted):
         await expect(staff).to_be_checked(checked=not granted)
         await staff.click()
         await expect(staff).to_be_checked(checked=granted)
-        await expect(page.get_by_text(f"Inventory view {'granted' if granted else 'revoked'}", exact=True)).to_be_visible()
+        await expect(page.get_by_text(f"库存查看 {'已开启 · granted' if granted else '已取消 · revoked'}", exact=True)).to_be_visible()
         await fits(page, f"users-{'grant' if granted else 'revoke'}-{width}.png")
     finally:
         await context.close()

@@ -30,7 +30,7 @@ const shortDate = (iso:string) => `${Number(iso.slice(5,7))}-${Number(iso.slice(
 const plural = (amount:number, word:string) => `${amount} ${word}${amount===1?'':'s'}`
 const backText = (item:OverviewItem) => [item.back&&measure(item.back,item.unit), item.back_sets&&measure(item.back_sets,'set')].filter(Boolean).join(' · ')
 const pace = (value:number) => value>=10 ? String(Math.round(value)) : value.toFixed(1).replace(/\.0$/,'')
-const lasts = (days:number) => days<1 ? 'less than a day' : `about ${plural(Math.round(days),'day')}`
+const lasts = (days:number) => days<1 ? '不到 1 天' : `约 ${Math.round(days)} 天`
 const backName = (figure:OverviewFigure):[string,string] => figure.codes.length>1 ? ['楼上 · 仓库','Back stock'] : figure.codes[0]==='warehouse' ? ['仓库','Warehouse'] : ['楼上','Upstairs']
 
 // Only for accounts with 库存查看 at this store (owner, 2026-11-01): anyone else gets no overview.
@@ -86,29 +86,29 @@ function OverviewBody({data,earlier}:{data:Overview;earlier?:number}) {
       {value&&<Link className="pc-inv-value pc-inv-tile" to="/stock/value">
         <span>库存价值 <small>Stock value</small></span>
         <strong>{formatWholeDollars(value.value_cents)}</strong>
-        <small>{value.unpriced_units ? `At retail · ${number(value.unpriced_units)} without a price` : 'At retail price'}</small>
+        <small>{value.unpriced_units ? `按零售价 · ${number(value.unpriced_units)} 件未定价` : '按零售价'}</small>
         <Icon name="right" size={14} className="pc-inv-tile-go"/>
       </Link>}
     </div>
-    <p className="pc-inv-meta">{number(data.in_stock_products ?? 0)} products in stock{!salesHidden && <> · {data.last_report ? <>sales from 日报 through {shortDate(data.last_report)}</> : 'no 日报 pasted yet'}</>}</p>
+    <p className="pc-inv-meta">{number(data.in_stock_products ?? 0)} 个产品有货{!salesHidden && <> · {data.last_report ? <>日报销售到 {shortDate(data.last_report)}</> : '还没贴日报'}</>}</p>
     <div className="pc-inv-panels">
       <Panel zh="补货上架" en="Refill the floor" label="补货上架 Refill the floor" count={data.refill_count ?? 0} tone={data.refill_count ? 'warn' : 'ok'} className="pc-inv-panel">
         <Items items={data.refill ?? []} total={data.refill_count} limit={limit} empty="Everything kept upstairs is also on the floor."
           render={item=><Row key={`${item.store_code}|${item.product_id}`} item={item}
-            meta={<>{where(item)}{item.sold_recent ? `Sold ${item.sold_recent} in 2 weeks` : item.sku}</>}
+            meta={<>{where(item)}{item.sold_recent ? `两周卖 ${item.sold_recent}` : item.sku}</>}
             trailing={<span className="pc-inv-num pc-inv-kraft"><small>楼上</small>{backText(item)}</span>}/>}/>
       </Panel>
       <Panel zh="快卖完" en="Running low" label="快卖完 Running low" count={data.running_low?.length ?? 0} tone={data.running_low?.length ? 'warn' : 'ok'} className="pc-inv-panel">
         <Items items={data.running_low ?? []} limit={limit} empty={salesEmpty ?? (salesHidden ? 'No floor stock is running low.' : 'No floor stock runs out within 3 days at the current pace.')}
           render={item=><Row key={`${item.store_code}|${item.product_id}`} item={item}
-            meta={<>{where(item)}{item.pace != null && `Sells ${pace(item.pace)} a day · `}{backText(item) ? <span className="pc-inv-kraft-text">楼上 {backText(item)}</span> : 'none upstairs'}</>}
-            trailing={<span className="pc-inv-num">{number(item.floor)}<small>{item.days_left!=null ? lasts(item.days_left) : 'left'}</small></span>}/>}/>
+            meta={<>{where(item)}{item.pace != null && `一天卖 ${pace(item.pace)} · `}{backText(item) ? <span className="pc-inv-kraft-text">楼上 {backText(item)}</span> : '楼上没货'}</>}
+            trailing={<span className="pc-inv-num">{number(item.floor)}<small>{item.days_left!=null ? lasts(item.days_left) : '剩余'}</small></span>}/>}/>
       </Panel>
       <Panel zh="刚卖完" en="Sold out" label="刚卖完 Sold out" count={data.sold_out?.length ?? 0} tone={data.sold_out?.length ? 'out' : 'ok'} className="pc-inv-panel">
         <Items items={data.sold_out ?? []} limit={limit} empty={salesEmpty ?? (salesHidden ? 'Nothing has just run out.' : 'Nothing sold in the last 2 weeks has run out.')}
           render={item=><Row key={`${item.store_code}|${item.product_id}`} item={item}
-            meta={<>{where(item)}{item.last_sold ? `Last sold ${shortDate(item.last_sold)}` : item.sku}</>}
-            trailing={item.sold_recent != null && <span className="pc-inv-num">{number(item.sold_recent)}<small>sold</small></span>}/>}/>
+            meta={<>{where(item)}{item.last_sold ? `上次卖 ${shortDate(item.last_sold)}` : item.sku}</>}
+            trailing={item.sold_recent != null && <span className="pc-inv-num">{number(item.sold_recent)}<small>卖出</small></span>}/>}/>
       </Panel>
     </div>
     <div className="pc-inv-panels pc-inv-panels-2">
@@ -116,14 +116,14 @@ function OverviewBody({data,earlier}:{data:Overview;earlier?:number}) {
         <Items items={data.best_sellers ?? []} limit={phone ? 5 : 8} empty={salesEmpty ?? 'Nothing sold in the last 7 days.'}
           render={(item,index)=><Row key={`${item.store_code}|${item.product_id}`} item={item} label={index+1}
             meta={<>{where(item)}{item.counted ? <>楼面 {number(item.floor)}{backText(item)&&<span className="pc-inv-kraft-text"> · 楼上 {backText(item)}</span>}</> : 'Not counted yet'}</>}
-            trailing={<span className="pc-inv-num">{number(item.sold_week ?? 0)}<small>sold</small></span>}/>}/>
+            trailing={<span className="pc-inv-num">{number(item.sold_week ?? 0)}<small>卖出</small></span>}/>}/>
       </Panel>}
       <Panel zh="最近变动" en="Recent changes" label="最近变动 Recent changes" className="pc-inv-panel">
         {data.recent_changes?.length ? <ul className="pc-inv-rows">{data.recent_changes.map(change=><Change key={`${change.business_date}|${change.kind}|${change.store_code}`} change={change} multi={multi}/>)}</ul>
           : <p className="pc-quiet">No stock changes in the last 7 days.</p>}
       </Panel>
     </div>
-    {!!data.not_set_up&&<p className="pc-inv-meta">{number(data.not_set_up)} products have no checked stock type, so they aren't counted. <Link to="/products">Set types in Products</Link></p>}
+    {!!data.not_set_up&&<p className="pc-inv-meta">{number(data.not_set_up)} 个产品还没定库存类型，没计入库存。<Link to="/products">去产品设类型</Link></p>}
   </section>
 }
 
@@ -134,7 +134,7 @@ function Items({items,total,limit,empty,render}:{items:OverviewItem[];total?:num
   return <>
     <ul className="pc-inv-rows">{shown.map(render)}</ul>
     {items.length>limit&&<button type="button" className="pc-inv-more" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>
-      {open ? 'Show fewer' : `Show all ${total ?? items.length}`}
+      {open ? <>收起 <small className="pc-inv-en">Show fewer</small></> : <>全部 {total ?? items.length} <small className="pc-inv-en">Show all</small></>}
     </button>}
   </>
 }

@@ -1,6 +1,6 @@
 import { Alert, Button, Drawer, Input, Skeleton, Space, Typography } from 'antd'
 import { ArrowLeftOutlined, ArrowRightOutlined, DownOutlined, HistoryOutlined, ReloadOutlined, RightOutlined } from '@ant-design/icons'
-import { useEffect, useState, useRef } from 'react'
+import { memo, useEffect, useMemo, useState, useRef } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useRole, type Role } from '../../auth/useRole'
@@ -22,6 +22,7 @@ import { ProductCountMarks } from '../Count/CountMarks'
 import Refreshing from '../../components/pc/Refreshing'
 import { useKept } from '../../lib/useKept'
 import { keepDrop } from '../../lib/keep'
+import WindowedRows from '../../components/pc/WindowedRows'
 
 const failure = (cause:unknown) => (cause as {_serverMessage?:string})?._serverMessage || 'Unable to load inventory. Please retry.'
 const units = (amount:number, unit:string|null) => `${amount} ${unit === 'box' ? (amount===1?'box':'boxes') : `${unit||'unit'}${amount===1?'':'s'}`}`
@@ -131,19 +132,25 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
     const needle=designQuery.trim().normalize('NFKC').toLocaleLowerCase()
     return match&&(!selected||!needle||[product.name,product.design_name,product.sku,product.jizhanming,product.name_cn_en,product.alias_text].filter(Boolean).join(' ').normalize('NFKC').toLocaleLowerCase().includes(needle))
   }
-  const visibleSeries=data?.series.filter(series=>stockFilter==='all'||series.products.some(product=>matchesStock(product,series.products)))||[]
-  const visiblePlain=data?.products?.filter(product=>stockFilter==='all'||[product,...(product.variations??[])].some(item=>matchesStock(item)))||[]
   // One list: a series (product with designs or a sealed set) opens its sub-items; a plain product opens its own stock.
   // Newest added first by default (owner, 2026-11-02). Products are numbered in the order they were added, as in the
   // catalog, so a series sorts by its own product.
-  const entries:{key:string;name:string;added:number;series?:InventorySeries;product?:SeriesProduct}[]=[
-    ...visibleSeries.map(series=>({key:`s${series.id}`,name:series.name,added:series.product_id??Math.max(0,...series.products.map(product=>product.id)),series})),
-    ...visiblePlain.map(product=>({key:`p${product.id}`,name:product.name,added:product.id,product}))]
-    .sort((a,b)=>order==='name'?a.name.localeCompare(b.name,'zh-CN'):order==='newest'?b.added-a.added:a.added-b.added)
+  // Worked out once per answer, stock view and order (popcore-work#199): typing in the search box changes none of
+  // them, so the list below is not drawn again on every letter. matchesStock reads exactly what is listed at the end:
+  // the answer, the stock view, and (inside one series only) the design search.
+  const {entries,seriesCount} = useMemo(()=>{
+    const visibleSeries=data?.series.filter(series=>stockFilter==='all'||series.products.some(product=>matchesStock(product,series.products)))||[]
+    const visiblePlain=data?.products?.filter(product=>stockFilter==='all'||[product,...(product.variations??[])].some(item=>matchesStock(item)))||[]
+    const entries:ListEntry[]=[
+      ...visibleSeries.map(series=>({key:`s${series.id}`,name:series.name,added:series.product_id??Math.max(0,...series.products.map(product=>product.id)),series})),
+      ...visiblePlain.map(product=>({key:`p${product.id}`,name:product.name,added:product.id,product}))]
+      .sort((a,b)=>order==='name'?a.name.localeCompare(b.name,'zh-CN'):order==='newest'?b.added-a.added:a.added-b.added)
+    return {entries,seriesCount:visibleSeries.length}
+  },[data,stockFilter,order,designQuery,selected])
 
-  const filterBar = data&&<div className="pc-series-filterbar"><label>Stock view<select aria-label="Inventory status" value={stockFilter} onChange={event=>setStockFilter(event.target.value as typeof stockFilter)} disabled={locked}>
-          <option value="all">All stock</option><option value="attention">Needs attention</option><option value="out_of_stock">Out of stock</option><option value="replenish">Replenish floor</option><option value="unverified">Unverified stock</option><option value="condition">On hold / damaged</option>
-        </select></label>{!opened&&<label>Order<select aria-label="List order" value={order} onChange={event=>chooseOrder(event.target.value as ListOrder)} disabled={locked}>
+  const filterBar = data&&<div className="pc-series-filterbar"><label>库存状态<select aria-label="Inventory status" value={stockFilter} onChange={event=>setStockFilter(event.target.value as typeof stockFilter)} disabled={locked}>
+          <option value="all">全部 All</option><option value="attention">待处理 Attention</option><option value="out_of_stock">缺货 Out of stock</option><option value="replenish">楼面要补 Refill floor</option><option value="unverified">未核对 Unverified</option><option value="condition">暂扣 · 损坏 Held</option>
+        </select></label>{!opened&&<label>排序<select aria-label="List order" value={order} onChange={event=>chooseOrder(event.target.value as ListOrder)} disabled={locked}>
           <option value="newest">最新添加 Newest added</option><option value="oldest">最早添加 Oldest added</option><option value="name">名称 A–Z</option>
         </select></label>}{selected&&<Input aria-label="Find design in this series" placeholder="Find a design" value={designQuery} onChange={event=>setDesignQuery(event.target.value)} disabled={locked} allowClear/>}
           {selected&&data.locations.some(location=>SIDE_LOCATIONS.includes(location.code))&&<label className="pc-series-side-toggle"><input type="checkbox" checked={showSideLocations} onChange={event=>setShowSideLocations(event.target.checked)}/>陈列 · 娃娃机 Display &amp; claw</label>}</div>
@@ -166,13 +173,15 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
         </div></>}
       phoneAction={undefined} />
     {phone&&!opened&&<InventoryNav hasClaw={hasClaw} phone/>}
+    {/* 正在更新 floats low on the screen, so its place here changes nothing to the eye; it comes before the phone's
+        refresh button so that it never sits between that button and the 概况 title whose line the button shares. */}
+    {inventory.refreshing&&<Refreshing at={inventory.at}/>}
     {phone&&<div className="pc-series-phone-tools"><div className="pc-series-toolbar">
           <Button className="pc-series-refresh" aria-label="Refresh inventory" title="Refresh inventory" icon={<ReloadOutlined />} disabled={locked} onClick={()=>reload()} />
           {selected&&!standalone&&<Button aria-label="Show movement history" icon={<HistoryOutlined />} disabled={locked} onClick={()=>setHistoryOpen(true)}>记录 History</Button>}
           {selected&&!standalone&&canWork&&<Button disabled={locked} onClick={()=>{setPanel('identify');setSaved(undefined)}}>识别盲盒 Identify boxes</Button>}
         </div></div>}
     {storeCode==='ALL'&&<Alert type="info" showIcon message="Viewing all authorized stores. Select one store to receive, count, or identify stock." />}
-    {inventory.refreshing&&<Refreshing at={inventory.at}/>}
     {!opened&&<InventoryOverview storeCode={storeCode} refresh={refresh}/>}
     {saved&&<Alert type="success" showIcon message={`${saved==='stock'?'Stock change':'Identification'} saved. ${current?.error?'Inventory refresh needed.':current?'Inventory refreshed.':'Refreshing inventory.'}`} />}
     {!panel&&mutation.notice}
@@ -198,23 +207,11 @@ function InventoryScope({storeCode,storeName,role}:{storeCode:string;storeName:s
           })}
         </>:!rawId&&!rawProductId&&<>
           <section ref={productsRef} className="pc-inv-products" aria-labelledby="pc-inv-products-heading">
-          <div className="pc-inv-products-head"><h2 id="pc-inv-products-heading">商品 <small>Products</small></h2><span>{entries.length} products · {visibleSeries.length} with designs</span></div>
-          <div className="pc-series-search"><Input.Search aria-label="Search series or design" placeholder="Search product, series, design, or SKU" value={query} onChange={event=>setQuery(event.target.value)} onSearch={runSearch} disabled={locked} allowClear /></div>
+          <div className="pc-inv-products-head"><h2 id="pc-inv-products-heading">商品 <small>Products</small></h2><span>{entries.length} products · {seriesCount} with designs</span></div>
+          <div className="pc-series-search"><Input.Search aria-label="Search series or design" placeholder="搜产品、系列、确认款或 SKU" value={query} onChange={event=>setQuery(event.target.value)} onSearch={runSearch} disabled={locked} allowClear /></div>
           {filterBar}
-          {!entries.length?<p className="pc-series-empty">No products match this search and stock view.</p>:<ul className="pc-series-list">{entries.map(entry=>{
-            const series=entry.series, products=series ? series.products : [entry.product!,...(entry.product!.variations??[])]
-            const head=series ? series.products.find(product=>product.id===series.product_id) : entry.product!
-            const states=new Set(products.flatMap(product=>inventoryAttention(product,data.locations,sealedSetFor(product,products))))
-            const designs=products.filter(product=>product.stock_form==='confirmed_design')
-            const stocked=designs.every(product=>stockOf(product).known)?designs.filter(product=>stockOf(product).total>0).length:undefined
-            const added=addedDate(head?.created_at)
-            const sub=[series?`${products.length} products`:entry.product!.sku,designs.length&&(stocked===undefined?`${designs.length} designs`:`${stocked} of ${designs.length} designs in stock`),added&&`添加 ${added}`].filter(Boolean).join(' · ')
-            return <li key={entry.key}><Link to={series?`/stock?series_id=${series.id}`:`/stock?product_id=${entry.product!.id}`}>
-              <span className="pc-series-list-name">{entry.name}<span>{sub}</span></span>
-              {data.mode==='authoritative'&&<ListStock head={head} sealedSet={head&&sealedSetFor(head,products)} locations={data.locations} states={states}/>}
-              <ArrowRightOutlined aria-hidden />
-            </Link></li>
-          })}</ul>}
+          {!entries.length?<p className="pc-series-empty">没有符合的产品。换个搜索词或库存状态试试。</p>
+            :<ProductList entries={entries} locations={data.locations} live={data.mode==='authoritative'} phone={phone}/>}
           </section>
         </>}
         {selected?.product_id&&manager&&<footer className="pc-series-footer">
@@ -278,6 +275,7 @@ function inStockSummary(products:readonly SeriesProduct[]) {
 }
 const BACK = ['upstairs','warehouse']
 type ListOrder = 'newest'|'oldest'|'name'
+type ListEntry = {key:string;name:string;added:number;series?:InventorySeries;product?:SeriesProduct}
 // The local date a product was added ("10-31", with the year when it isn't this year); nothing before times were recorded.
 function addedDate(text:string|null|undefined) {
   if(!text)return undefined
@@ -310,6 +308,31 @@ function ListStock({head,sealedSet,locations,states}:{head?:SeriesProduct;sealed
     <span className={'pc-series-list-back'+(back||sets?'':' pc-series-nil')}>{backName} {(back>0||!sets)&&<b>{back}</b>}{back>0&&sets>0&&' · '}{sets>0&&<><b>{sets}</b> 端</>}</span>
   </span>
 }
+// The 商品 list. A store's whole list is long (hundreds of rows), so past WINDOW_FROM rows only the blocks near the
+// screen are drawn (WindowedRows, as in 产品): each block is its own <ul> inside the one bordered box, in the same
+// order. A short list (a search, a small store) stays the single <ul> it always was. A row keeps nothing of its own
+// (it is a link to the series), so a block that scrolls away and back comes back the same.
+const WINDOW_FROM = 60
+const ProductList = memo(function ProductList({entries,locations,live,phone}:{entries:ListEntry[];locations:SeriesLocation[];live:boolean;phone:boolean}) {
+  const rows = (items:ListEntry[]) => items.map(entry=>{
+    const series=entry.series, products=series ? series.products : [entry.product!,...(entry.product!.variations??[])]
+    const head=series ? series.products.find(product=>product.id===series.product_id) : entry.product!
+    const states=new Set(products.flatMap(product=>inventoryAttention(product,locations,sealedSetFor(product,products))))
+    const designs=products.filter(product=>product.stock_form==='confirmed_design')
+    const stocked=designs.every(product=>stockOf(product).known)?designs.filter(product=>stockOf(product).total>0).length:undefined
+    const added=addedDate(head?.created_at)
+    const sub=[series?`${products.length} products`:entry.product!.sku,designs.length&&(stocked===undefined?`${designs.length} designs`:`${stocked} of ${designs.length} designs in stock`),added&&`添加 ${added}`].filter(Boolean).join(' · ')
+    return <li key={entry.key}><Link to={series?`/stock?series_id=${series.id}`:`/stock?product_id=${entry.product!.id}`}>
+      <span className="pc-series-list-name">{entry.name}<span>{sub}</span></span>
+      {live&&<ListStock head={head} sealedSet={head&&sealedSetFor(head,products)} locations={locations} states={states}/>}
+      <ArrowRightOutlined aria-hidden />
+    </Link></li>
+  })
+  if(entries.length<=WINDOW_FROM)return <ul className="pc-series-list">{rows(entries)}</ul>
+  // The height is a first guess (name and its line, plus the stock line a phone puts underneath); the first block's
+  // real height replaces it.
+  return <div className="pc-series-list"><WindowedRows items={entries} rowHeight={phone&&live?100:70} renderBlock={items=><ul className="pc-series-list-block">{rows(items)}</ul>}/></div>
+})
 const locationClass = (location:SeriesLocation) => 'pc-series-location'+(['upstairs','warehouse'].includes(location.code)?' pc-kraft-cell':'')
 
 // Clearer stock (owner, 2026-11-01): what is in stock comes first with a total per location, zeros stay quiet,
@@ -317,7 +340,7 @@ const locationClass = (location:SeriesLocation) => 'pc-series-location'+(['upsta
 function StockTable({products,data,fold,onDetail,label,locations}:{products:SeriesProduct[];data:SeriesInventoryResult;fold:boolean;onDetail:(id:number)=>void;label:string;locations:SeriesLocation[]}) {
   const [showOut,setShowOut] = useState(false)
   const multipleStores = new Set(data.locations.map(item=>item.store_code)).size>1
-  if(!products.length)return <p className="pc-series-empty">No products match this stock view. Try All stock or clear the search.</p>
+  if(!products.length)return <p className="pc-series-empty">没有符合的产品。选「全部」或清空搜索试试。</p>
   const nameOf = (product:SeriesProduct) => product.design_name||product.name
   const placeName = (location:SeriesLocation) => `${multipleStores?`${location.store_code} · `:''}${location.name}`
   const out = (product:SeriesProduct) => {const stock=stockOf(product);return fold&&stock.known&&stock.total===0&&product.identity_status==='verified'&&!exceptionsOf(product).length}

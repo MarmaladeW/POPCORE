@@ -35,7 +35,9 @@
 .pc-dp-rows { --pc-dp-head: 40px; --pc-dp-row: 40px; font-size: 12.5px; }
 .pc-dp-rows strong { font-weight: 500; }
 .pc-dp-rows small { color: var(--text-tertiary); font-size: 11px; line-height: 15px; }
-.pc-dp-head, .pc-dp-row, .pc-dp-box { display: grid; grid-template-columns: 40px minmax(0, 1fr) 250px 190px 120px 190px; align-items: center; column-gap: 16px; padding-right: 16px; }
+/* The name takes the widest share: with fixed 250/190/190 px columns it was left 138 px in a 1280 px window and a
+   two-word name wrapped. */
+.pc-dp-head, .pc-dp-row, .pc-dp-box { display: grid; grid-template-columns: 40px minmax(150px, 1.5fr) minmax(200px, 1fr) minmax(150px, .8fr) 110px minmax(90px, .7fr); align-items: center; column-gap: 16px; padding-right: 16px; }
 .pc-dp-head { min-height: 32px; color: var(--text-tertiary); font-size: 11.5px; white-space: nowrap; }
 .pc-dp-group { border-top: 1px solid var(--line-hair); content-visibility: auto; contain-intrinsic-size: auto 100px auto calc(var(--pc-dp-head) + var(--pc-dp-n) * var(--pc-dp-row)); }
 .pc-dp-box { grid-template-columns: 40px minmax(0, 1fr); min-height: var(--pc-dp-head); background: var(--surface-soft); }

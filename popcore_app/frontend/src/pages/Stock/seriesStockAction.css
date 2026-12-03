@@ -1,0 +1,2 @@
+/* 拆整端 / 移货 drawer: ink focus ring, like the rest of the app (the shared drawer rule is still indigo). */
+.pc-inventory-drawer.pc-stock-action :focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }

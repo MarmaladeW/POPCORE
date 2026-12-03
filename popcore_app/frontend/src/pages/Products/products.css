@@ -154,7 +154,7 @@
 .pc-prod-setline-warn { color: var(--status-restock-ink); font-weight: 600; }
 /* 这是什么 Kind: four choices in one row; each at least 36px tall. */
 .pc-prod-kind.ant-radio-group { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; }
-.pc-prod-kind .ant-radio-button-wrapper { min-height: 36px; padding-inline: 6px; border-inline-start-width: 1px; border-radius: 6px; line-height: 34px; text-align: center; white-space: nowrap; }
+.pc-prod-kind .ant-radio-button-wrapper { min-height: 36px; padding-inline: 6px; border-inline-start-width: 1px; border-radius: 0; line-height: 34px; text-align: center; white-space: nowrap; }
 .pc-prod-kind .ant-radio-button-wrapper::before { display: none; }
 .pc-prod-kind small { color: var(--text-secondary); font-size: 11px; }
 .pc-prod-kind .ant-radio-button-wrapper-checked small { color: inherit; }

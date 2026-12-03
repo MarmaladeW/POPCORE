@@ -72,7 +72,7 @@ function StockLinesList({ lines }: { lines: ReportStockLine[] }) {
     <div role="list" aria-label="Stock lines" style={{ maxHeight: 420, overflowY: 'auto' }}>
       {lines.map(l => (
         <div role="listitem" key={l.line_key}
-          style={{ padding: '8px 0', borderBottom: '1px solid #f0f0f0', display: 'grid', gap: 2, fontSize: 12 }}>
+          style={{ padding: '8px 0', borderBottom: '1px solid var(--line-hair)', display: 'grid', gap: 2, fontSize: 12 }}>
           <Space size={6} wrap>
             <SectionTag section={l.section} />
             <span style={{ fontSize: 13, fontWeight: 500, overflowWrap: 'anywhere' }}>{l.raw}</span>
@@ -91,7 +91,7 @@ function StockLinesList({ lines }: { lines: ReportStockLine[] }) {
             {l.first_count && <Tag color="cyan" style={{ margin: 0 }}>
               第一次盘点 First count · {l.first_count === 'random_box' ? '盲盒 Blind box' : '单品 Item'}
             </Tag>}
-            {l.moved_before > 0 && <span style={{ color: '#6b7280' }}>之前已移 Moved before {l.moved_before}</span>}
+            {l.moved_before > 0 && <span style={{ color: 'var(--text-secondary)' }}>之前已移 Moved before {l.moved_before}</span>}
           </Space>
         </div>
       ))}
@@ -201,9 +201,9 @@ function PickOption({ product, score }: { product: BackendProduct; score?: numbe
   return (
     <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35, padding: '2px 0' }}>
       <div style={{ fontWeight: 600 }}>
-        {head}{score != null && <span style={{ color: '#6b7280', fontWeight: 400 }}> ({score}%)</span>}
+        {head}{score != null && <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}> ({score}%)</span>}
       </div>
-      {head !== names && <div style={{ fontSize: 12, color: '#4b5563' }}>{names}</div>}
+      {head !== names && <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{names}</div>}
     </div>
   )
 }
@@ -578,7 +578,7 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
               box_size: PACKED_SECTIONS.includes(v) ? (row.box_size ?? 1) : row.box_size,
             })} />
         ) : <SectionTag section={row.section} />}
-        {effect && <span style={{ fontSize: 11, color: '#6b7280' }}>{effect}</span>}
+        {effect && <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{effect}</span>}
         {live && ['refill', 'stock_in', 'stock_out'].includes(row.section) && (
           <Checkbox checked={!!row[shown]} onChange={e => patchFn(row._key, { [shown]: e.target.checked })}>
             <span style={{ fontSize: 11 }}>{row.section === 'stock_out' ? '从 Display' : '放 Display'}</span>
@@ -615,14 +615,14 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
     },
     {
       title: '输入', dataIndex: 'raw_name', width: 130,
-      render: (v: string) => <span style={{ fontSize: 12, color: '#6b7280' }}>{v}</span>,
+      render: (v: string) => <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{v}</span>,
     },
     {
       title: '分区', key: 'sec', width: 110,
       render: (_: any, r: ConfirmedRow) => {
         const effect = live ? stockLineEffect(r) : null
         return effect ? <Space direction="vertical" size={2}><SectionTag section={r.section} />
-          <span style={{ fontSize: 11, color: '#6b7280' }}>{effect}</span></Space> : <SectionTag section={r.section} />
+          <span style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{effect}</span></Space> : <SectionTag section={r.section} />
       },
     },
     {
@@ -749,9 +749,9 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
       title: '输入', dataIndex: 'raw_name', width: 130,
       render: (v: string, r: FailedRow) => (
         <Space direction="vertical" size={0}>
-          <span style={{ color: '#cf1322', fontSize: 13 }}>{v}</span>
+          <span style={{ color: 'var(--status-out-ink)', fontSize: 13 }}>{v}</span>
           {r.unknown_header && (
-            <span style={{ fontSize: 11, color: '#9ca3af' }}>章节: {r.unknown_header}</span>
+            <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>章节: {r.unknown_header}</span>
           )}
         </Space>
       ),
@@ -809,10 +809,10 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
     return (
       <div style={{ maxWidth: 800, margin: '0 auto' }}>
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontWeight: 600, fontSize: 16, color: '#111827', marginBottom: 4 }}>
+          <div style={{ fontWeight: 600, fontSize: 16, color: 'var(--text-primary)', marginBottom: 4 }}>
             Import Daily Report
           </div>
-          <div style={{ fontSize: 13, color: '#6b7280' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             Paste one day’s full report. Review the detected date and store before saving.
           </div>
         </div>
@@ -933,7 +933,7 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
           message="之后盘点过：这些销售已经在后来的盘点里，不再扣 Already in a later count, so these sales don't come off again"
           description={<CountedLaterList rows={stockPreview.stock.counted_later} />} />}
         <StockLinesList lines={previewChanges} />
-        {stockPreview?.stock && <div style={{ marginTop: 8, fontSize: 12, color: '#6b7280' }}>
+        {stockPreview?.stock && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
           销售 Sales: {stockPreview.stock.taken} 从楼下扣 off the floor
           {stockPreview.stock.returned ? `, ${stockPreview.stock.returned} 退回 put back` : ''}
           {stockPreview.stock.from_display?.length ? `, ${stockPreview.stock.from_display.reduce((n, r) => n + r.quantity, 0)} 从 Display 卖出 sold from display` : ''}
@@ -1127,7 +1127,7 @@ export default function DailyReportEntry({ date, onComplete }: Props) {
               <Badge count={visibleFailed.length === 0 && pendingReview === 0 ? 0 : undefined}
                 style={{ backgroundColor: '#10B981' }}>
                 <Space size={4}>
-                  <CheckCircleOutlined style={{ color: '#10B981' }} />
+                  <CheckCircleOutlined style={{ color: 'var(--status-ok-ink)' }} />
                   <span>Confirmed</span>
                   <Tag color="green" style={{ margin: 0 }}>{visibleConfirmed.length}</Tag>
                 </Space>

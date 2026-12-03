@@ -168,7 +168,7 @@ function RecordLoss({ storeCode, onSaved }:{ storeCode:string; onSaved:()=>void 
         </button>
       </li>)}
     </ul> : <p className="pc-loss-quiet">No product with stock at this store matches. Try the 记账名 or the SKU.</p>)}
-    {!query.trim() && !saved && <p className="pc-loss-quiet">Find the product, then say where it was and what happened. Only products with stock here show up.</p>}
+    {!query.trim() && !saved && <p className="pc-loss-quiet">先找到产品，再选它在哪里、怎么了。只列这家店有货的产品。</p>}
   </div>
 
   const spot = product.places.find(item => item.location_id === locationId)
@@ -245,7 +245,7 @@ function DamagedPile({ storeCode, pile, onDone }:{ storeCode:string; pile:Damage
   return <Panel zh="损坏待处理" en="Damaged pile" label="损坏待处理 Damaged pile" className="pc-loss-pile"
     count={pile.length ? (value ? formatCents(value) : plural(pile.length, 'product')) : undefined} tone="warn">
     {mutation.notice && <div className="pc-loss-panel-notice">{mutation.notice}</div>}
-    {!pile.length ? <p className="pc-quiet"><strong>没有待处理的损坏商品</strong>Broken goods you record wait here until you put them back on sale or throw them away.</p>
+    {!pile.length ? <p className="pc-quiet"><strong>没有待处理的损坏商品</strong>记下的损坏商品先放在这里，等你放回去卖或扔掉。</p>
       : <ul className="pc-loss-rows">{pile.map(item => {
         const id = `${item.product_id}|${item.location_id}`
         const amount = amounts[id] ?? item.quantity

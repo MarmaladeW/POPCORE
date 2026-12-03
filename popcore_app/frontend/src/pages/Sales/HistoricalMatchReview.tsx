@@ -114,15 +114,15 @@ function ReviewRow({row,canSave,onClose,onSaved}:{row:HistoricalMatch;canSave:bo
     {row.blocked_reason?<Alert type="warning" showIcon message="这一行要另外对账 This record needs separate reconciliation" description={row.blocked_reason}/>:<>
       {!canSave&&<Alert type="info" message="先选一家店再更正 Choose one store before correcting this row."/>}
       {denied&&<Alert type="error" message="没有权限：关掉再刷新门店权限。 Access was denied. Close this review and refresh your store access."/>}
-      <fieldset disabled={locked||denied||!canSave}><legend>选对的产品 <small>Choose the exact product</small></legend><p>建议只看名字，没有预选；请核对系列、款式、包装和 SKU。 Suggestions go by name; none is preselected.</p>
+      <fieldset disabled={locked||denied||!canSave}><legend>选对的产品 <small>Choose the exact product</small></legend><p>建议只看名字，没有预选；请核对系列、款式、包装和 SKU。</p>
         <label className="pc-match-product-search"><span>搜其他产品 <small>Search another product</small></span><AutoComplete aria-label="Search another product" value={search} options={options} onSearch={searchProducts} onSelect={chooseSearch} disabled={locked||denied||!canSave} placeholder="打字搜索 记账名、名称或 SKU"/></label>
         {searching&&<p role="status">正在核对产品… Checking product…</p>}{searchError&&<Alert type="error" message={searchError}/>}
         <div className="pc-match-candidates">{candidates.map(product=><label key={product.id}><input type="radio" name="historical-product" value={product.id} checked={choice?.id===product.id} disabled={product.id===row.current_product.id||searching} onChange={()=>{setChoice(product);setConfirmed(false)}}/><span><strong>{productLabel(product)}</strong><small>{product.sku} · {product.stock_unit||'单位未确认 Unit not reviewed'} · {product.reason}{product.id===row.current_product.id?' · 现在的产品 Current product':''}</small></span></label>)}</div>
         {!candidates.length&&<p>没有建议：按名称或 SKU 搜索。 No suggestions. Search by name or SKU.</p>}
         <label className="pc-match-reason"><span>更正原因 <small>Reason for correction</small></span><textarea aria-label="Reason for correction" value={reason} maxLength={1000} rows={3} onChange={event=>setReason(event.target.value)}/></label>
-        <label className="pc-match-confirm"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/><span>我核对过原记录：这一整行（所有渠道）都是选中的产品。 I checked the original record: this whole saved row, every channel, belongs to the selected product.</span></label>
+        <label className="pc-match-confirm"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/><span>我核对过原记录：这一整行（所有渠道）都是选中的产品。</span></label>
       </fieldset>
     </>}
-    <p className="pc-match-limit">库存、收款和数量不变；更正会留记录，不会新增名称对应。 Stock, payments and quantities stay as saved. The correction is audited and adds no name mapping.</p>
+    <p className="pc-match-limit">库存、收款和数量不变；更正会留记录，不会新增名称对应。</p>
   </Drawer>
 }
